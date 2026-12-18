@@ -21,3 +21,6 @@ supabase/.branches/
 
 # OS
 .DS_Store
+
+# Model and embedding caches
+.cache/

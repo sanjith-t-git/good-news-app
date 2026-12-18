@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Good news app",
+  title: "Goody",
   description: "Follow hopeful news from around the world until it resolves.",
 };
 

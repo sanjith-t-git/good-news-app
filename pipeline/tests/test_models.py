@@ -1,0 +1,219 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from pipeline.fetch.filters import Stage1Rule
+from pipeline.models import grouping
+from pipeline.models import train_good_news as T
+from pipeline.models.good_news import GoodNewsModel, keyword_score
+
+
+def unit(v):
+    v = np.asarray(v, dtype=float)
+    return v / np.linalg.norm(v)
+
+
+def test_model_json_round_trip(tmp_path):
+    m = GoodNewsModel(
+        version="t1",
+        embedding_model="BAAI/bge-base-en-v1.5",
+        coef=np.array([2.0, -1.0, 0.5]),
+        intercept=-0.5,
+        calib_a=1.5,
+        calib_b=-1.0,
+        threshold=0.7,
+        meta={"note": "test"},
+    )
+    path = tmp_path / "t1.json"
+    path.write_text(m.to_json())
+    back = GoodNewsModel.load(path)
+    emb = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    np.testing.assert_allclose(back.predict_proba(emb), m.predict_proba(emb))
+    # p = sigmoid(1.5 * (2 - 0.5) - 1) for the first row
+    assert back.predict_proba(emb)[0] == pytest.approx(1 / (1 + np.exp(-(1.5 * 1.5 - 1))))
+    assert back.is_good(emb).tolist() == [True, False]
+
+
+def test_weighted_pr_and_ap():
+    y = np.array([1, 0, 1, 0])
+    w = np.array([1.0, 3.0, 1.0, 1.0])
+    p, r = T.weighted_pr(np.array([True, True, False, False]), y, w)
+    assert p == pytest.approx(0.25)
+    assert r == pytest.approx(0.5)
+    # perfect ranking gives average precision 1
+    assert T.weighted_ap(np.array([0.9, 0.1, 0.8, 0.2]), y, w) == pytest.approx(1.0)
+
+
+def test_pick_threshold_needs_precision_and_enough_positives():
+    scores = np.array([0.95, 0.9, 0.85, 0.8, 0.7, 0.6])
+    y = np.array([1, 1, 1, 0, 1, 0])
+    w = np.ones(6)
+    grid = np.array([0.6, 0.7, 0.8, 0.9])
+    # 0.7 keeps 4 of 5 good: precision 0.8 meets the target; 0.6 drops to 4/6
+    assert T.pick_threshold(scores, y, w, 0.75, grid, min_positives=1) == 0.7
+    # demanding 5 positives above the cut leaves nothing that qualifies
+    assert np.isnan(T.pick_threshold(scores, y, w, 0.75, grid, min_positives=5))
+
+
+def test_stage1_mask_matches_rule():
+    df = pd.DataFrame(
+        {
+            "tone": [2.0, 0.5, 0.5, 5.0, None, 3.0],
+            "negative": [1.0, 1.0, 1.0, 9.0, 1.0, 1.0],
+            "outlet": ["a.com", "a.com", "a.com", "a.com", "a.com", "tmz.com"],
+            "blocked_theme": [False, False, False, False, False, False],
+            "positive_theme": [False, False, True, False, False, False],
+        }
+    )
+    rule = Stage1Rule(min_tone=1.0, min_tone_with_positive_theme=0.0, max_negative=6.0)
+    assert T.stage1_mask(df, rule).tolist() == [True, False, True, False, False, False]
+
+
+def test_keyword_score_counts_progress_words():
+    assert keyword_score("Dog rescued and reunited with owner", None) == 2
+    assert keyword_score("Markets fall again", "Shares slid.") == 0
+
+
+def test_guard_needs_shared_country_or_specific_name():
+    cand = grouping.StoryCandidate(1, 0.9, "US", {"leeds"}, {"rspca"})
+    assert grouping.guard_passes("US", [], [], cand)
+    assert grouping.guard_passes("GB", ["leeds"], [], cand)
+    assert grouping.guard_passes(None, [], ["rspca"], cand)
+    assert not grouping.guard_passes("GB", ["london"], ["reuters"], cand)  # generic names
+    assert grouping.guard_passes(None, [], [], cand)  # no country: no evidence of a conflict
+    assert not grouping.guard_passes("FR", [], [], grouping.StoryCandidate(2, 0.9, "US"))
+
+
+def test_choose_story_respects_threshold_and_guard():
+    cands = [
+        grouping.StoryCandidate(1, 0.95, "FR"),
+        grouping.StoryCandidate(2, 0.85, "US"),
+        grouping.StoryCandidate(3, 0.60, "US"),
+    ]
+    # the most similar story fails the guard, so the next one that passes is chosen
+    assert grouping.choose_story("US", [], [], cands, threshold=0.8) == 2
+    assert grouping.choose_story("US", [], [], cands, threshold=0.9) is None
+
+
+def test_in_memory_grouper_merges_and_splits():
+    g = grouping.InMemoryGrouper(threshold=0.8)
+    a = g.add(unit([1, 0.05, 0]), "US", [], [])
+    b = g.add(unit([1, 0.0, 0.05]), "US", [], [])
+    c = g.add(unit([0, 1, 0]), "US", [], [])
+    d = g.add(unit([1, 0.02, 0]), "KE", ["nairobi"], [])  # same text, other country
+    assert a == b
+    assert c != a
+    assert d not in (a, c)
+    assert g.sizes[a] == 2
+    assert np.linalg.norm(g.centroids[a]) == pytest.approx(1.0)
+
+
+def test_choose_title_prefers_central_short_headline():
+    centroid = unit([1, 0])
+    titles = [
+        "A clear short headline about the rescue",
+        "An extremely long headline that rambles on and on about the very same rescue "
+        "with many extra words",
+    ]
+    embs = np.vstack([unit([1, 0.01]), unit([1, 0.0])])
+    assert grouping.choose_title(titles, embs, centroid) == titles[0]
+
+
+# ---------------------------------------------------------------- tracking
+
+from datetime import UTC, datetime, timedelta  # noqa: E402
+
+from pipeline.models.grouping import StoryCandidate as _Cand  # noqa: E402
+from pipeline.models.grouping import choose_story as _choose  # noqa: E402
+from pipeline.models.tracking import (  # noqa: E402
+    Earlier,
+    RecentUpdate,
+    TrackingConfig,
+    decide,
+    next_status,
+    update_text,
+)
+
+T0 = datetime(2026, 12, 1, tzinfo=UTC)
+CFG = TrackingConfig(novelty_min=0.15, min_gap_hours=24, progress_min=0.0, corroborating_outlets=3)
+
+
+def _e(aid, outlet, hours, sim, nov=None, in_update=False):
+    return Earlier(aid, outlet, T0 + timedelta(hours=hours), sim, nov, in_update)
+
+
+def test_entity_path_joins_below_threshold_only_with_a_specific_shared_name():
+    cand = _Cand(7, 0.83, "US", {"bozeman"}, set())
+    assert _choose("US", {"bozeman"}, set(), [cand], 0.85, 0.82) == 7
+    state_only = _Cand(7, 0.83, "US", {"montana"}, set())
+    assert _choose("US", {"montana"}, set(), [state_only], 0.85, 0.82) is None
+    assert _choose("US", set(), set(), [_Cand(7, 0.86, "US")], 0.85, 0.82) == 7
+
+
+def test_first_article_is_never_an_update():
+    d = decide(1, "a.com", T0, 0.9, 0.9, [], [], CFG)
+    assert d.novelty is None and not d.meaningful
+
+
+def test_quick_rewrite_is_not_an_update_but_a_later_new_development_is():
+    earlier = [_e(1, "a.com", 0, 0.80)]
+    quick = decide(2, "b.com", T0 + timedelta(hours=3), 0.9, 0.5, earlier, [], CFG)
+    assert quick.novelty == pytest.approx(0.2) and not quick.meaningful
+    later = decide(2, "b.com", T0 + timedelta(hours=60), 0.9, 0.5, earlier, [], CFG)
+    assert later.meaningful and later.new_update_articles == [2]
+    copy = decide(2, "b.com", T0 + timedelta(hours=60), 0.9, 0.5, [_e(1, "a", 0, 0.95)], [], CFG)
+    assert not copy.meaningful  # not novel
+
+
+def test_later_report_of_a_posted_development_attaches_to_its_update():
+    earlier = [_e(1, "a.com", 0, 0.6), _e(2, "b.com", 60, 0.9, 0.4, True)]
+    upd = [RecentUpdate(5, [2], T0 + timedelta(hours=60))]
+    d = decide(3, "c.com", T0 + timedelta(hours=62), 0.9, 0.5, earlier, upd, CFG)
+    assert d.attach_to_update == 5 and not d.meaningful
+
+
+def test_several_outlets_confirm_an_unposted_novel_report():
+    earlier = [_e(1, "a.com", 0, 0.5), _e(2, "b.com", 10, 0.9, 0.3), _e(3, "c.com", 11, 0.88, 0.1)]
+    d = decide(4, "d.com", T0 + timedelta(hours=12), 0.9, 0.5, earlier, [], CFG)
+    assert d.meaningful and d.new_update_articles == [2, 3, 4] and d.text_from_article == 2
+
+
+def test_resolution_suggested_only_for_stories_that_started_unfinished():
+    earlier = [_e(1, "a.com", 0, 0.7)]
+    t = T0 + timedelta(hours=72)
+    assert decide(2, "b.com", t, 0.9, 0.95, earlier, [], CFG).suggest_resolution
+    finished = decide(2, "b.com", t, 0.9, 0.95, earlier, [], CFG, first_report_finished=True)
+    assert finished.meaningful and not finished.suggest_resolution
+
+
+def test_update_text_and_status():
+    assert update_text("  Library   opens  ") == "Library opens"
+    long = "word " * 60
+    assert len(update_text(long)) <= 140 and update_text(long).endswith("…")
+    assert next_status("new", True) == "developing"
+    assert next_status("quiet", True) == "developing"
+    assert next_status("new", False) == "new"
+
+
+def test_health_summary_counts_runs():
+    from pipeline.jobs.daily import health_summary
+
+    runs = [
+        {
+            "status": "succeeded",
+            "articles_fetched": 10,
+            "good_news": 2,
+            "new_stories": 1,
+            "updates": 0,
+        },
+        {"status": "failed", "articles_fetched": 0, "good_news": 0, "new_stories": 0, "updates": 0},
+        {
+            "status": "running",
+            "articles_fetched": 5,
+            "good_news": 1,
+            "new_stories": 1,
+            "updates": 1,
+        },
+    ]
+    s = health_summary(runs)
+    assert s["success_rate"] == 0.5 and s["still_running"] == 1 and s["articles_fetched"] == 15

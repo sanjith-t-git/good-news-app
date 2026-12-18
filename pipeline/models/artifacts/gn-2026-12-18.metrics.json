@@ -1,0 +1,192 @@
+{
+ "version": "gn-2026-12-18",
+ "c": 3.0,
+ "train_rows": 2596,
+ "train_good": 500,
+ "train_stage1_rows": 2270,
+ "out_of_fold": {
+  "logistic": {
+   "threshold": 0.79,
+   "precision_stage1": 0.8814514223880802,
+   "recall_given_stage1": 0.21109296464036584,
+   "flag_rate_stage1": 0.009577100835228607,
+   "avg_precision_stage1": 0.6005122489973633
+  },
+  "boosting": {
+   "threshold": 0.8,
+   "precision_stage1": 0.894535538469073,
+   "recall_given_stage1": 0.19689804812277883,
+   "flag_rate_stage1": 0.008802428286435604,
+   "avg_precision_stage1": 0.5967243210167831
+  },
+  "tone_only": {
+   "threshold": 4.0,
+   "precision_stage1": 0.06023205102734215,
+   "recall_given_stage1": 0.5096035850957692,
+   "flag_rate_stage1": 0.33834791630789895,
+   "avg_precision_stage1": 0.04933515042930726
+  },
+  "keywords": {
+   "precision_stage1": 0.2244522055132442,
+   "recall_given_stage1": 0.16605077802200438,
+   "flag_rate_stage1": 0.029585282547402766
+  },
+  "logloss_by_c": {
+   "0.1": 0.09041438841233092,
+   "0.3": 0.0874929843750674,
+   "1.0": 0.08589200080826054,
+   "3.0": 0.0857488750767446,
+   "10.0": 0.08763302963210824
+  }
+ },
+ "test": {
+  "articles": 269,
+  "good": 12,
+  "stage1_recall": 1.0,
+  "model": {
+   "precision": NaN,
+   "precision_90": null,
+   "recall": 0.0,
+   "recall_90": [
+    0.0,
+    0.0
+   ]
+  },
+  "tone_only": {
+   "precision": 0.06410256410256411,
+   "precision_90": [
+    0.023529411764705882,
+    0.11392405063291139
+   ],
+   "recall": 0.21268667708006958,
+   "recall_90": [
+    0.06560912715276022,
+    0.5285873008111529
+   ]
+  },
+  "keywords": {
+   "precision": 0.6968136450852346,
+   "precision_90": [
+    0.3765973805161067,
+    1.0
+   ],
+   "recall": 0.22590351190291738,
+   "recall_90": [
+    0.07174538077940035,
+    0.5721824278279254
+   ]
+  },
+  "good_articles": [
+   {
+    "title": "Oriole Beach boat ramp opens ahead of schedule",
+    "reason": "built_opened",
+    "p": 0.026,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Minister Opens New Antrim Midwife-Led Unit | Northern Ireland News, 16/12/2026",
+    "reason": "built_opened",
+    "p": 0.037,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Germany earmarks up to \u20ac4.92 billion for new carbon CFDs across 13 industrial projects",
+    "reason": "funded",
+    "p": 0.215,
+    "stage1": true,
+    "weight": 145.738
+   },
+   {
+    "title": "118 Edo youths complete vocational training under Okomu Oil, PIND programme",
+    "reason": "people_helped",
+    "p": 0.559,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "MacKenzie Scott donates more than $5 million to Second Harvest",
+    "reason": "funded",
+    "p": 0.498,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Redmond schools team up for 'Cans Across Campus' food drive",
+    "reason": "community_help",
+    "p": 0.387,
+    "stage1": true,
+    "weight": 915.16
+   },
+   {
+    "title": "Allison Christmas Spectacular donates 212 pounds of food to Kearney Center",
+    "reason": "community_help",
+    "p": 0.658,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Baskets at Bishop make for a merry Christmas",
+    "reason": "people_helped",
+    "p": 0.074,
+    "stage1": true,
+    "weight": 145.738
+   },
+   {
+    "title": "IEMUEM installs Scanning Electron Microscope, opens facility to research collaboration",
+    "reason": "built_opened",
+    "p": 0.454,
+    "stage1": true,
+    "weight": 145.738
+   },
+   {
+    "title": "Children's Fingerprints Have Survived for Thousands of Years on Clay Figurines Made Long Before Humans Began Farming",
+    "reason": "science_advance",
+    "p": 0.008,
+    "stage1": true,
+    "weight": 145.738
+   },
+   {
+    "title": "Bryan, College Station participate in The Salvation Army's Ring-Off",
+    "reason": "community_help",
+    "p": 0.409,
+    "stage1": true,
+    "weight": 448.687
+   },
+   {
+    "title": "Project Hope Spreads Christmas Cheer to Montgomery Families",
+    "reason": "people_helped",
+    "p": 0.59,
+    "stage1": true,
+    "weight": 111.19
+   }
+  ]
+ },
+ "blind_eval": {
+  "keywords": {
+   "labeled": 75,
+   "precision": 0.09333333333333334,
+   "precision_90": [
+    0.05139310171773201,
+    0.16359698431485042
+   ]
+  },
+  "model": {
+   "labeled": 147,
+   "precision": 0.8571428571428571,
+   "precision_90": [
+    0.8032003205532405,
+    0.8981742567224569
+   ]
+  },
+  "tone_only": {
+   "labeled": 48,
+   "precision": 0.041666666666666664,
+   "precision_90": [
+    0.013884236365135569,
+    0.11836878484881287
+   ]
+  }
+ }
+}

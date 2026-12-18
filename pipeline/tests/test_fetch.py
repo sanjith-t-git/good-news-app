@@ -1,0 +1,147 @@
+import io
+import zipfile
+
+import pytest
+
+from pipeline.fetch import filters, gdelt, previews
+from pipeline.fetch.countries import FIPS_TO_ISO, ISO_REGION
+
+
+def gkg_row(**over) -> list[str]:
+    cols = [""] * gdelt.N_COLUMNS
+    cols[gdelt.COL_ID] = "20261216010000-1"
+    cols[gdelt.COL_DATE] = "20261216010000"
+    cols[gdelt.COL_COLLECTION] = "1"
+    cols[gdelt.COL_SOURCE] = "Example.co.uk"
+    cols[gdelt.COL_URL] = "https://example.co.uk/news/dog-rescued"
+    cols[gdelt.COL_THEMES] = "RESCUE,10;TAX_ANIMAL_DOG,20;RESCUE,40"
+    cols[gdelt.COL_LOCATIONS] = (
+        "1#United Kingdom#UK#UK##54#-2#UK#5;"
+        "4#Leeds, West Yorkshire, United Kingdom#UK#UKH3##1#1#x#9;"
+        "1#Australia#AS#AS##-25#135#AS#30"
+    )
+    cols[gdelt.COL_ORGS] = "RSPCA,12;Leeds City Council,80"
+    cols[gdelt.COL_TONE] = "4.5,6.1,1.6,7.7,20.1,0,512"
+    cols[gdelt.COL_EXTRAS] = "<PAGE_TITLE>Dog &amp;amp; owner reunited</PAGE_TITLE>"
+    for k, v in over.items():
+        cols[getattr(gdelt, k)] = v
+    return cols
+
+
+def zipped(rows: list[list[str]]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("x.gkg.csv", "\n".join("\t".join(r) for r in rows) + "\n")
+    return buf.getvalue()
+
+
+def test_parse_record_fields():
+    rec = gdelt.parse_file(zipped([gkg_row()]))[0]
+    assert rec.title == "Dog & owner reunited"  # double-escaped entity
+    assert rec.outlet == "example.co.uk"
+    assert rec.tone == 4.5 and rec.negative == 1.6 and rec.word_count == 512
+    assert rec.themes == ["RESCUE", "TAX_ANIMAL_DOG"]
+    assert rec.country_counts == {"GB": 2, "AU": 1}  # FIPS UK -> GB, AS -> AU
+    assert rec.places == ["leeds"]
+    assert rec.organizations == ["rspca", "leeds city council"]
+
+
+def test_parse_skips_translated_untitled_and_short_rows():
+    rows = [
+        gkg_row(COL_TRANSLATION="srclc:fra;eng:Moses"),
+        gkg_row(COL_EXTRAS=""),
+        gkg_row(COL_COLLECTION="2"),
+        ["too", "short"],
+    ]
+    assert gdelt.parse_file(zipped(rows)) == []
+
+
+def test_stamps_walk_the_grid():
+    assert gdelt.stamps_between("20261216004500", "20261216013000") == [
+        "20261216010000",
+        "20261216011500",
+        "20261216013000",
+    ]
+    assert gdelt.pending_stamps(None, "20261216013000") == ["20261216013000"]
+    assert len(gdelt.pending_stamps("20261215000000", "20261216013000", max_files=8)) == 8
+    with pytest.raises(ValueError):
+        gdelt.stamp_of("lastupdate.txt")
+
+
+def test_country_tables():
+    assert FIPS_TO_ISO["UK"] == "GB" and FIPS_TO_ISO["GM"] == "DE" and FIPS_TO_ISO["AS"] == "AU"
+    assert ISO_REGION["MX"] == "latin_america_caribbean"
+    assert ISO_REGION["US"] == "north_america"
+    assert ISO_REGION["IL"] == "middle_east"
+    assert ISO_REGION["KE"] == "africa"
+
+
+def test_normalize_url_drops_tracking_and_www():
+    a = filters.normalize_url("http://www.Example.com/a/b/?utm_source=x&id=3#top")
+    b = filters.normalize_url("https://example.com/a/b?id=3")
+    assert a == b
+
+
+def test_clean_title_and_dedupe():
+    assert filters.clean_title("Village clinic opens its doors to patients - The Star") == (
+        "Village clinic opens its doors to patients"
+    )
+    assert filters.clean_title("Short one - The Star") == "Short one - The Star"
+    items = [
+        {
+            "url": "https://a.com/1",
+            "title": "Village clinic opens its doors to patients - The Star",
+        },
+        {"url": "https://b.com/9", "title": "Village clinic opens its doors to patients | B News"},
+        {"url": "https://www.a.com/1/", "title": "Different headline about something else here"},
+        {"url": "https://c.com/2", "title": "Weather"},
+        {"url": "https://d.com/3", "title": "Weather"},
+    ]
+    kept = filters.dedupe(items)
+    assert [i["url"] for i in kept] == ["https://a.com/1", "https://c.com/2", "https://d.com/3"]
+
+
+def test_story_country_prefers_mentions_then_outlet():
+    assert filters.story_country({"KE": 3, "US": 1}, "nation.co.ke") == "KE"
+    assert filters.story_country({"KE": 2, "GB": 2}, "bbc.co.uk") == "GB"
+    assert filters.story_country({}, "bbc.co.uk") == "GB"
+    assert filters.story_country({}, "example.com") is None
+    assert filters.outlet_country("news.co") is None
+
+
+def test_stage1_rule():
+    rule = filters.Stage1Rule(min_tone=2, min_tone_with_positive_theme=1, max_negative=4)
+    ok = dict(tone=2.5, negative=1.0, themes=["EDUCATION"], outlet="x.com", rule=rule)
+    assert filters.passes_stage1(**ok)
+    assert not filters.passes_stage1(**{**ok, "themes": ["KILL", "EDUCATION"]})
+    assert not filters.passes_stage1(**{**ok, "outlet": "iheart.com"})
+    assert not filters.passes_stage1(**{**ok, "negative": 6.0})
+    assert not filters.passes_stage1(**{**ok, "tone": 1.5, "themes": ["TAX_ETHNICITY"]})
+    assert filters.passes_stage1(**{**ok, "tone": 1.5, "themes": ["RESCUE"]})
+    assert not filters.passes_stage1(**{**ok, "tone": None})
+
+
+def test_extract_description_prefers_og_and_trims():
+    page = (
+        '<html><head><meta name="description" content="Plain description that is long enough">'
+        '<meta property="og:description" content="Volunteers rebuilt the dunes &amp; the '
+        'turtles came back to nest.">'
+        "</head><body>full text never read</body></html>"
+    )
+    assert previews.extract_description(page) == (
+        "Volunteers rebuilt the dunes & the turtles came back to nest."
+    )
+    assert previews.extract_description('<meta name="description" content="Too short">') is None
+    long = '<meta name="description" content="' + ("word " * 200) + '">'
+    out = previews.extract_description(long)
+    assert out is not None and len(out) <= previews.MAX_DESCRIPTION and out.endswith("…")
+
+
+def test_extract_description_strips_markup():
+    page = (
+        '<meta name="description" content="A local nonprofit fulfilled wish lists for children'
+        ' &lt;a class=&quot;more&quot; href=&quot;/x&quot;&gt;Read more&lt;/a&gt;">'
+    )
+    assert previews.extract_description(page) == (
+        "A local nonprofit fulfilled wish lists for children Read more"
+    )

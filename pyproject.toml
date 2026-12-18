@@ -3,10 +3,23 @@ name = "good-news-pipeline"
 version = "0.1.0"
 description = "News pipeline for the good news app: GDELT fetching, good-news model, story tracking and push notifications."
 requires-python = ">=3.11"
-dependencies = []
+# What the live pipeline needs (pipeline/jobs/run.py).
+dependencies = [
+  "fastembed>=0.10",
+  "numpy>=2.4",
+  "requests>=2.34",
+]
 
 [project.optional-dependencies]
+# Labeling jobs, model training and evaluation.
+train = [
+  "duckdb>=2.0",
+  "pandas>=3.1",
+  "pyarrow>=26.0",
+  "scikit-learn>=1.9",
+]
 dev = [
+  "good-news-pipeline[train]",
   "pytest>=9.2",
   "ruff>=0.17",
 ]
