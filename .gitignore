@@ -1,0 +1,23 @@
+# Secrets: only the .example files are committed
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Data and models: raw downloads and trained model files stay local
+data/raw/
+*.joblib
+*.onnx
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# OS
+.DS_Store
