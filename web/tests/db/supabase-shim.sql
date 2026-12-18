@@ -50,3 +50,32 @@ alter default privileges for role postgres in schema public
   grant execute on functions to anon, authenticated;
 
 create publication supabase_realtime;
+
+-- Stand-ins for pg_cron, pg_net and Vault: they record calls instead of acting on them.
+create schema cron;
+create table cron.job (jobname text primary key, schedule text, command text);
+create function cron.schedule(job_name text, schedule text, command text) returns bigint
+language sql
+as $$
+  insert into cron.job values (job_name, schedule, command)
+  on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command;
+  select 1::bigint;
+$$;
+
+create schema net;
+create table net.http_request_queue (
+  id bigint generated always as identity primary key,
+  url text, body jsonb, headers jsonb
+);
+create function net.http_post(
+  url text, body jsonb default '{}', params jsonb default '{}',
+  headers jsonb default '{}', timeout_milliseconds int default 2000
+) returns bigint
+language sql
+as $$
+  insert into net.http_request_queue (url, body, headers)
+  values (http_post.url, http_post.body, http_post.headers) returning id;
+$$;
+
+create schema vault;
+create table vault.decrypted_secrets (name text, decrypted_secret text);

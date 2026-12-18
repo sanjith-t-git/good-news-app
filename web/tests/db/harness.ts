@@ -19,7 +19,12 @@ export async function freshDatabase(): Promise<PGlite> {
   const db = new PGlite({ extensions: { vector } });
   await db.exec(readFileSync(join(import.meta.dirname, "supabase-shim.sql"), "utf8"));
   for (const file of migrationFiles()) {
-    await db.exec(readFileSync(file, "utf8"));
+    // pg_cron and pg_net do not exist in PGlite; the shim has stand-ins for what is used.
+    const sql = readFileSync(file, "utf8").replace(
+      /^create extension if not exists pg_(cron|net)\b.*;$/gm,
+      "",
+    );
+    await db.exec(sql);
   }
   return db;
 }

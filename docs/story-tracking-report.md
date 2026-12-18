@@ -215,7 +215,7 @@ nothing, because those headlines are not literally implied by earlier ones. The 
 best but answers "yes" with near certainty to most re-reports, and takes about 10 seconds per
 check on 4 CPU threads. Neither is adopted.
 
-**The reviewer.** A scheduled agent session works through the queue every 3 hours, following
+**The reviewer.** A scheduled agent session works through the queue every 6 hours, following
 [the review guide](update-review-guide.md). It decides from the headline and preview, opens the
 article only when they don't settle it, and records each decision with a one-line reason.
 It holds a reviewer token, not the secret key, so it can list and decide updates and nothing

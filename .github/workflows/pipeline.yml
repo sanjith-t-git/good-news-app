@@ -1,16 +1,18 @@
 name: Pipeline
 
 # The live news pipeline: every 15 minutes, fetch the new GDELT files, score them and
-# update stories. GitHub may start scheduled runs late or skip some when busy; each run
-# catches up on every file since the last one it processed (up to --max-files).
+# update stories. GitHub starts few of the scheduled runs, so a database cron job starts this
+# workflow through workflow_dispatch (supabase/migrations/20261218000700_pipeline_trigger.sql)
+# and the schedule below is only a backup. Each run catches up on the files since the last one
+# processed, until --max-files or --max-minutes is reached.
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "14,44 * * * *"
   workflow_dispatch:
     inputs:
       max_files:
         description: "Most GDELT files to process in this run"
-        default: "8"
+        default: "48"
 
 permissions:
   contents: read
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 20
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -41,4 +43,4 @@ jobs:
           path: .cache/fastembed
           key: fastembed-${{ hashFiles('pipeline/models/embed.py') }}
       - run: pip install -e .
-      - run: python -m pipeline.jobs.run --max-files "${{ inputs.max_files || '6' }}"
+      - run: python -m pipeline.jobs.run --max-files "${{ inputs.max_files || '48' }}" --max-minutes 10

@@ -68,7 +68,7 @@ GDELT numbers come from a sample of 24 GKG files (one per hour across 2026-12-17
 | Item | Finding |
 |---|---|
 | Price | Standard GitHub-hosted runners are free for public repositories. No 2026 change affecting public repositories was found. |
-| Schedules | Shortest interval 5 minutes. Scheduled runs "can be delayed during periods of high loads" and some queued runs may be dropped. |
+| Schedules | Shortest interval 5 minutes. Scheduled runs "can be delayed during periods of high loads" and some queued runs may be dropped. Seen on 2026-12-18: with a 15-minute schedule, 1 scheduled run started in the first 10.5 hours, so a database cron job now starts the pipeline through `workflow_dispatch` and the schedule is a backup. |
 | 60-day rule | Scheduled workflows in public repositories are turned off after 60 days without repository activity. GitHub's docs don't define "activity"; a commit is the common way to reset it. |
 | Limits | 6 hours per job, 20 concurrent jobs on the free plan. Cache: 10 GB per repository, entries unused for 7 days are removed (the 15-minute runs keep the model cache warm). |
 | Terms | GitHub's terms say Actions on GitHub-hosted runners should not be used for activity "unrelated to the production, testing, deployment, or publication of the software project", or in ways that burden GitHub disproportionately, giving "part of a serverless application" as an example. |

@@ -2,7 +2,8 @@
 
 Each run:
 1. reads the last processed GDELT file from pipeline_state and lists the newer 15-minute files
-   (at most --max-files, oldest first, so a long outage catches up over several runs)
+   (oldest first; at most --max-files, and none started after --max-minutes, so one run
+   catches up on several hours and a longer outage takes a few runs)
 2. parses each file, removes duplicates and applies the stage 1 rule
 3. fetches preview descriptions for the survivors and scores them with the active model
 4. writes the good-news articles, embeds them for grouping and attaches each to the most
@@ -58,6 +59,7 @@ from pipeline.models.tracking import (
 log = logging.getLogger("pipeline.run")
 STATE_KEY = "last_gdelt_file"
 GROUPING_CONFIG = Path(__file__).resolve().parents[1] / "models" / "grouping.json"
+MISSING_AFTER = timedelta(hours=3)  # a file still missing this long after its time is skipped
 TITLE_REFRESH_MAX = 30  # re-pick the story headline while a story has at most this many articles
 
 
@@ -378,7 +380,8 @@ def register_model(db: Supabase, model: GoodNewsModel) -> None:
     )
 
 
-def run(max_files: int, dry_run: bool) -> dict:
+def run(max_files: int, dry_run: bool, max_minutes: float | None = None) -> dict:
+    started = time.monotonic()
     model = active_model()
     fetcher = PreviewFetcher(per_outlet_limit=20, workers=16)
     db = None if dry_run else Supabase(load_settings(["SUPABASE_URL", "SUPABASE_SECRET_KEY"]))
@@ -408,11 +411,19 @@ def run(max_files: int, dry_run: bool) -> dict:
     status = "succeeded"
     try:
         for stamp in stamps:
+            if max_minutes is not None and time.monotonic() - started >= max_minutes * 60:
+                log.info("time budget used; the next run continues from %s", stamp)
+                break
             t0 = time.time()
+            fetcher.start_file()
             try:
                 records = gdelt.parse_file(gdelt.download(stamp))
             except gdelt.FileNotReady:
                 summary["errors"].append({"file": stamp, "error": "not published"})
+                # A new file can be listed before it can be downloaded: stop here, so that the
+                # next run retries it. Moving on would skip it for good.
+                if datetime.now(UTC) - gdelt.parse_stamp(stamp) < MISSING_AFTER:
+                    break
                 continue
             cands = stage1(records, seen_urls, seen_titles)
             scored = score(cands, model, fetcher)
@@ -472,10 +483,11 @@ def run(max_files: int, dry_run: bool) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--max-files", type=int, default=4)
+    ap.add_argument("--max-minutes", type=float, help="start no new file after this many minutes")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    summary = run(args.max_files, args.dry_run)
+    summary = run(args.max_files, args.dry_run, args.max_minutes)
     print(
         json.dumps(
             {k: v for k, v in summary.items() if k != "files"} | {"files": len(summary["files"])},

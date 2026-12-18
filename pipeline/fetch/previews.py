@@ -2,7 +2,7 @@
 
 Only the page head is read (og:description, twitter:description or the meta description).
 Full article text is never stored. The fetcher is polite: a plain user agent, short timeouts,
-a cap on pages per outlet per run, and robots.txt is respected. Any failure returns None and
+a cap on pages per outlet per GDELT file, and robots.txt is respected. Any failure returns None and
 the article keeps its title only.
 """
 
@@ -75,6 +75,11 @@ class PreviewFetcher:
         self._lock = threading.Lock()
         self._host_counts: Counter[str] = Counter()
         self._local = threading.local()
+
+    def start_file(self) -> None:
+        """Reset the per-outlet cap, so late files in a long catch-up run still get previews."""
+        with self._lock:
+            self._host_counts.clear()
 
     def _session(self) -> requests.Session:
         s = getattr(self._local, "s", None)
