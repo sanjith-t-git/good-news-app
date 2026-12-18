@@ -11,7 +11,10 @@ Each run:
 5. scores each follow-up article for novelty, progress and resolution, and proposes a story
    update when the meaningful update rule says so (pipeline/models/tracking.py); proposals
    wait for review (pipeline/jobs/review_queue.py)
-6. records the run in pipeline_runs and moves pipeline_state forward file by file, so a crash
+6. when the science route is on (artifacts/ACTIVE_SCIENCE), queues likely science and medical
+   advances for the reviewer and publishes the ones approved since the last run
+   (pipeline/models/science.py)
+7. records the run in pipeline_runs and moves pipeline_state forward file by file, so a crash
    repeats at most one file (article URLs are unique, so a repeat adds nothing twice)
 
     python -m pipeline.jobs.run --max-files 4
@@ -47,6 +50,14 @@ from pipeline.fetch.previews import PreviewFetcher
 from pipeline.models.embed import GROUPING, article_text, embed
 from pipeline.models.good_news import ARTIFACT_DIR, GoodNewsModel, active_model
 from pipeline.models.grouping import StoryCandidate, choose_story, choose_title
+from pipeline.models.science import (
+    ScienceModel,
+    active_science_model,
+    is_health,
+    pack,
+    title_key,
+    unpack,
+)
 from pipeline.models.tracking import (
     Earlier,
     RecentUpdate,
@@ -70,6 +81,7 @@ class Scored:
     description: str | None
     probability: float
     embedding: np.ndarray  # the good-news model's embedding, reused by the stage models
+    category: str | None = None  # set by the reviewer on science and health picks
 
 
 @dataclass
@@ -115,6 +127,64 @@ def score(
         Scored(r, t, desc.get(r.url), float(p), e)
         for r, t, p, e in zip(records, titles, probs, embs, strict=True)
     ]
+
+
+def queue_science(db: Supabase, scored: list[Scored], science: ScienceModel) -> int:
+    """Put likely science and medical advances in the reviewer's queue. Known links and
+    headlines are ignored by the database, whatever was decided about them."""
+    if not scored:
+        return 0
+    scores = science.score(np.vstack([s.embedding for s in scored]))
+    queued = 0
+    for s, p in zip(scored, scores, strict=True):
+        if p < science.cutoff:
+            continue
+        row = {
+            "url": normalize_url(s.record.url),
+            "title_key": title_key(s.title),
+            "title": s.title[:500],
+            "outlet": s.record.outlet,
+            "description": s.description,
+            "published_at": s.record.published_at.isoformat(),
+            "science_score": round(float(p), 4),
+            "is_health": is_health(s.title, s.description),
+            "record": pack(s.record, s.probability),
+        }
+        # Two unique columns, so no on_conflict target: look the pick up first.
+        known = db.select("science_candidates", url=f"eq.{row['url']}", select="id") or db.select(
+            "science_candidates", title_key=f"eq.{row['title_key']}", select="id"
+        )
+        if not known:
+            db.insert("science_candidates", row, returning=False)
+            queued += 1
+    return queued
+
+
+def publish_science(db: Supabase, writer: StoryWriter, model: GoodNewsModel) -> int:
+    """Write the picks the reviewer approved as articles, grouped into stories like the rest."""
+    rows = db.select(
+        "science_candidates",
+        status="eq.approved",
+        published_article_at="is.null",
+        order="reviewed_at",
+        limit="50",
+        select="id,url,title,outlet,description,published_at,record,category",
+    )
+    if not rows:
+        return 0
+    embs = embed(
+        [article_text(r["title"], r["description"]) for r in rows], model=model.embedding_model
+    )
+    written = 0
+    for row, emb in zip(rows, embs, strict=True):
+        record, probability = unpack(row)
+        item = Scored(
+            record, row["title"], row["description"], probability, emb, category=row["category"]
+        )
+        written += writer.write([item])
+        now = datetime.now(UTC).isoformat()
+        db.update("science_candidates", {"published_article_at": now}, id=f"eq.{row['id']}")
+    return written
 
 
 def _time(value: str | None) -> datetime:
@@ -175,6 +245,8 @@ class StoryWriter:
             "progress_score": round(progress, 4),
             "resolution_score": round(resolution, 4),
         }
+        if self.model.feel_coef is not None:
+            row["feel_good_score"] = round(float(self.model.feel_good(s.embedding[None, :])[0]), 4)
         inserted = self.db.insert("articles", row, on_conflict="url", ignore_duplicates=True)
         if not inserted:
             return 0  # already stored by an earlier run
@@ -185,7 +257,7 @@ class StoryWriter:
             returning=False,
         )
         story_id, is_new = self._group(
-            article_id, s.title, emb, country, r.places, r.organizations, resolution
+            article_id, s.title, emb, country, r.places, r.organizations, resolution, s.category
         )
         self.db.update("articles", {"story_id": story_id}, id=f"eq.{article_id}")
         if not is_new:
@@ -294,6 +366,7 @@ class StoryWriter:
         places: list[str],
         orgs: list[str],
         resolution: float,
+        category: str | None = None,
     ) -> tuple[int, bool]:
         rows = self.db.rpc("match_active_stories", query_embedding=vector_text(emb), match_count=5)
         low = lambda xs: {x.lower() for x in xs}  # noqa: E731
@@ -318,6 +391,7 @@ class StoryWriter:
                     "title": title[:300],
                     "country": country,
                     "region": ISO_REGION.get(country) if country else None,
+                    "category": category,
                     "first_seen_at": now,
                     "last_update_at": now,
                     "last_article_at": now,
@@ -396,6 +470,8 @@ def run(max_files: int, dry_run: bool, max_minutes: float | None = None) -> dict
         "candidates": 0,
         "good": 0,
         "written": 0,
+        "science_queued": 0,
+        "science_published": 0,
         "new_stories": 0,
         "updates": 0,
         "resolution_suggestions": 0,
@@ -406,10 +482,13 @@ def run(max_files: int, dry_run: bool, max_minutes: float | None = None) -> dict
         register_model(db, model)
         run_id = db.insert("pipeline_runs", {"job": "run"})[0]["id"]
     writer = StoryWriter(db, model, grouping_thresholds()) if db else None
+    science = active_science_model()
     seen_urls: set[str] = set()
     seen_titles: set[str] = set()
     status = "succeeded"
     try:
+        if science and db:
+            summary["science_published"] = publish_science(db, writer, model)
         for stamp in stamps:
             if max_minutes is not None and time.monotonic() - started >= max_minutes * 60:
                 log.info("time budget used; the next run continues from %s", stamp)
@@ -427,7 +506,11 @@ def run(max_files: int, dry_run: bool, max_minutes: float | None = None) -> dict
                 continue
             cands = stage1(records, seen_urls, seen_titles)
             scored = score(cands, model, fetcher)
-            good = [s for s in scored if s.probability >= model.threshold]
+            good = [s for s in scored if bool(model.is_good(s.embedding[None, :])[0])]
+            if science and db:
+                shown = {id(s) for s in good}
+                rest = [s for s in scored if id(s) not in shown]
+                summary["science_queued"] += queue_science(db, rest, science)
             written = writer.write(good) if writer else 0
             summary["files"].append(stamp)
             summary["fetched"] += len(records)

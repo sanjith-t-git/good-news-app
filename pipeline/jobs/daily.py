@@ -1,7 +1,8 @@
 """Daily upkeep: quiet stories, cleanup and the health summary.
 
 1. Stories with no meaningful update for 60 days become quiet (they come back to developing
-   when news arrives). Proposed updates nobody reviewed within a day expire.
+   when news arrives). Proposed updates nobody reviewed within a day expire, and science picks
+   after 36 hours.
 2. Cleanup: storyless articles after 3 days; embeddings and centroids of finished or long
    inactive stories; pipeline run rows after 90 days.
 3. Health summary of the last 24 hours, saved on the job's pipeline_runs row for the admin
@@ -19,10 +20,12 @@ from datetime import UTC, datetime, timedelta
 
 from pipeline.config import load_settings
 from pipeline.db import Supabase
+from pipeline.models.science import active_science_model
 
 log = logging.getLogger("pipeline.daily")
 QUIET_DAYS = 60
 EXPIRE_HOURS = 24
+SCIENCE_HOURS = 36
 
 
 def health_summary(runs: list[dict]) -> dict:
@@ -49,6 +52,8 @@ def run() -> dict:
     try:
         details["quiet"] = db.rpc("mark_quiet_stories", p_days=QUIET_DAYS)
         details["expired_updates"] = db.rpc("expire_pending_updates", p_hours=EXPIRE_HOURS)
+        if active_science_model():
+            details["expired_science"] = db.rpc("expire_science_candidates", p_hours=SCIENCE_HOURS)
         details["cleanup"] = db.rpc("cleanup_pipeline_data")
         since = (datetime.now(UTC) - timedelta(hours=24)).isoformat()
         runs = db.select(

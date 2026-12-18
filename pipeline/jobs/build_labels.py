@@ -7,6 +7,8 @@ Inputs (all under data/raw, git-ignored):
 - label_round3_ordered.parquet + lab/r3_l*.txt: round 3, random samples from six headline
   keyword frames (pipeline/jobs/label_targeted.py), also before the test window
 - label_eval_ordered.parquet + lab/ev_l*.txt (optional): the blind evaluation batch
+- label_eval2_ordered.parquet + lab/ev2_l*.txt (optional): the second blind batch, drawn from
+  two models and labeled under version 2 of the guide, with a feel-good score on each good one
 
 Weights: an article could be picked by round 1 (chance n/N of its stratum), by round 2 if it
 was a stage 1 candidate before the test window in a score band (n/N of its band), and by round
@@ -14,6 +16,9 @@ was a stage 1 candidate before the test window in a score band (n/N of its band)
 1 / (sum of those chances), the usual multiple-frame estimator, so weighted counts estimate
 counts in the whole stream. Evaluation rows get weight 1 and are
 analysed separately.
+
+Version 2 of the labeling guide (docs/labeling-guide.md) revised the labels above. The revised
+labels and the feel-good scores are in data/labels/recheck.csv and replace the originals here.
 
 Preview descriptions are publisher text, so they go to data/raw/label_descriptions.parquet
 (git-ignored) and the committed CSV keeps only URLs, headlines, labels and GDELT features.
@@ -38,6 +43,8 @@ RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "labels" / "articles.csv"
 DESC_OUT = RAW / "label_descriptions.parquet"
 LABELED_ON = "2026-12-17"
+RECHECK = ROOT / "data" / "labels" / "recheck.csv"
+RECHECKED_ON = "2026-12-18"
 CODES = {"g": "good", "n": "not_good", "u": "unsure"}
 
 
@@ -46,12 +53,33 @@ def read_labels(pattern: str) -> pd.DataFrame:
     for f in sorted((RAW / "lab").glob(pattern)):
         for line in f.read_text().splitlines():
             if line.strip():
-                lid, code, reason = line.split()
-                rows.append((int(lid), CODES[code], reason))
-    out = pd.DataFrame(rows, columns=["lid", "label", "reason"])
+                lid, code, reason, *score = line.split()
+                rows.append((int(lid), CODES[code], reason, int(score[0]) if score else None))
+    out = pd.DataFrame(rows, columns=["lid", "label", "reason", "feel_good"])
     if not out["lid"].is_unique:
         raise ValueError(f"duplicate label ids in {pattern}")
     return out
+
+
+def apply_recheck(df: pd.DataFrame, path: Path = RECHECK) -> pd.DataFrame:
+    """Replace label and reason, and add the feel-good score, for every rechecked article."""
+    new = pd.read_csv(path).set_index("lid")
+    if not new.index.is_unique:
+        raise ValueError("duplicate label ids in the recheck file")
+    missing = set(new.index) - set(df["lid"])
+    if missing:
+        raise ValueError(f"rechecked ids that are not labeled articles: {sorted(missing)[:5]}")
+    df = df.copy()
+    hit = df["lid"].isin(new.index)
+    for col in ("label", "reason"):
+        df.loc[hit, col] = df.loc[hit, "lid"].map(new[col])
+    scores = df["lid"].map(new["feel_good"])
+    df["feel_good"] = df["feel_good"].astype("Float64").fillna(scores).astype("Int64")
+    df.loc[hit | (df["sample"] == "eval_blind2"), "labeled_on"] = RECHECKED_ON
+    unscored = (df["label"] == "good") & df["feel_good"].isna()
+    if unscored.any():
+        raise ValueError(f"{int(unscored.sum())} good articles have no feel-good score")
+    return df
 
 
 def stratum_of(blocked: bool, tone: float) -> str:
@@ -94,17 +122,20 @@ def build() -> pd.DataFrame:
     chance = df["stratum"].map(r1_rate) + df["band"].map(band_rate).fillna(0.0) + r3_chance
     df["weight"] = 1.0 / chance
 
-    ev_path = RAW / "label_eval_ordered.parquet"
-    if ev_path.exists() and list((RAW / "lab").glob("ev_l*.txt")):
-        ev = pd.read_parquet(ev_path).merge(read_labels("ev_l*.txt"), on="lid", validate="1:1")
-        ev["sample"] = "eval_blind"
-        ev["weight"] = 1.0
-        df = pd.concat([df, ev], ignore_index=True)
+    for n in ("", "2"):
+        ev_path = RAW / f"label_eval{n}_ordered.parquet"
+        if ev_path.exists() and list((RAW / "lab").glob(f"ev{n}_l*.txt")):
+            labels = read_labels(f"ev{n}_l*.txt")
+            ev = pd.read_parquet(ev_path).merge(labels, on="lid", validate="1:1")
+            ev["sample"] = f"eval_blind{n}"
+            ev["weight"] = 1.0
+            df = pd.concat([df, ev], ignore_index=True)
 
     df["theme_flags"] = df["themes"].map(lambda t: "|".join(theme_flags(list(t))))
     df["blocked_theme"] = df["themes"].map(lambda t: has_blocked_theme(list(t)))
     df["positive_theme"] = df["themes"].map(lambda t: has_positive_theme(list(t)))
     df["labeled_on"] = LABELED_ON
+    df = apply_recheck(df)
     df["published_at"] = pd.to_datetime(df["published_at"], utc=True)
     df = df.sort_values(["sample", "lid"]).reset_index(drop=True)
 
@@ -120,6 +151,7 @@ def build() -> pd.DataFrame:
         "title",
         "label",
         "reason",
+        "feel_good",
         "labeled_on",
         "tone",
         "positive",
@@ -146,7 +178,7 @@ def build() -> pd.DataFrame:
 def main() -> int:
     out = build()
     print(out.groupby(["sample", "label"]).size().unstack(fill_value=0))
-    w = out[out["sample"] != "eval_blind"]
+    w = out[~out["sample"].str.startswith("eval_blind")]
     known = w[w["label"] != "unsure"]
     rate = (known["weight"] * (known["label"] == "good")).sum() / known["weight"].sum()
     print(f"weighted good rate across the stream: {rate:.2%}")

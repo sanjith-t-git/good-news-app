@@ -15,9 +15,15 @@ Grouping, checked before updates: recent one-article stories with their nearest 
     python -m pipeline.jobs.review_queue move ARTICLE_ID STORY_ID --note "Same clinic project"
     python -m pipeline.jobs.review_queue keep STORY_ID
 
+Science and health picks, checked after updates: likely advances, health and medicine first.
+
+    python -m pipeline.jobs.review_queue science [--limit 20]
+    python -m pipeline.jobs.review_queue advance ID --kind health --note "New bowel cancer test"
+    python -m pipeline.jobs.review_queue skip ID --note "Product launch"
+
 Access: with REVIEWER_TOKEN set (plus SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY) it uses the
-reviewer token, which can only list and decide updates. This is how the scheduled reviewer runs.
-Without it, it uses SUPABASE_SECRET_KEY (the admin's own machine).
+reviewer token, which can only list and decide these queues. This is how the scheduled reviewer
+runs. Without it, it uses SUPABASE_SECRET_KEY (the admin's own machine).
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ from pipeline.config import load_settings
 from pipeline.db import Supabase
 
 NOTE_MAX = 300
+KINDS = {"health": "health_medicine", "science": "science_space"}
 
 
 class Queue:
@@ -80,6 +87,15 @@ def main(argv: list[str] | None = None) -> int:
     mv.add_argument("--note", required=True, help="one line: why it is the same story")
     kp = sub.add_parser("keep", help="leave a one-article story as its own story")
     kp.add_argument("story_id", type=int)
+    sc = sub.add_parser("science", help="science and health picks to check, as JSON")
+    sc.add_argument("--limit", type=int, default=20)
+    ad = sub.add_parser("advance", help="show a science or health pick in the app")
+    ad.add_argument("candidate_id", type=int)
+    ad.add_argument("--kind", choices=list(KINDS), required=True)
+    ad.add_argument("--note", required=True, help="one line: what the advance is")
+    sk = sub.add_parser("skip", help="leave a science or health pick out")
+    sk.add_argument("candidate_id", type=int)
+    sk.add_argument("--note", required=True, help="one line: why it is not an advance")
     for name in ("approve", "reject"):
         p = sub.add_parser(name)
         p.add_argument("update_id", type=int)
@@ -105,6 +121,20 @@ def main(argv: list[str] | None = None) -> int:
         ok = q.call("keep_story", p_story_id=args.story_id)
         print(f"story {args.story_id} kept" if ok else f"story {args.story_id} was already checked")
         return 0
+    if args.command == "science":
+        rows = q.call("science_queue", p_limit=args.limit)
+        print(json.dumps(rows, indent=1, ensure_ascii=False))
+        return 0
+    if args.command in ("advance", "skip"):
+        ok = q.call(
+            "decide_science",
+            p_candidate_id=args.candidate_id,
+            p_category=KINDS[args.kind] if args.command == "advance" else None,
+            p_note=" ".join(args.note.split())[:NOTE_MAX],
+        )
+        done = "approved" if args.command == "advance" else "skipped"
+        print(f"pick {args.candidate_id} {done if ok else 'is not pending'}")
+        return 0 if ok else 1
     if not q.decide(args.update_id, args.command == "approve", args.note):
         print(f"update {args.update_id} is not pending (already decided, expired or missing)")
         return 1

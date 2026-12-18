@@ -459,6 +459,7 @@ describe("grouping by the reviewer", () => {
     expect(r1.rows[0].r.moved).toBe(false);
     const [s2, a2] = await makeSingle(200, "https://s.example/4");
     const newer = await createStory(db, { title: "Newer", status: "new" });
+    await setStory(newer, `first_seen_at = now() + interval '1 minute'`);
     const r2 = await db.query<{ r: { moved: boolean } }>(
       `select public.move_article($1, $2, 'x') as r`,
       [a2, newer],

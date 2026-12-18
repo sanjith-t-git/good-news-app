@@ -1,0 +1,23 @@
+{
+ "version": "science-2026-12-18",
+ "cutoff": 0.8407,
+ "trained_on": 2852,
+ "advances": 148,
+ "advances_in_best_126": 30,
+ "top_20": {
+  "advances": 12,
+  "precision": 0.6,
+  "precision_90": [
+   0.4185406283212074,
+   0.7576240680534332
+  ]
+ },
+ "top_40": {
+  "advances": 16,
+  "precision": 0.4,
+  "precision_90": [
+   0.28285558304767117,
+   0.5298172189749943
+  ]
+ }
+}

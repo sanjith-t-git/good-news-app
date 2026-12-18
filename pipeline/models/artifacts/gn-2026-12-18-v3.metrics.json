@@ -1,0 +1,239 @@
+{
+ "version": "gn-2026-12-18-v3",
+ "c": 1.0,
+ "train_rows": 2592,
+ "train_good": 663,
+ "train_stage1_rows": 2266,
+ "out_of_fold": {
+  "logistic": {
+   "threshold": 0.62,
+   "precision_stage1": 0.8869194463904209,
+   "recall_given_stage1": 0.48870312815025607,
+   "flag_rate_stage1": 0.03664151714367754,
+   "avg_precision_stage1": 0.7414270291517022
+  },
+  "boosting": {
+   "threshold": 0.68,
+   "precision_stage1": 0.8845494769151815,
+   "recall_given_stage1": 0.4351368761199919,
+   "flag_rate_stage1": 0.032712690538093184,
+   "avg_precision_stage1": 0.7378634657128101
+  },
+  "tone_only": {
+   "threshold": 11.75,
+   "precision_stage1": 0.12564943766983225,
+   "recall_given_stage1": 0.024263341606557513,
+   "flag_rate_stage1": 0.012841110084578774,
+   "avg_precision_stage1": 0.0899638633536837
+  },
+  "keywords": {
+   "precision_stage1": 0.16021111966800075,
+   "recall_given_stage1": 0.07148696668022354,
+   "flag_rate_stage1": 0.029671993122017785
+  },
+  "logloss_by_c": {
+   "0.1": 0.11339389644549594,
+   "0.3": 0.11096740210134072,
+   "1.0": 0.11068596829767852,
+   "3.0": 0.1116754464899958,
+   "10.0": 0.11545468153517763
+  }
+ },
+ "test": {
+  "articles": 269,
+  "good": 16,
+  "stage1_recall": 1.0,
+  "model": {
+   "precision": 1.0,
+   "precision_90": [
+    1.0,
+    1.0
+   ],
+   "recall": 0.03635205687123839,
+   "recall_90": [
+    0.0,
+    0.12055672977792717
+   ]
+  },
+  "tone_only": {
+   "precision": 0.0,
+   "precision_90": [
+    0.0,
+    0.0
+   ],
+   "recall": 0.0,
+   "recall_90": [
+    0.0,
+    0.0
+   ]
+  },
+  "keywords": {
+   "precision": 0.3936272901704692,
+   "precision_90": [
+    0.09719796941618258,
+    0.75
+   ],
+   "recall": 0.10905617061371517,
+   "recall_90": [
+    0.018399059917116396,
+    0.26787865354778406
+   ]
+  },
+  "good_articles": [
+   {
+    "title": "Two Northumbria healthcare workers receive national honours",
+    "reason": "honored",
+    "p": 0.791,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Christmas Toy & Bike Drive | WWOZ New Orleans 90.7 FM",
+    "reason": "call_to_help",
+    "p": 0.124,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Jones Elementary in Bryan restarts PTO after 16 years, welcomes community support",
+    "reason": "call_to_help",
+    "p": 0.983,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Minister Opens New Antrim Midwife-Led Unit | Northern Ireland News, 16/12/2026",
+    "reason": "built_opened",
+    "p": 0.033,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Germany earmarks up to \u20ac4.92 billion for new carbon CFDs across 13 industrial projects",
+    "reason": "funded",
+    "p": 0.187,
+    "stage1": true,
+    "weight": 145.738
+   },
+   {
+    "title": "118 Edo youths complete vocational training under Okomu Oil, PIND programme",
+    "reason": "people_helped",
+    "p": 0.539,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "MacKenzie Scott donates more than $5 million to Second Harvest",
+    "reason": "funded",
+    "p": 0.982,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Redmond schools team up for 'Cans Across Campus' food drive",
+    "reason": "community_help",
+    "p": 0.621,
+    "stage1": true,
+    "weight": 915.16
+   },
+   {
+    "title": "Allison Christmas Spectacular donates 212 pounds of food to Kearney Center",
+    "reason": "community_help",
+    "p": 0.939,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Baskets at Bishop make for a merry Christmas",
+    "reason": "community_help",
+    "p": 0.413,
+    "stage1": true,
+    "weight": 145.738
+   },
+   {
+    "title": "Mississippi Organ Recovery Agency honors Gulf Coast donors with Gift of Life Tree in Biloxi",
+    "reason": "honored",
+    "p": 0.742,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Children's Fingerprints Have Survived for Thousands of Years on Clay Figurines Made Long Before Humans Began Farming",
+    "reason": "science_advance",
+    "p": 0.052,
+    "stage1": true,
+    "weight": 145.738
+   },
+   {
+    "title": "PeerForward Launches As Registered Charity",
+    "reason": "community_help",
+    "p": 0.372,
+    "stage1": true,
+    "weight": 111.19
+   },
+   {
+    "title": "Yes to real food in school meals, with funding",
+    "reason": "people_helped",
+    "p": 0.077,
+    "stage1": true,
+    "weight": 145.738
+   },
+   {
+    "title": "Bryan, College Station participate in The Salvation Army's Ring-Off",
+    "reason": "community_help",
+    "p": 0.828,
+    "stage1": true,
+    "weight": 448.687
+   },
+   {
+    "title": "Project Hope Spreads Christmas Cheer to Montgomery Families",
+    "reason": "community_help",
+    "p": 0.98,
+    "stage1": true,
+    "weight": 111.19
+   }
+  ]
+ },
+ "blind_eval": {
+  "keywords": {
+   "labeled": 75,
+   "precision": 0.14666666666666667,
+   "precision_90": [
+    0.0918160530019725,
+    0.22612615289518928
+   ],
+   "share_score_2_or_3": 0.06666666666666667,
+   "share_score_3": 0.0
+  },
+  "model": {
+   "labeled": 24,
+   "precision": 1.0,
+   "precision_90": [
+    0.8986736139129655,
+    1.0000000000000002
+   ],
+   "share_score_2_or_3": 0.7916666666666666,
+   "share_score_3": 0.08333333333333333
+  },
+  "tone_only": {
+   "labeled": 48,
+   "precision": 0.0625,
+   "precision_90": [
+    0.025250183685545026,
+    0.14644588201867847
+   ],
+   "share_score_2_or_3": 0.020833333333333332,
+   "share_score_3": 0.0
+  },
+  "previous": {
+   "labeled": 149,
+   "precision": 0.87248322147651,
+   "precision_90": [
+    0.820798542226765,
+    0.910879715113377
+   ],
+   "share_score_2_or_3": 0.4697986577181208,
+   "share_score_3": 0.013422818791946308
+  }
+ }
+}

@@ -6,6 +6,11 @@ flags were tried as extra features and lowered out-of-fold average precision, so
 only for analysis and the baselines (docs/model-report.md). The trained model is saved as JSON
 (weights, calibration and threshold), so the live pipeline scores with numpy alone and every
 model version can be committed and diffed.
+
+A version can also carry a feel-good filter: a second logistic regression on the same embedding,
+trained to pick out the moving stories (feel-good score 3) and passed through a sigmoid, so each
+article gets a smooth feel-good score from 0 to 1 to rank by. An article is kept when it passes
+the good-news threshold and its feel-good score reaches a low-volume floor.
 """
 
 from __future__ import annotations
@@ -91,6 +96,11 @@ class GoodNewsModel:
     calib_b: float
     threshold: float
     meta: dict
+    feel_coef: np.ndarray | None = None  # feel-good filter; None means no filter
+    feel_intercept: float = 0.0
+    feel_a: float = 1.0  # feel-good score = sigmoid(a * raw_logit + b)
+    feel_b: float = 0.0
+    feel_cutoff: float = 0.0
 
     def logits(self, emb: np.ndarray) -> np.ndarray:
         return np.asarray(emb, dtype=np.float64) @ self.coef + self.intercept
@@ -100,9 +110,29 @@ class GoodNewsModel:
         return 1.0 / (1.0 + np.exp(-z))
 
     def is_good(self, emb: np.ndarray) -> np.ndarray:
-        return self.predict_proba(emb) >= self.threshold
+        good = self.predict_proba(emb) >= self.threshold
+        if self.feel_coef is None:
+            return good
+        return good & (self.feel_good(emb) >= self.feel_cutoff)
+
+    def feel_good(self, emb: np.ndarray) -> np.ndarray:
+        """Feel-good score from 0 to 1: the estimated chance that the labeling guide would call a
+        flagged article warm or moving (score 2 or 3)."""
+        if self.feel_coef is None:
+            raise ValueError(f"{self.version} has no feel-good filter")
+        raw = np.asarray(emb, dtype=np.float64) @ self.feel_coef + self.feel_intercept
+        return 1.0 / (1.0 + np.exp(-(self.feel_a * raw + self.feel_b)))
 
     def to_json(self) -> str:
+        feel = {}
+        if self.feel_coef is not None:
+            feel = {
+                "feel_coef": [round(float(c), 6) for c in self.feel_coef],
+                "feel_intercept": float(self.feel_intercept),
+                "feel_a": float(self.feel_a),
+                "feel_b": float(self.feel_b),
+                "feel_cutoff": float(self.feel_cutoff),
+            }
         return json.dumps(
             {
                 "version": self.version,
@@ -113,6 +143,7 @@ class GoodNewsModel:
                 "calib_b": float(self.calib_b),
                 "threshold": float(self.threshold),
                 "meta": self.meta,
+                **feel,
             },
             indent=1,
         )
@@ -120,6 +151,7 @@ class GoodNewsModel:
     @classmethod
     def load(cls, path: Path) -> GoodNewsModel:
         d = json.loads(Path(path).read_text())
+        feel = d.get("feel_coef")
         return cls(
             version=d["version"],
             embedding_model=d["embedding_model"],
@@ -129,6 +161,11 @@ class GoodNewsModel:
             calib_b=d["calib_b"],
             threshold=d["threshold"],
             meta=d.get("meta", {}),
+            feel_coef=None if feel is None else np.asarray(feel, dtype=np.float64),
+            feel_intercept=d.get("feel_intercept", 0.0),
+            feel_a=d.get("feel_a", 1.0),
+            feel_b=d.get("feel_b", 0.0),
+            feel_cutoff=d.get("feel_cutoff", 0.0),
         )
 
 

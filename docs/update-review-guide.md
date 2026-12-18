@@ -1,4 +1,4 @@
-# Review guide: grouping and updates
+# Review guide: grouping, updates, and science and health picks
 
 The pipeline proposes a story update when a new article joins a story after a gap and is not
 a near copy of earlier coverage. Each proposal waits in the review queue until a reviewer
@@ -85,10 +85,41 @@ that names what is new or why it is not:
 A decision cannot be changed by the queue command. Proposals nobody reviews within 24 hours
 expire and are never shown.
 
+## Last: science and health picks
+
+The app shows real advances in medicine and science. A model finds likely ones, but only about
+half of them are, so each waits for a yes or no. `python -m pipeline.jobs.review_queue science`
+lists them, health and medicine first. Work through them in that order.
+
+Show a pick when it reports something that has **happened** and moves knowledge or care forward:
+
+- a treatment, test, vaccine or operation that worked, was approved, or reached patients who
+  could not get it before (a children's hospital's first brain bypass)
+- a study or trial with a real result, including early results when the headline does not oversell
+- a disease eliminated or cut back, or screening and vaccination reaching many more people
+- a discovery or a first in science, space, archaeology, nature or clean energy
+
+Skip it when it is:
+
+- a product launch, a company announcement, or a hospital advertising its equipment
+- a plan, agreement, grant, opening, event, award, course or school science activity
+- background, a quiz, a list, an opinion, health advice, an old story or a page that is not news
+- bad news (a warning, an outbreak, a rise in cases), or a claim that sounds like a miracle cure
+- one more report of an advance already approved in this run
+
+Decide from the headline and preview. Open the link only when they do not settle it, under the
+same rules as above. When unsure, skip.
+
+    python -m pipeline.jobs.review_queue advance 12 --kind health --note "Better bowel cancer test"
+    python -m pipeline.jobs.review_queue advance 13 --kind science --note "New bee species found"
+    python -m pipeline.jobs.review_queue skip 14 --note "Hospital promoting a new robot"
+
+Picks nobody reviews within 36 hours expire.
+
 ## Access
 
-The scheduled reviewer holds a reviewer token, not the secret key: the token can list pending
-updates and approve or reject them, and nothing else. Because the reviewer reads news pages,
+The scheduled reviewer holds a reviewer token, not the secret key: the token can list the
+queues in this guide and record decisions on them, and nothing else. Because the reviewer reads news pages,
 this keeps anything written on a page from reaching the rest of the database.
 
 ## Accuracy

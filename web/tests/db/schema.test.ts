@@ -50,10 +50,12 @@ describe("schema", () => {
       { role: "anon", fn: "prediction_brier" },
       // Both check a reviewer token before doing anything (reviewer token migration).
       { role: "anon", fn: "reviewer_decide" },
+      { role: "anon", fn: "reviewer_decide_science" },
       { role: "anon", fn: "reviewer_grouping_queue" },
       { role: "anon", fn: "reviewer_keep_story" },
       { role: "anon", fn: "reviewer_move_article" },
       { role: "anon", fn: "reviewer_queue" },
+      { role: "anon", fn: "reviewer_science_queue" },
       { role: "authenticated", fn: "is_admin" },
       { role: "authenticated", fn: "prediction_brier" },
       { role: "authenticated", fn: "record_story_read" },

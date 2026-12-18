@@ -9,7 +9,7 @@ Sampling design (see docs/model-report.md):
 - The live pipeline runs the model only on articles that pass stage 1, so calibration, the
   threshold and all precision figures are computed on stage 1 survivors.
 
-    python -m pipeline.models.train_good_news --version gn-2026-12-18
+    python -m pipeline.models.train_good_news --version gn-2026-12-18-v3 --feel-good-share 0.14
 """
 
 from __future__ import annotations
@@ -43,6 +43,9 @@ TARGET_PRECISION = 0.85
 MARGIN = 0.03  # aim for 0.88 out of fold, so the held-out figure has some room
 C_GRID = (0.1, 0.3, 1.0, 3.0, 10.0)
 WEIGHT_CAP = 20.0
+FEEL_C = 1.0
+SCORED_WEEK = ROOT / "data" / "raw" / "eval_scored2.parquet"
+SCORED_WEEK_PREVIEWS = ROOT / "data" / "raw" / "eval_descriptions2.parquet"
 
 
 @dataclass
@@ -211,10 +214,42 @@ def keyword_flag(titles) -> np.ndarray:
     return np.array([bool(PROGRESS_WORDS.search(t)) for t in titles])
 
 
+# ---------------------------------------------------------------- feel-good filter
+
+
+def add_feel_good(model: GoodNewsModel, emb, score, w, w_fit, flagged, share: float) -> None:
+    """Fit the feel-good filter (score 3 against everything else), its sigmoid and its floor.
+
+    The sigmoid is fitted out of fold on the training articles the good-news model flags, so the
+    score reads as the chance that an article is warm or moving (score 2 or 3).
+
+    The floor decides how many stories are shown, not how accurate they are, so it comes from
+    volume: the warmest `share` of the articles the good-news model flags in the test week
+    (pipeline.jobs.label_eval, batch 2). No labels from that week are used."""
+    moving = (score >= 3).astype(int)
+    raw = oof_scores("lr", emb, moving, w_fit, FEEL_C)
+    warm = (score >= 2).astype(int)
+    model.feel_a, model.feel_b = platt(raw[flagged], warm[flagged], w[flagged])
+    lr = fit_lr(emb, moving, w_fit, FEEL_C)
+    model.feel_coef, model.feel_intercept = lr.coef_[0], float(lr.intercept_[0])
+    week = pd.read_parquet(SCORED_WEEK)
+    week = week[week["p"] >= model.threshold]
+    desc = pd.read_parquet(SCORED_WEEK_PREVIEWS).set_index("url")["description"]
+    texts = [article_text(t, desc.get(u)) for t, u in zip(week["title"], week["url"], strict=True)]
+    feel = model.feel_good(cached_embeddings(texts))
+    model.feel_cutoff = round(float(np.quantile(feel, 1 - share)), 2)
+    model.meta["feel_good"] = {
+        "trained_on_score_3": int((score >= 3).sum()),
+        "share_kept": share,
+        "test_week_flagged": len(week),
+        "test_week_kept": int((feel >= model.feel_cutoff).sum()),
+    }
+
+
 # ---------------------------------------------------------------- main
 
 
-def train(version: str, out_dir: Path = ARTIFACT_DIR) -> dict:
+def train(version: str, out_dir: Path = ARTIFACT_DIR, feel_good_share: float | None = None) -> dict:
     d = load()
     df = d.df
     known = (df["label"] != "unsure").to_numpy()
@@ -292,6 +327,10 @@ def train(version: str, out_dir: Path = ARTIFACT_DIR) -> dict:
         },
     )
 
+    score = df["feel_good"].fillna(0).to_numpy(dtype=int)
+    if feel_good_share is not None:
+        add_feel_good(model, emb, score[tr], w, w_fit, s1 & (p_lr >= thr), feel_good_share)
+
     # Held-out random test articles: recall of the whole pipeline (stage 1, then the model).
     te = known & ~before & (df["sample"] == "round1").to_numpy()
     p_te = model.predict_proba(d.emb[te])
@@ -300,7 +339,7 @@ def train(version: str, out_dir: Path = ARTIFACT_DIR) -> dict:
         "articles": int(te.sum()),
         "good": int(y_te.sum()),
         "stage1_recall": weighted_pr(s1_te, y_te, w_te)[1],
-        "model": bootstrap_pr(s1_te & (p_te >= thr), y_te, w_te),
+        "model": bootstrap_pr(s1_te & model.is_good(d.emb[te]), y_te, w_te),
         "tone_only": bootstrap_pr(s1_te & (df.loc[te, "tone"].to_numpy() >= thr_tone), y_te, w_te),
         "keywords": bootstrap_pr(s1_te & keyword_flag(df.loc[te, "title"]), y_te, w_te),
         "good_articles": df.loc[te]
@@ -310,18 +349,31 @@ def train(version: str, out_dir: Path = ARTIFACT_DIR) -> dict:
         .to_dict("records"),
     }
 
-    # Blind evaluation batch: precision of what each method flags in the test window.
+    # Blind evaluation batches: precision of what each method flags in the test window. Batch
+    # eval_blind sampled model gn-2026-12-18 and the baselines; eval_blind2 sampled
+    # gn-2026-12-18-v2 ("model") and gn-2026-12-18 again ("previous"). The newest batch that
+    # sampled a method is the one reported.
+    # With a feel-good filter, "model" counts only the picks that pass it.
     blind = {}
-    ev = (df["sample"] == "eval_blind").to_numpy() & known
+    shown = model.is_good(d.emb)
+    ev = df["sample"].str.startswith("eval_blind").to_numpy() & known
     if ev.any():
-        picks = df[ev].assign(method=df.loc[ev, "eval_methods"].str.split("|")).explode("method")
-        for method, grp in picks.groupby("method"):
+        picks = df[ev].assign(
+            method=df.loc[ev, "eval_methods"].str.split("|"), shown=shown[ev], score=score[ev]
+        )
+        picks = picks.explode("method")
+        if feel_good_share is not None:
+            picks = picks[(picks["method"] != "model") | picks["shown"]]
+        for (_, method), grp in picks.groupby(["sample", "method"]):  # batches in order
             yy = (grp["label"] == "good").to_numpy().astype(int)
             blind[method] = {
                 "labeled": len(yy),
                 "precision": float(yy.mean()),
                 "precision_90": wilson(int(yy.sum()), len(yy)),
             }
+            if grp["feel_good"].notna().any():
+                blind[method]["share_score_2_or_3"] = float((grp["score"] >= 2).mean())
+                blind[method]["share_score_3"] = float((grp["score"] == 3).mean())
 
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{version}.json").write_text(model.to_json())
@@ -342,8 +394,9 @@ def train(version: str, out_dir: Path = ARTIFACT_DIR) -> dict:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
+    ap.add_argument("--feel-good-share", type=float, help="keep only the warmest share of picks")
     args = ap.parse_args(argv)
-    m = train(args.version)
+    m = train(args.version, feel_good_share=args.feel_good_share)
     m["test"].pop("good_articles")
     print(json.dumps(m, indent=1, default=lambda x: round(float(x), 3)))
     return 0

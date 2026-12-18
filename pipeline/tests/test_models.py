@@ -32,6 +32,31 @@ def test_model_json_round_trip(tmp_path):
     # p = sigmoid(1.5 * (2 - 0.5) - 1) for the first row
     assert back.predict_proba(emb)[0] == pytest.approx(1 / (1 + np.exp(-(1.5 * 1.5 - 1))))
     assert back.is_good(emb).tolist() == [True, False]
+    assert back.feel_coef is None and "feel_coef" not in m.to_json()
+
+
+def test_feel_good_filter_needs_both_scores(tmp_path):
+    m = GoodNewsModel(
+        version="t2",
+        embedding_model="BAAI/bge-base-en-v1.5",
+        coef=np.array([4.0, 4.0, -4.0]),
+        intercept=0.0,
+        calib_a=1.0,
+        calib_b=0.0,
+        threshold=0.7,
+        meta={},
+        feel_coef=np.array([1.0, -1.0, 1.0]),
+        feel_intercept=0.1,
+        feel_a=2.0,
+        feel_b=-1.0,
+        feel_cutoff=0.5,
+    )
+    path = tmp_path / "t2.json"
+    path.write_text(m.to_json())
+    back = GoodNewsModel.load(path)
+    # good and warm; good but dry; warm but not good news
+    assert back.is_good(np.eye(3)).tolist() == [True, False, False]
+    np.testing.assert_allclose(back.feel_good(np.eye(3)), 1 / (1 + np.exp([-1.2, 2.8, -1.2])))
 
 
 def test_weighted_pr_and_ap():

@@ -1,7 +1,9 @@
 # Good-news model and story grouping: report
 
-Model version `gn-2026-12-18` (`pipeline/models/artifacts/`). Labels in `data/labels/articles.csv`
-and `data/labels/pairs.csv`, labeled under `docs/labeling-guide.md` on 2026-12-17.
+Sections 1 to 9 describe model version `gn-2026-12-18` (`pipeline/models/artifacts/`) with labels
+made under version 1 of `docs/labeling-guide.md` on 2026-12-17. Section 10 covers
+`gn-2026-12-18-v2`, trained after the owner's spot check changed the definition of good news, and
+section 11 the candidate to replace the live model, `gn-2026-12-18-v3`, which adds a feel-good filter. Labels are in `data/labels/articles.csv` and `data/labels/pairs.csv`.
 
 ## Summary
 
@@ -205,7 +207,9 @@ not look like a charity newsletter. Fixes, in order:
 The owner's spot check (`data/labels/spot_check.csv`, 100 labels: 60 random, 40 from the
 likely-good rounds) measures how far that reading is from the owner's. If agreement is below
 about 90%, the guide gets clarified and the disputed categories are relabeled before
-retraining.
+retraining. Result (2026-12-18): 65 of 80 firm answers agreed (81%), so the guide was revised.
+Every figure in sections 1 to 9 measures version 1 of the guide, not the owner's view of good
+news. Section 10 has the figures after the recheck.
 
 **Time.** Five weeks of training data, all from November and December. Seasonal topics will
 shift. The weekly retrain with a time-split check is the guard against this.
@@ -286,3 +290,145 @@ python -m pipeline.models.tune_grouping       # pair table: pipeline/models/grou
 Sampling and labeling inputs (`data/raw/`) are git-ignored because they hold publisher text.
 The metrics behind every table are in `pipeline/models/artifacts/gn-2026-12-18.metrics.json` and
 `pipeline/models/grouping_pairs.json`.
+
+## 10. Version 2: relabeled to the owner's definition
+
+**Why.** The spot check found 15 of 80 firm answers in disagreement (19%, limit 10%). The owner
+counts calls to help and people honored for kind or brave acts as good news, and does not count
+ordinary roads, boat ramps and business openings. The guide was changed to match.
+
+**What was rechecked.** 2,209 of the 3,173 labels, the ones the new rule could move: every
+old good label, and every not-good label filed as routine, business, plans, opinion or
+feel-good without an outcome. Each was judged again from the headline and preview, in random
+order, without the old label in view. Labels that moved from good to not good got a second look
+(10 moved back). Harm, politics, sports, celebrity and advertising labels were not rechecked,
+apart from three pet adoption appeals that had been filed as advertising.
+
+| | Now good | Now not good | Now unsure |
+|---|---|---|---|
+| Was good (646) | 562 | 83 | 1 |
+| Was not good (2,488) | 264 | 2,221 | 3 |
+
+Each good article also has a feel-good score: 3 (moving) for 41, 2 (warm) for 421 and
+1 (good but dry) for 364. On the weighted sample, 2.7% of the stream is now good news, up from 1.8%.
+
+**Agreement with the owner.** The rechecked labels disagree with 5 of the owner's 79 firm
+answers (6%). The old labels disagreed with 13 of the same 79 (16%; the owner changed some answers
+after the first count). The guide was written from those same answers, so this is
+not an independent test. A fresh sample of 50 headlines is in `data/labels/spot_check_2.csv`.
+Where the owner gave a firm answer, that answer is the label.
+
+**Results.** Same method and test week as before. Because the older blind batch only sampled what
+the older model flags, a new batch was drawn from both models' flags, pooled, shuffled and labeled
+under version 2 without knowing which model picked each article.
+
+| | `gn-2026-12-18` | `gn-2026-12-18-v2` |
+|---|---|---|
+| Flagged in the test week (28,964 survivors) | 235 | 829 |
+| Blind sample, good of labeled | 130 of 149 | 125 of 148 |
+| **Precision** | **87.2%** (90% interval 82.1–91.1%) | **84.5%** (78.9–88.7%) |
+| Random test articles: good ones flagged | 0 of 16 | 8 of 16 |
+
+Out of fold, the new model reaches 0.89 precision and finds 49% of the good articles that pass
+stage 1. Stage 1 keeps 75%, so it finds about 37% of all good news. The old model's comparable
+figure was 16%, though against the older definition. Average precision is 0.74 (it was 0.60, on
+different labels). C is 1.0 and the threshold 0.62, picked out of fold as before.
+
+Precision is just under the 85% target and within its margin of error. The threshold was not
+raised after seeing this, since that would tune it on the test week. Scores below 0.7 are the
+weak spot: 15 of 24 were good there, against 56 of 57 above 0.9.
+
+**What it still gets wrong (23 of 148).** Nine are routine notices (an energy award, a spay clinic,
+a police equipment grant), three are plans, and the rest are spread across advertising, opinion,
+contests and one story about homelessness getting worse.
+
+**What has not improved.** The feed is still mostly giving: 94 of the 125 good articles in the
+sample are community help, funding or calls to help. One is a medical advance and none is a
+science result. December explains part of it.
+
+**Effects of a switch.** About 3.5 times as many articles would be shown. The story review limit
+and the stage labels (`data/labels/stages.csv`, which has no stage for newly good articles) were
+set for the smaller volume and the older definition.
+
+```bash
+python -m pipeline.models.train_good_news --version gn-2026-12-18-v2
+python -m pipeline.jobs.label_eval --batch 2 --seed 29 \
+    --model pipeline/models/artifacts/gn-2026-12-18-v2.json \
+    --compare pipeline/models/artifacts/gn-2026-12-18.json
+```
+
+## 11. Version 3: a feel-good filter and a smooth score
+
+**Why.** Version 2 flags 3.5 times as many articles as the first model, more than the owner wants
+to show or review. The owner wants the feel-good ones only.
+
+**How it works.** `gn-2026-12-18-v3` has the same good-news model as version 2, plus a second
+logistic regression on the same embedding. It learned to separate the 40 moving articles (score 3)
+in the training set from everything else. A sigmoid fitted out of fold turns its output into a
+feel-good score from 0 to 1: the estimated chance that a flagged article is warm or moving (score 2
+or 3). Articles keep that score, so the site can rank by it instead of treating warm as yes or no.
+A floor of 0.85 limits volume, because every story that enters uses review capacity.
+
+**Choosing the filter.** Three versions were compared out of fold on training data, at the same
+volume (the warmest 14% of flagged articles):
+
+| Filter learned from | Warm or moving | Moving articles kept |
+|---|---|---|
+| Score 2 or 3 against the rest | 85% | 9% |
+| Score 2 or 3 against score 1 | 88% | 38% |
+| **Score 3 against the rest (chosen)** | **85%** | **78%** |
+
+**Results in the test week.** The floor was set by volume, without using labels from that week.
+
+| Floor | Flagged in the week | Labeled | Good news | Warm or moving |
+|---|---|---|---|---|
+| 0.50 | 619 | 336 | 92% | 58% |
+| 0.70 | 333 | 210 | 98% | 71% |
+| 0.80 | 180 | 141 | 99% | 74% |
+| **0.85** | **113** | **112** | **100%** (90% interval 98–100%) | **77%** (70–83%) |
+| 0.90 | 51 | 51 | 100% | 90% |
+
+61 of the 112 were judged for this check, shuffled with 52 articles the filter drops and without
+showing which were which (`data/labels/feel_good_check.csv`). The other 51 come from the batch in section 10, whose
+results had been seen before the filter was chosen.
+
+**Costs.** Most good news is now left out on purpose: in the random test articles the filter finds
+about 4% of it. Only 12 of the 112 are moving. The feed leans even more toward Christmas giving,
+hospitals and animal rescues. With 40 moving examples to learn from, the filter should improve as
+more are labeled.
+
+## 12. Science and health picks, checked by the reviewer
+
+**Why.** The owner wants advances in science and medicine, and the feel-good filter drops nearly
+all of them: they are good news, but dry.
+
+**Model.** A logistic regression on the same embedding, `science-2026-12-18`. It learned from the
+training rounds (44 advances) and 260 likely science headlines from before the test week, picked
+by a first version of the model and judged for this purpose (104 advances). Labels are in
+`data/labels/science.csv`.
+
+**It is not precise enough alone.** Its 126 best picks in the test week were judged in shuffled
+order, and 30 were advances:
+
+| Best picks | Advances | Precision | 90% interval |
+|---|---|---|---|
+| 20 | 12 | 60% | 42–76% |
+| **40 (the cut-off)** | **16** | **40%** | 28–53% |
+| 126 | 30 | 24% | 18–31% |
+
+The rest sound like science: product launches, plans, school activities and space background.
+Changing the training weights and the regularization did not help. The cut-off was set on this
+same week, by volume.
+
+**So a reviewer decides.** Picks above the cut-off wait in `science_candidates`, about 31 a day.
+The scheduled reviewer approves or skips each one under the review guide, health and medicine
+first, and the next pipeline run publishes the approved ones with their category. About 12 a day
+should be real advances. Picks expire after 36 hours. Every decision is kept, so the next version
+can train on them. The reviewer's own accuracy on these picks has not been measured.
+
+**What it misses.** At the cut-off it keeps 16 of the 30 advances found among its 126 best picks.
+Advances ranked lower, or removed by stage 1, were not counted, so the true share is lower.
+
+```bash
+python -m pipeline.models.train_science --version science-2026-12-18
+```
