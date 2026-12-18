@@ -46,6 +46,7 @@ describe("schema", () => {
        order by 1, 2`,
     );
     expect(res.rows).toEqual([
+      { role: "anon", fn: "pipeline_health" },
       { role: "anon", fn: "prediction_brier" },
       // Both check a reviewer token before doing anything (reviewer token migration).
       { role: "anon", fn: "reviewer_decide" },

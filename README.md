@@ -49,6 +49,8 @@ python3 -m venv .venv
 .venv/bin/python -m pipeline.jobs.review_queue groups # new one-article stories to check for grouping
 ```
 
+A database cron job starts the pipeline on GitHub Actions every 15 minutes. An outside monitor calls the `pipeline_health` database function every hour; it returns HTTP 503, and the monitor sends an email, when no file has been processed for 2 hours.
+
 The database tests run every migration in an in-memory Postgres ([PGlite](https://pglite.dev) with pgvector), so they need neither Docker nor a live Supabase project.
 
 Secrets never go in the repository. Copy `.env.example` to `.env` (pipeline) and `web/.env.example` to `web/.env.local` (web app).
