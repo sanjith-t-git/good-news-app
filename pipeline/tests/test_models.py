@@ -217,3 +217,49 @@ def test_health_summary_counts_runs():
     ]
     s = health_summary(runs)
     assert s["success_rate"] == 0.5 and s["still_running"] == 1 and s["articles_fetched"] == 15
+
+
+def test_reviewer_token_hash_matches_database_and_env_file_is_updated(tmp_path):
+    from pipeline.jobs.reviewer_token import token_hash, write_env
+
+    # Same as encode(sha256(convert_to(token, 'UTF8')), 'hex') in the migration.
+    assert token_hash("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    env = tmp_path / ".env"
+    env.write_text("SUPABASE_URL=https://x.supabase.co\nREVIEWER_TOKEN=old\n")
+    write_env(env, "REVIEWER_TOKEN", "new")
+    assert env.read_text() == "SUPABASE_URL=https://x.supabase.co\nREVIEWER_TOKEN=new\n"
+
+
+def test_review_queue_uses_token_functions(monkeypatch, capsys):
+    from pipeline.jobs import review_queue
+
+    calls = []
+
+    def fake_rpc(self, name, **args):
+        calls.append((name, args))
+        return {"moved": True} if "move" in name else True
+
+    monkeypatch.setattr(review_queue.Supabase, "rpc", fake_rpc)
+    env = {
+        "SUPABASE_URL": "https://x.supabase.co",
+        "SUPABASE_PUBLISHABLE_KEY": "pub",
+        "REVIEWER_TOKEN": "tok",
+    }
+    for k in ("SUPABASE_SECRET_KEY",):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    assert review_queue.main(["move", "5", "9", "--note", "Same  clinic"]) == 0
+    assert review_queue.main(["keep", "7"]) == 0
+    assert review_queue.main(["approve", "3", "--note", "Opened"]) == 0
+    assert calls == [
+        (
+            "reviewer_move_article",
+            {"p_token": "tok", "p_article_id": 5, "p_to_story": 9, "p_note": "Same clinic"},
+        ),
+        ("reviewer_keep_story", {"p_token": "tok", "p_story_id": 7}),
+        (
+            "reviewer_decide",
+            {"p_token": "tok", "p_update_id": 3, "p_approve": True, "p_note": "Opened"},
+        ),
+    ]

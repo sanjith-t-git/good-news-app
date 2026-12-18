@@ -219,6 +219,15 @@ def update_metrics(r: pd.DataFrame) -> dict:
     return out
 
 
+# The live proposal rule (see main).
+PROPOSER = {
+    "novelty_min": 0.05,
+    "min_gap_hours": 12,
+    "progress_min": 0.0,
+    "corroborating_outlets": 99,
+}
+
+
 def main() -> int:
     h, lab, emb = load()
     f = follow_features(h, lab, emb)
@@ -253,11 +262,20 @@ def main() -> int:
         f1 = 2 * m["precision"] * m["recall"] / max(m["precision"] + m["recall"], 1e-9)
         results.append((f1, m["precision"], asdict(cfg), m))
     best = max(results, key=lambda x: (x[0], x[1]))
-    cfg = TrackingConfig(**best[2])
+    # The rule only proposes updates; a reviewer decides (story tracking report, section 7). So
+    # it is set for recall, not F1: the best-F1 rule held back half the real updates before the
+    # reviewer saw them.
+    cfg = TrackingConfig(**PROPOSER)
+    chosen = next(x for x in results if x[2] == asdict(cfg))
     labeled = replay(h, lab, emb, prog, res, cfg)
     tracking = asdict(cfg) | {
-        "chosen_by": "F1 of posted updates on all labeled follow-ups (in-sample; small sample)",
-        "metrics": best[3],
+        "chosen_by": (
+            "Proposer for the review queue, set for recall: any follow-up 12h or more after the "
+            "story's previous article that is not a near copy (novelty >= 0.05). See section 7 "
+            "of docs/story-tracking-report.md."
+        ),
+        "metrics": chosen[3],
+        "best_f1_rule": {"config": best[2], "metrics": best[3]},
         "grid": [{"f1": round(x[0], 3), "config": x[2], "metrics": x[3]} for x in results],
     }
     (MODELS / "tracking.json").write_text(json.dumps(tracking, indent=1))
@@ -267,7 +285,7 @@ def main() -> int:
             {
                 "grouping": {k: grouping[k] for k in ("chosen", "first_rule", "pairs")},
                 "tracking": asdict(cfg),
-                "update_metrics": best[3],
+                "update_metrics": chosen[3],
             },
             indent=1,
             default=str,

@@ -46,6 +46,7 @@ python3 -m venv .venv
 .venv/bin/python -m pipeline.jobs.run --dry-run   # score only, write nothing
 .venv/bin/python -m pipeline.jobs.daily           # quiet stories, cleanup, health summary
 .venv/bin/python -m pipeline.jobs.review_queue list   # proposed story updates waiting for review
+.venv/bin/python -m pipeline.jobs.review_queue groups # new one-article stories to check for grouping
 ```
 
 The database tests run every migration in an in-memory Postgres ([PGlite](https://pglite.dev) with pgvector), so they need neither Docker nor a live Supabase project.

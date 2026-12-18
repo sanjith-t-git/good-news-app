@@ -266,3 +266,227 @@ describe("update review queue", () => {
     }
   });
 });
+
+describe("reviewer token", () => {
+  const TOKEN = "t".repeat(20) + "-reviewer-token-for-tests-0123456789";
+  let story: number;
+  let update: number;
+
+  beforeAll(async () => {
+    await db.query(
+      `insert into public.reviewer_tokens (token_hash, label)
+       values (encode(sha256(convert_to($1, 'UTF8')), 'hex'), 'test')`,
+      [TOKEN],
+    );
+    story = await createStory(db, { title: "Library rebuild", country: "US" });
+    const a = await addArticle(
+      story,
+      "https://g.example/1",
+      "g.example",
+      null,
+      0,
+    );
+    update = (
+      await db.query<{ id: number }>(
+        `insert into public.story_updates (story_id, article_ids, update_text)
+         values ($1, array[$2::bigint], 'Library reopens') returning id`,
+        [story, a],
+      )
+    ).rows[0].id;
+  });
+
+  it("lists and decides pending updates with a valid token", async () => {
+    const list = await as(db, "anon", null, () =>
+      db.query<{ q: { update_id: number } }>(
+        `select q from public.reviewer_queue($1, 50) q`,
+        [TOKEN],
+      ),
+    );
+    expect(list.rows.map((r) => r.q.update_id)).toContain(update);
+    const ok = await as(db, "anon", null, () =>
+      db.query<{ ok: boolean }>(
+        `select public.reviewer_decide($1, $2, true, 'Reopened after rebuild') as ok`,
+        [TOKEN, update],
+      ),
+    );
+    expect(ok.rows[0].ok).toBe(true);
+  });
+
+  it("refuses a wrong, missing or revoked token and an empty note", async () => {
+    for (const token of ["x".repeat(40), "", null]) {
+      await expect(
+        as(db, "anon", null, () =>
+          db.query(`select * from public.reviewer_queue($1, 5)`, [token]),
+        ),
+      ).rejects.toThrow(/invalid reviewer token/);
+    }
+    await expect(
+      as(db, "anon", null, () =>
+        db.query(`select public.reviewer_decide($1, 1, true, '  ')`, [TOKEN]),
+      ),
+    ).rejects.toThrow(/note is required/);
+    await db.query(`update public.reviewer_tokens set revoked_at = now()`);
+    await expect(
+      as(db, "anon", null, () =>
+        db.query(`select * from public.reviewer_queue($1, 5)`, [TOKEN]),
+      ),
+    ).rejects.toThrow(/invalid reviewer token/);
+  });
+
+  it("keeps the token table and the underlying functions closed to visitors", async () => {
+    for (const sql of [
+      `select * from public.reviewer_tokens`,
+      `select public.check_reviewer_token('x')`,
+      `select * from public.update_review_queue(5)`,
+    ]) {
+      await expect(as(db, "anon", null, () => db.query(sql))).rejects.toThrow(
+        /permission denied/,
+      );
+    }
+    const user = await createUser(db);
+    await expect(
+      as(db, "authenticated", user, () =>
+        db.query(`select * from public.reviewer_queue('x', 5)`),
+      ),
+    ).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("grouping by the reviewer", () => {
+  const TOKEN = "g".repeat(20) + "-grouping-reviewer-token-0123456789";
+  let target: number;
+  let other: number;
+  let single: number;
+  let singleArticle: number;
+
+  const makeSingle = async (
+    axis: number,
+    url: string,
+  ): Promise<[number, number]> => {
+    const s = await createStory(db, { title: "One article", status: "new" });
+    const a = await addArticle(s, url, "s.example", vec(axis, 0.1), 0);
+    return [s, a];
+  };
+
+  beforeAll(async () => {
+    await db.query(
+      `insert into public.reviewer_tokens (token_hash, label)
+       values (encode(sha256(convert_to($1, 'UTF8')), 'hex'), 'grouping test')`,
+      [TOKEN],
+    );
+    target = await createStory(db, {
+      title: "Clinic plan",
+      status: "developing",
+    });
+    await setStory(target, `first_seen_at = now() - interval '5 days'`);
+    await addArticle(target, "https://t.example/1", "t.example", vec(200), 3);
+    other = await createStory(db, { title: "Unrelated", status: "developing" });
+    await setStory(other, `first_seen_at = now() - interval '5 days'`);
+    await addArticle(other, "https://o.example/1", "o.example", vec(250), 3);
+    [single, singleArticle] = await makeSingle(200, "https://s.example/1");
+  });
+
+  it("lists recent one-article stories with the nearest earlier story first", async () => {
+    const res = await as(db, "anon", null, () =>
+      db.query<{ q: { story_id: number; candidates: { story_id: number }[] } }>(
+        `select q from public.reviewer_grouping_queue($1, 36, 50) q`,
+        [TOKEN],
+      ),
+    );
+    const row = res.rows.find((r) => r.q.story_id === single);
+    expect(row?.q.candidates[0].story_id).toBe(target);
+  });
+
+  it("moves the article, removes the emptied story, logs it and proposes an update", async () => {
+    const res = await as(db, "anon", null, () =>
+      db.query<{ r: { moved: boolean; proposed_update: number | null } }>(
+        `select public.reviewer_move_article($1, $2, $3, 'Same clinic, now open') as r`,
+        [TOKEN, singleArticle, target],
+      ),
+    );
+    expect(res.rows[0].r.moved).toBe(true);
+    expect(res.rows[0].r.proposed_update).not.toBeNull();
+    const t = await db.query<{ article_count: number }>(
+      `select article_count from public.stories where id = $1`,
+      [target],
+    );
+    expect(t.rows[0].article_count).toBe(2);
+    const gone = await db.query(`select 1 from public.stories where id = $1`, [
+      single,
+    ]);
+    expect(gone.rows).toHaveLength(0);
+    const log = await db.query(
+      `select 1 from public.grouping_moves where article_id = $1 and to_story = $2`,
+      [singleArticle, target],
+    );
+    expect(log.rows).toHaveLength(1);
+    const u = await db.query<{ review_status: string }>(
+      `select review_status from public.story_updates where id = $1`,
+      [res.rows[0].r.proposed_update],
+    );
+    expect(u.rows[0].review_status).toBe("pending");
+  });
+
+  it("keeps a story off the queue once checked", async () => {
+    const [s] = await makeSingle(250, "https://s.example/2");
+    const kept = await as(db, "anon", null, () =>
+      db.query<{ ok: boolean }>(
+        `select public.reviewer_keep_story($1, $2) as ok`,
+        [TOKEN, s],
+      ),
+    );
+    expect(kept.rows[0].ok).toBe(true);
+    const res = await as(db, "anon", null, () =>
+      db.query<{ q: { story_id: number } }>(
+        `select q from public.reviewer_grouping_queue($1, 36, 50) q`,
+        [TOKEN],
+      ),
+    );
+    expect(res.rows.map((r) => r.q.story_id)).not.toContain(s);
+  });
+
+  it("refuses to move from a followed story or into a newer one", async () => {
+    const [s, a] = await makeSingle(200, "https://s.example/3");
+    const user = await createUser(db);
+    await db.query(
+      `insert into public.follows (user_id, story_id) values ($1, $2)`,
+      [user, s],
+    );
+    const r1 = await db.query<{ r: { moved: boolean } }>(
+      `select public.move_article($1, $2, 'x') as r`,
+      [a, target],
+    );
+    expect(r1.rows[0].r.moved).toBe(false);
+    const [s2, a2] = await makeSingle(200, "https://s.example/4");
+    const newer = await createStory(db, { title: "Newer", status: "new" });
+    const r2 = await db.query<{ r: { moved: boolean } }>(
+      `select public.move_article($1, $2, 'x') as r`,
+      [a2, newer],
+    );
+    expect(r2.rows[0].r.moved).toBe(false);
+    const still = await db.query(`select 1 from public.stories where id = $1`, [
+      s2,
+    ]);
+    expect(still.rows).toHaveLength(1);
+  });
+
+  it("keeps the grouping functions and the move log closed without a token", async () => {
+    for (const sql of [
+      `select * from public.grouping_queue(36, 5)`,
+      `select public.move_article(1, 1, 'x')`,
+      `select public.keep_story(1)`,
+      `select * from public.grouping_moves`,
+    ]) {
+      await expect(as(db, "anon", null, () => db.query(sql))).rejects.toThrow(
+        /permission denied/,
+      );
+    }
+    await expect(
+      as(db, "anon", null, () =>
+        db.query(`select * from public.reviewer_grouping_queue($1, 36, 5)`, [
+          "x".repeat(40),
+        ]),
+      ),
+    ).rejects.toThrow(/invalid reviewer token/);
+  });
+});

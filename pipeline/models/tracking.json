@@ -1,29 +1,59 @@
 {
- "novelty_min": 0.15,
- "min_gap_hours": 24,
+ "novelty_min": 0.05,
+ "min_gap_hours": 12,
  "progress_min": 0.0,
  "corroborating_outlets": 99,
  "same_development_sim": 0.85,
  "window_hours": 48.0,
  "resolution_min": 0.8,
- "chosen_by": "F1 of posted updates on all labeled follow-ups (in-sample; small sample)",
+ "chosen_by": "Proposer for the review queue, set for recall: any follow-up 12h or more after the story's previous article that is not a near copy (novelty >= 0.05). See section 7 of docs/story-tracking-report.md.",
  "metrics": {
-  "updates_posted": 22,
+  "updates_posted": 61,
   "true_updates": 20,
-  "precision": 0.5,
+  "precision": 0.295,
   "precision_interval": [
-   0.335,
-   0.665
+   0.209,
+   0.398
   ],
-  "recall": 0.55,
+  "recall": 0.9,
   "recall_interval": [
-   0.372,
-   0.716
+   0.738,
+   0.966
   ],
   "resolution": {
-   "suggested": 2,
+   "suggested": 5,
    "right": 1,
    "finishing_updates": 5
+  }
+ },
+ "best_f1_rule": {
+  "config": {
+   "novelty_min": 0.15,
+   "min_gap_hours": 24,
+   "progress_min": 0.0,
+   "corroborating_outlets": 99,
+   "same_development_sim": 0.85,
+   "window_hours": 48.0,
+   "resolution_min": 0.8
+  },
+  "metrics": {
+   "updates_posted": 22,
+   "true_updates": 20,
+   "precision": 0.5,
+   "precision_interval": [
+    0.335,
+    0.665
+   ],
+   "recall": 0.55,
+   "recall_interval": [
+    0.372,
+    0.716
+   ],
+   "resolution": {
+    "suggested": 2,
+    "right": 1,
+    "finishing_updates": 5
+   }
   }
  },
  "grid": [

@@ -18,19 +18,20 @@ class DatabaseError(RuntimeError):
 
 
 class Supabase:
-    def __init__(self, settings: Settings, timeout: float = 30) -> None:
-        if not settings.supabase_url or not settings.supabase_secret_key:
-            raise DatabaseError("SUPABASE_URL and SUPABASE_SECRET_KEY are required")
+    def __init__(self, settings: Settings, timeout: float = 30, *, public: bool = False) -> None:
+        """public=True uses the publishable key (the anon role) instead of the secret key, for
+        callers that may only use functions open to visitors, such as the update reviewer."""
+        key = settings.supabase_publishable_key if public else settings.supabase_secret_key
+        if not settings.supabase_url or not key:
+            name = "SUPABASE_PUBLISHABLE_KEY" if public else "SUPABASE_SECRET_KEY"
+            raise DatabaseError(f"SUPABASE_URL and {name} are required")
         self.base = settings.supabase_url.rstrip("/") + "/rest/v1"
         self.timeout = timeout
         self.session = requests.Session()
-        self.session.headers.update(
-            {
-                "apikey": settings.supabase_secret_key,
-                "Authorization": f"Bearer {settings.supabase_secret_key}",
-                "Content-Type": "application/json",
-            }
-        )
+        headers = {"apikey": key, "Content-Type": "application/json"}
+        if not public:
+            headers["Authorization"] = f"Bearer {key}"
+        self.session.headers.update(headers)
 
     def _call(self, method: str, path: str, *, params=None, json=None, prefer=None) -> Any:
         headers = {"Prefer": prefer} if prefer else {}

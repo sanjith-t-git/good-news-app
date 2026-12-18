@@ -1,14 +1,23 @@
 """The update review queue, for the scheduled reviewer (or the admin) to work through.
 
 The pipeline proposes updates; each one waits here until it is approved or rejected. A
-reviewer compares the update's articles with the story's earlier headlines and asks one
-question: does this report a new development, or the same news again (a copy, a rewrite, a
-local share of the same gift, a re-report days later)? Only approved updates are shown and
+reviewer compares the update's articles with the story's earlier headlines and decides whether
+it reports a new development (docs/update-review-guide.md). Only approved updates are shown and
 pushed. Unreviewed proposals expire after a day (daily job).
 
     python -m pipeline.jobs.review_queue list [--limit 20]
     python -m pipeline.jobs.review_queue approve UPDATE_ID --note "Campus opened (was planned)"
     python -m pipeline.jobs.review_queue reject UPDATE_ID --note "Same gift, local share"
+
+Grouping, checked before updates: recent one-article stories with their nearest earlier stories.
+
+    python -m pipeline.jobs.review_queue groups [--limit 20]
+    python -m pipeline.jobs.review_queue move ARTICLE_ID STORY_ID --note "Same clinic project"
+    python -m pipeline.jobs.review_queue keep STORY_ID
+
+Access: with REVIEWER_TOKEN set (plus SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY) it uses the
+reviewer token, which can only list and decide updates. This is how the scheduled reviewer runs.
+Without it, it uses SUPABASE_SECRET_KEY (the admin's own machine).
 """
 
 from __future__ import annotations
@@ -23,29 +32,80 @@ from pipeline.db import Supabase
 NOTE_MAX = 300
 
 
+class Queue:
+    def __init__(self) -> None:
+        s = load_settings(["SUPABASE_URL"])
+        self.token = s.reviewer_token
+        if self.token:
+            self.db = Supabase(s, public=True)
+        else:
+            self.db = Supabase(load_settings(["SUPABASE_URL", "SUPABASE_SECRET_KEY"]))
+
+    def pending(self, limit: int) -> list[dict]:
+        if self.token:
+            return self.db.rpc("reviewer_queue", p_token=self.token, p_limit=limit)
+        return self.db.rpc("update_review_queue", p_limit=limit)
+
+    def call(self, name: str, **args):
+        """A queue function; with a token, its token-checked version."""
+        if self.token:
+            return self.db.rpc(f"reviewer_{name}", p_token=self.token, **args)
+        return self.db.rpc(name, **args)
+
+    def decide(self, update_id: int, approve: bool, note: str) -> bool:
+        note = " ".join(note.split())[:NOTE_MAX]
+        if not note:
+            raise SystemExit("a note is required")
+        if self.token:
+            return self.db.rpc(
+                "reviewer_decide",
+                p_token=self.token,
+                p_update_id=update_id,
+                p_approve=approve,
+                p_note=note,
+            )
+        return self.db.rpc("review_update", p_update_id=update_id, p_approve=approve, p_note=note)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="command", required=True)
     ls = sub.add_parser("list", help="pending updates, oldest first, as JSON")
     ls.add_argument("--limit", type=int, default=20)
+    gs = sub.add_parser("groups", help="one-article stories to check, as JSON")
+    gs.add_argument("--limit", type=int, default=20)
+    mv = sub.add_parser("move", help="move a one-article story's article into another story")
+    mv.add_argument("article_id", type=int)
+    mv.add_argument("story_id", type=int)
+    mv.add_argument("--note", required=True, help="one line: why it is the same story")
+    kp = sub.add_parser("keep", help="leave a one-article story as its own story")
+    kp.add_argument("story_id", type=int)
     for name in ("approve", "reject"):
         p = sub.add_parser(name)
         p.add_argument("update_id", type=int)
         p.add_argument("--note", required=True, help="one line: why")
     args = ap.parse_args(argv)
 
-    db = Supabase(load_settings(["SUPABASE_URL", "SUPABASE_SECRET_KEY"]))
+    q = Queue()
     if args.command == "list":
-        rows = db.rpc("update_review_queue", p_limit=args.limit)
+        print(json.dumps(q.pending(args.limit), indent=1, ensure_ascii=False))
+        return 0
+    if args.command == "groups":
+        rows = q.call("grouping_queue", p_hours=36, p_limit=args.limit)
         print(json.dumps(rows, indent=1, ensure_ascii=False))
         return 0
-    ok = db.rpc(
-        "review_update",
-        p_update_id=args.update_id,
-        p_approve=args.command == "approve",
-        p_note=args.note.strip()[:NOTE_MAX],
-    )
-    if not ok:
+    if args.command == "move":
+        note = " ".join(args.note.split())[:NOTE_MAX]
+        r = q.call(
+            "move_article", p_article_id=args.article_id, p_to_story=args.story_id, p_note=note
+        )
+        print(json.dumps(r))
+        return 0 if r.get("moved") else 1
+    if args.command == "keep":
+        ok = q.call("keep_story", p_story_id=args.story_id)
+        print(f"story {args.story_id} kept" if ok else f"story {args.story_id} was already checked")
+        return 0
+    if not q.decide(args.update_id, args.command == "approve", args.note):
         print(f"update {args.update_id} is not pending (already decided, expired or missing)")
         return 1
     print(f"update {args.update_id} {args.command}d")

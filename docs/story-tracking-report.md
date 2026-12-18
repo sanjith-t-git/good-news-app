@@ -12,13 +12,13 @@ Labels in `data/labels/followups.csv` (story follow-ups) and `data/labels/stages
 | Were stories grouped correctly? | Not well enough with the first rule. Over five weeks of past news, only **51%** of articles that joined an existing story belonged to it. Broad stories drifted: one "Thanksgiving meals" story took in 59 different meal drives. |
 | What fixed it? | Matching each story through its **first article** instead of a moving average, plus a lower bar when a specific place or organization is shared. On the later weeks (not used to choose the rule) **89%** of joins are right, and the largest story has 9 articles instead of 59. |
 | What did that cost? | It keeps 73% of the right joins the first rule made. Some follow-ups now start their own story, which shows up as a near-duplicate story instead of a wrong update. |
-| How good is update detection? | Weak. Of 22 updates the rule would post on the labeled sample, **11 are real** (50%, interval 34–67%), and it finds 11 of the 20 real updates (55%). These numbers are in-sample and the sample is small. |
+| How good is update detection? | On its own, weak: of 22 updates the best rule would post on the labeled sample, **11 are real** (50%, interval 34–67%). With a reviewer deciding on looser proposals, a blind test made **no wrong approvals in 9** with headlines only, and 10 right of 13 when it may read the article (section 7). Samples are small. |
 | What separates real updates? | Time. Copies and rewrites arrive within hours (median 2.5 hours after the previous article); real developments arrive days later (median 4.4 days). The progress-words model did not help. |
 | Resolution suggestions? | 46% of new stories already report a finished outcome in their first article ("library opens"). They are marked as such and get no resolution suggestion. For the rest, suggestions are rare and need the admin. |
 | Country coverage | A learned outlet-to-country map fills the country for about half of the articles GDELT gives no location; 93% of good articles now have a country. |
 
-The update numbers fall short of the plan's target that 80% of notifications are truly
-meaningful, so the rule now only proposes updates and a review step decides (section 7).
+The rule alone falls short of the plan's target that 80% of notifications are truly
+meaningful, so it now only proposes updates and a scheduled reviewer decides (section 7).
 
 ## 1. Data
 
@@ -125,7 +125,9 @@ One development gets one update: a later report similar to an update posted in t
 is attached to it as another source.
 
 The settings were chosen by F1 over a grid of 180 combinations, replaying each story's right
-articles in time order through the same function the live pipeline uses:
+articles in time order through the same function the live pipeline uses. (This was the rule
+for posting updates directly. Now that a reviewer decides, the live rule is looser and set for
+recall: 12 hours and novelty 0.05, section 7.)
 
 | Setting | Value |
 |---|---|
@@ -195,8 +197,6 @@ reach about 50% on this sample, so the update rule only proposes updates:
   sources list.
 - Proposals nobody reviews within 24 hours expire (daily job), so old news is never pushed.
 
-The reviewer is built and measured against the labeled follow-ups with the notifications in
-Phase 3.
 
 **Free local reviewers, tested.** Two models that run on a laptop CPU were tried as the
 reviewer on the 166 right follow-ups (20 real updates). Each saw the story's earlier headlines
@@ -213,8 +213,112 @@ Neither comes near 80%. The NLI model never marked a real update as a repeat (lo
 0.95), so it reliably spots copies, but it can't tell that a re-report or a local share adds
 nothing, because those headlines are not literally implied by earlier ones. The small LLM ranks
 best but answers "yes" with near certainty to most re-reports, and takes about 10 seconds per
-check on 4 CPU threads. Neither is adopted. The queue stays. Proposals are approved by the admin, with that approval
-step automated by a scheduled reviewer session built in Phase 3.
+check on 4 CPU threads. Neither is adopted.
+
+**The reviewer.** A scheduled agent session works through the queue every 3 hours, following
+[the review guide](update-review-guide.md). It decides from the headline and preview, opens the
+article only when they don't settle it, and records each decision with a one-line reason.
+It holds a reviewer token, not the secret key, so it can list and decide updates and nothing
+else (`supabase/migrations/20261218000500_reviewer_token.sql`).
+
+It was tested blind: each reviewer got only the guide and the 166 right follow-ups in random
+order, with no labels. Four set-ups:
+
+| Reviewer | Approved | Right (original labels) | Precision, 95% interval | Recall | Right (re-checked labels) | Recall |
+|---|---|---|---|---|---|---|
+| Opus 5.5, headlines and previews only | 9 | 9 | 1.00 (0.66–1.00) | 9/20 | 9 of 9 | 9/11 |
+| Opus 5.5, may open the article | 13 | 10 | 0.77 (0.46–0.95) | 10/20 | 8 of 12, 1 unclear | 8/11 |
+| Sonnet 5.5, headlines and previews only | 5 | 4 | 0.80 (0.28–0.99) | 4/20 | 4 of 5 | 4/11 |
+| Sonnet 5.5, may open the article | 6 | 4 | 0.67 (0.22–0.96) | 4/20 | 3 of 6 | 3/11 |
+
+**Label re-check.** The reviewers disagreed with several of my `u` labels, so I re-judged 40
+cases blind to the old label and to the reviewer's decision: all 20 labeled updates and 20
+random `n` follow-ups with a gap of 12 hours or more
+(`data/labels/followups_recheck.csv`). Of the 20 updates, 11 held, 7 were not new developments
+(mostly other states' shares of the same federal programme, which the labeling convention
+counts as one story, plus a re-reported handover and a running total), and 2 are unclear from
+headlines. None of the 20 `n` cases changed. Disagreements between a reviewer and a label are
+where label mistakes show up, so this re-check favours the reviewers somewhat; the original
+labels are reported alongside.
+
+**What the tests show:**
+
+- Opus with headlines only made no wrong approvals and found 9 of the 11 re-checked updates.
+- Sonnet did worse on every measure. It gave 160 of 166 rejections the same note, a sign it
+  skimmed a long list; live batches are a handful of updates, but the measured gap was large
+  enough to choose Opus.
+- Letting Opus open articles added approvals. Of its 4 disagreements with the re-checked
+  labels, 3 came after reading the article: a renovation that had finished, a gift
+  distribution that had taken place, and a second donor's grant. The labels were made from
+  headlines, so they cannot settle those cases. One was a running total that grew, which the
+  re-check counts as nothing new.
+- Repeat runs differ on close calls: the two Opus runs agreed on 8 approvals.
+
+**Chosen:** Opus 5.5, opening the article when the headline and preview don't settle it. Its
+precision against these labels is below 80%, but most of the gap is cases the labels can't
+judge. Until notifications exist (Phase 3), approved updates only appear on story pages, so the
+first live week is a measurement period: a sample of live decisions will be checked against the
+full articles, which gives article-level labels instead of headline-level ones.
+
+**Proposal rule.** With a reviewer deciding, the rule no longer needs to be precise, and the
+section 4 rule held back about half the real updates before review (5 of the 11 re-checked
+updates kept). The rule now proposes any follow-up that comes 12 hours or more after the
+story's previous article and is not a near copy (novelty ≥ 0.05). On the labeled follow-ups it
+proposes 61, keeps 18 of the 20 originally labeled updates and 10 of the 11 re-checked ones,
+and queues about 37% of right follow-ups. The best-F1 rule is kept in `tracking.json` for
+reference.
+
+### Grouping by the reviewer
+
+The anchored grouping (section 2) keeps about 89% of joins right but leaves many real follow-ups
+out of their story: on the labeled sample it put only 12 of the 20 labeled updates in their
+story. The failures are reading problems, not similarity problems: two states' shares of one
+federal programme look alike to an embedding but are one story by our convention, while a
+planned shelter and "Giving Grace opens Love First Campus" look different and are the same.
+
+**Blind test.** 200 cases from the five weeks, shuffled, no labels: all 20 labeled updates, 60
+of the 146 `n` follow-ups, 80 of the 161 wrongly joined (`x`) follow-ups, and 40 articles that
+started their own story but had a close earlier story (cosine ≥ 0.72). For each, the three
+nearest earlier stories by embedding were shown (first headline and the latest four); the
+labeled story was among them in 156 of 160 follow-ups. An Opus 5.5 reviewer with a one-page
+grouping guide (one programme or gift is one story, including local and state shares; when
+unsure, none) picked a story or none.
+
+| | Current anchored rule | Reviewer |
+|---|---|---|
+| Right follow-ups joined to their story (of 80) | 61 | 76 |
+| Labeled updates in their story (of 20) | 12 | 18 |
+| Re-checked updates in their story (of 11) | 7 | 10 |
+| Wrong joins (of 80 `x` follow-ups) | 8 | 11 |
+| Join precision, weighted back to all follow-ups | 0.89 | 0.88 |
+| Story starters joined to an earlier story (of 40) | – | 5 |
+
+Precision is the same and the reviewer recovers most of what the anchored rule misses. Reading
+the disputed cases:
+
+- Of the 11 joins labeled wrong, 6 are a state's or organisation's share of one federal
+  programme or gift (the rural health fund, a foundation grant round). The `x` labels were made
+  against each story's first article, before the one-programme convention was applied to
+  follow-ups, so these follow the convention. 3 more matched another article in a candidate
+  story whose first article was unrelated, a sign of the old grouping's mixed stories rather
+  than a reviewer error. About 2 to 4 look wrong (a food bank's own event joined to a regional
+  turkey drive, a Rotary food basket joined to a Rotary cash donation).
+- All 5 starters it joined are right on reading: the same Voyager milestone, the same grant,
+  the same fundraiser with a higher total, a gift to the campaign just launched, and the same
+  giving-machine campaign in another city. The old rule had split them.
+- Of 3 joins to a different candidate story, all are the same event in a duplicate story or a
+  local share of the same gift.
+
+**Caveats.** The candidate stories here come from the first rule, which mixed stories; live
+stories come from the anchored rule and are cleaner. Updates are few (20, 11 re-checked). Big
+programmes become big stories under the convention, and their state shares become follow-ups
+that the update review rejects as nothing new.
+
+**Chosen.** The reviewer also checks grouping. Each run it looks at stories started in the last
+day that have only one article, compares each with its nearest earlier stories, and moves the
+article into the right story when it is clearly the same effort (`review_queue groups` and
+`move`). A moved article that comes 12 hours or more after the story's previous article becomes
+a proposed update, which the same run then reviews.
 
 ## 8. Reproducing
 
@@ -224,4 +328,5 @@ python -m pipeline.jobs.build_story_history       # five weeks of stories (data/
 python -m pipeline.models.train_stages            # artifacts/progress.json, resolution.json
 python -m pipeline.models.tune_tracking           # grouping.json, tracking.json
 python -m pipeline.jobs.review_queue list         # proposed updates waiting for review
+python -m pipeline.jobs.reviewer_token create     # reviewer token, written to .env
 ```

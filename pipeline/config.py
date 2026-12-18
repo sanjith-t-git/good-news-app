@@ -17,6 +17,8 @@ ALL_SETTINGS = (
     "VAPID_PRIVATE_KEY",
     "VAPID_SUBJECT",
     "SENTRY_DSN",
+    "SUPABASE_PUBLISHABLE_KEY",
+    "REVIEWER_TOKEN",
 )
 
 
@@ -32,6 +34,9 @@ class Settings:
     vapid_private_key: str | None
     vapid_subject: str | None
     sentry_dsn: str | None
+    # The update reviewer's restricted access (pipeline/jobs/review_queue.py).
+    supabase_publishable_key: str | None = None
+    reviewer_token: str | None = None
 
 
 def load_settings(
@@ -69,4 +74,6 @@ def load_settings(
         vapid_private_key=values["VAPID_PRIVATE_KEY"],
         vapid_subject=subject,
         sentry_dsn=values["SENTRY_DSN"],
+        supabase_publishable_key=values["SUPABASE_PUBLISHABLE_KEY"],
+        reviewer_token=values["REVIEWER_TOKEN"],
     )
