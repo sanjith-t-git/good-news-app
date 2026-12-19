@@ -11,7 +11,6 @@ import { refreshNow } from "./pull-refresh";
 const TABS = [
   { href: "/", label: "Discover", icon: "compass" },
   { href: "/following", label: "Following", icon: "mark" },
-  { href: "/account", label: "Account", icon: "person" },
 ] as const;
 
 function Tabs({ path }: { path: string | null }) {
@@ -31,7 +30,7 @@ function Tabs({ path }: { path: string | null }) {
     >
       <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-1.5">
         <span
-          className="tab-mark flex w-1/3 justify-center"
+          className="tab-mark flex w-1/2 justify-center"
           style={{ transform: `translateX(${Math.max(marked, 0) * 100}%)`, opacity: marked < 0 ? 0 : 1 }}
         >
           <span className="mt-[3px] h-[30px] w-14 rounded-full bg-(--menu-mark)" />

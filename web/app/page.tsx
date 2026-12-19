@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AccountButton } from "@/components/account-button";
 import { PageHeader } from "@/components/page-header";
 import { PageSlide } from "@/components/page-slide";
 import { PullRefresh } from "@/components/pull-refresh";
@@ -18,7 +19,17 @@ export default function Discover({ searchParams }: PageProps<"/">) {
   return (
     <PageSlide>
       <PullRefresh>
-        <PageHeader title="Discover" line="Hopeful stories, followed to the end." tall aside={<ViewSwitch view="/" />} />
+        <PageHeader
+          title="Discover"
+          line="Hopeful stories, followed to the end."
+          tall
+          aside={
+            <div className="flex gap-2">
+              <AccountButton />
+              <ViewSwitch view="/" />
+            </div>
+          }
+        />
         <Suspense
           fallback={
             <main className="px-4 pt-[72px] pb-6">

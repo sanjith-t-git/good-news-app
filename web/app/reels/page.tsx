@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import { Suspense } from "react";
+import { AccountButton } from "@/components/account-button";
 import { FilterPicker } from "@/components/filter-picker";
 import { HomeLogo } from "@/components/home-logo";
 import { PageSlide } from "@/components/page-slide";
@@ -39,7 +40,10 @@ export default function ReelsPage() {
       <div className="pointer-events-none absolute inset-x-4 top-[13px] z-[3] flex items-center justify-between gap-2 *:pointer-events-auto">
         <HomeLogo small />
         <FilterPicker />
-        <ViewSwitch view="/reels" />
+        <div className="flex flex-none gap-2">
+          <AccountButton />
+          <ViewSwitch view="/reels" />
+        </div>
       </div>
       <Suspense
         fallback={

@@ -102,7 +102,7 @@ function Invite() {
         )}
         {state === "bye" && (
           <p className="undo rounded-[14px] border-[1.5px] border-[#8fa598] bg-head px-4 py-3.5 text-[15px] leading-[1.4] text-head-ink">
-            No problem. You can add it any time from the Account tab.
+            No problem. You can add it any time in your account settings.
           </p>
         )}
       </div>

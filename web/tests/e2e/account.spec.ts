@@ -175,7 +175,7 @@ test("the offer to add Goody comes up early, and a no is final", async ({ page }
   await page.goto("/");
   await offer(page);
   await page.getByRole("button", { name: "No thanks" }).click({ timeout: 10_000 });
-  await expect(page.getByText("You can add it any time from the Account tab")).toBeVisible();
+  await expect(page.getByText("You can add it any time in your account settings")).toBeVisible();
   await page.reload();
   await offer(page);
   await page.waitForTimeout(5000);
@@ -212,4 +212,22 @@ test("the privacy page says how to reach us", async ({ page }) => {
   await page.goto("/account");
   await page.getByRole("link", { name: "Privacy: what we keep and why" }).click();
   await expect(page.getByRole("link", { name: "hello@example.com" })).toHaveAttribute("href", "mailto:hello@example.com");
+});
+
+test("the account opens from the top right, and the bottom menu has two tabs", async ({ page }) => {
+  for (const path of ["/", "/reels", "/following"]) {
+    await page.goto(path);
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Discover", "Following"]);
+    await page.getByRole("link", { name: "Account", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
+  }
+  // It sits just left of the view switch, also on a narrow phone, and nothing is squeezed out.
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const path of ["/", "/reels?topic=health_medicine&place=KE"]) {
+    await page.goto(path);
+    const button = (await page.getByRole("link", { name: "Account", exact: true }).boundingBox())!;
+    const views = (await page.getByRole("navigation", { name: "View" }).boundingBox())!;
+    expect(views.x - (button.x + button.width)).toBe(8);
+    expect(views.x + views.width).toBeLessThanOrEqual(344);
+  }
 });

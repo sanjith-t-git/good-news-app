@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { finishSignIn, type Finish } from "@/lib/account";
 import { Notice } from "./story-bits";
 
-/** The stop between Google's page and the Account tab. */
+/** The stop between Google's page and the account page. */
 export function FinishSignIn() {
   const router = useRouter();
   const [result, setResult] = useState<Finish | null>(null);

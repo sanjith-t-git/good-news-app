@@ -51,9 +51,9 @@ export default function Privacy() {
         </Part>
         <Part title="Erasing it">
           <p>
-            Delete my account, in the{" "}
+            Delete my account, on your{" "}
             <Link href="/account" className="font-semibold underline underline-offset-2">
-              Account tab
+              account page
             </Link>
             , erases everything above from our database right away. Locked backup copies, which we keep
             in case something breaks, are gone within 30 days. You can also remove Goody from your Google

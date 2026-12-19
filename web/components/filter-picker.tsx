@@ -5,7 +5,7 @@ import { Suspense, useRef } from "react";
 import { asPlaces, asTopics, feedHref, toggleTopic, TOPIC_CHIPS, topicLabel, type Picks } from "@/lib/present";
 import { play } from "@/lib/sound";
 import { Icon } from "./icons";
-import { inShort, nameOfPlace, PlaceRows, SheetFoot, usePlaces } from "./place-picker";
+import { nameOfPlace, PlaceRows, SheetFoot, usePlaces } from "./place-picker";
 import { Sheet } from "./sheet";
 
 function Picker({ topics, places }: Picks) {
@@ -15,9 +15,9 @@ function Picker({ topics, places }: Picks) {
   const names = places.map(nameOfPlace);
   const count = subjects.length + names.length;
   const on = count > 0;
-  // Between the logo and the switch there is room for two short names, or a number.
-  const brief = subjects.length && names.length && count > 2 ? `${count} filters` : null;
-  const join = (parts: (string | undefined)[]) => parts.filter(Boolean).join(" · ") || "All stories";
+  // Between the logo and the other buttons there is room for one short name, or a number.
+  const brief = count > 1 ? `${count} filters` : (subjects[0] ?? names[0] ?? "Filter");
+  const chosen = [subjects.join(", "), names.join(", ")].filter(Boolean).join(" · ") || "All stories";
 
   const choose = (next: Partial<Picks>) => {
     const href = feedHref({ topics, places, ...next }, "/reels");
@@ -43,16 +43,16 @@ function Picker({ topics, places }: Picks) {
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-label={`Filters: ${join([subjects.join(", "), names.join(", ")])}`}
+        aria-label={`Filters: ${chosen}`}
         onClick={() => {
           sheet.current?.showModal();
           void findPlaces();
         }}
-        className={`flex h-[46px] min-w-0 items-center gap-1.5 rounded-full px-3.5 text-sm ${on ? "bg-sun font-semibold text-on-sun" : "bg-head font-medium text-head-ink"}`}
+        className={`flex h-[46px] min-w-0 items-center gap-1.5 rounded-full px-3 text-sm ${on ? "bg-sun font-semibold text-on-sun" : "bg-head font-medium text-head-ink"}`}
         style={{ border: on ? "var(--sun-border)" : "var(--chip-border)" }}
       >
         <Icon name="filter" size={18} weight={2} />
-        <span className="truncate">{brief ?? join([inShort(subjects, "topics"), inShort(names, "places")])}</span>
+        <span className="truncate">{brief}</span>
       </button>
       <Sheet
         sheet={sheet}
