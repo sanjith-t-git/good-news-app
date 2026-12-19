@@ -1,0 +1,73 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Suspense, useState } from "react";
+import { play } from "@/lib/sound";
+import { Icon } from "./icons";
+import { menuPicked } from "./page-slide";
+
+const TABS = [
+  { href: "/", label: "Discover", icon: "compass" },
+  { href: "/reels", label: "Reels", icon: "reels" },
+  { href: "/following", label: "Following", icon: "mark" },
+] as const;
+
+function Tabs({ path }: { path: string | null }) {
+  const here = TABS.findIndex((t) => t.href === path);
+  // The mark moves on the tap itself, without waiting for the next page.
+  const [going, setGoing] = useState<{ from: string | null; to: number } | null>(null);
+  if (going && going.from !== path) setGoing(null);
+  const marked = going?.from === path ? going.to : here;
+  return (
+    <nav
+      aria-label="Main"
+      className="sticky bottom-0 z-10 flex h-(--tabs) bg-card px-6 pt-1.5 pb-[max(10px,env(safe-area-inset-bottom))]"
+      style={{ borderTop: "var(--card-border)" }}
+    >
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-1.5">
+        <span
+          className="tab-mark flex w-1/3 justify-center"
+          style={{ transform: `translateX(${Math.max(marked, 0) * 100}%)`, opacity: marked < 0 ? 0 : 1 }}
+        >
+          <span className="mt-[3px] h-[30px] w-14 rounded-full bg-soft" />
+        </span>
+      </span>
+      {TABS.map((t, i) => {
+        const on = i === marked;
+        return (
+          <Link
+            key={t.href}
+            href={t.href}
+            prefetch
+            onNavigate={() => {
+              if (on) return;
+              play("tick");
+              menuPicked();
+              setGoing({ from: path, to: i });
+            }}
+            aria-current={i === here ? "page" : undefined}
+            className={`relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-[3px] text-[13px] ${on ? "font-bold" : "font-medium text-muted"}`}
+            style={on ? { color: "var(--tab-on)" } : undefined}
+          >
+            <Icon name={t.icon} size={24} weight={on ? 2.2 : 1.8} />
+            {t.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function LiveTabs() {
+  return <Tabs path={usePathname()} />;
+}
+
+/** Pages made ahead of time don't know their own address, so they start with no tab marked. */
+export function TabBar() {
+  return (
+    <Suspense fallback={<Tabs path={null} />}>
+      <LiveTabs />
+    </Suspense>
+  );
+}

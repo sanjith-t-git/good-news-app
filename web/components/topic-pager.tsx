@@ -1,0 +1,391 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
+import { asPlace, asTopic, feedHref, TOPIC_CHIPS } from "@/lib/present";
+import { play } from "@/lib/sound";
+import type { Feed } from "@/lib/stories";
+import { markListSeen } from "@/lib/visit";
+import { NewStories } from "./new-stories";
+import { PlacePicker } from "./place-picker";
+import { FeedSkeleton, HeroCard, Notice, SmallCard } from "./story-bits";
+
+const PAGE = 20;
+const PEEK = 4; // cards drawn on the page that slides in
+const SLIDE_MS = 360;
+const EASE = `${SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+const TABS = [{ slug: undefined, label: "All" }, ...TOPIC_CHIPS];
+
+const queryOf = (topic?: string, place?: string) => feedHref({ topic, place }).slice(2);
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The page waiting beside the current one. `from` is the page it was made for, so it stops
+ * counting the moment the topic changes. */
+type Peek = { from: number; index: number; side: 1 | -1; top: number };
+
+export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: string; feed: Feed }) {
+  const params = useSearchParams();
+  const topic = asTopic(params.get("topic"));
+  const place = asPlace(params.get("place"));
+  const index = TABS.findIndex((t) => t.slug === topic);
+  const query = queryOf(topic, place);
+
+  const [feeds, setFeeds] = useState<Record<string, Feed>>({});
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
+  const [peek, setPeek] = useState<Peek | null>(null);
+  const side = peek?.from === index ? peek : null;
+  const feedOf = (q: string) => feeds[q] ?? (q === firstQuery ? firstFeed : undefined);
+  const current = feedOf(query);
+
+  const frame = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const chips = useRef<HTMLElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const busy = useRef(false);
+  const asked = useRef(new Set<string>());
+
+  const load = async (q: string, show = PAGE, again = false) => {
+    if (asked.current.has(q) && !again) return;
+    asked.current.add(q);
+    try {
+      const res = await fetch(`/api/stories?${q}&show=${show}`);
+      if (!res.ok) throw new Error(String(res.status));
+      const feed = (await res.json()) as Feed;
+      setFeeds((f) => ({ ...f, [q]: feed }));
+      setFailed((f) => ({ ...f, [q]: false }));
+    } catch {
+      asked.current.delete(q);
+      setFailed((f) => ({ ...f, [q]: true }));
+    }
+  };
+
+  // This topic if it is missing, then its neighbors so a swipe has something to show.
+  const prefetch = useEffectEvent(() => {
+    for (const i of [index, index + 1, index - 1]) {
+      if (!TABS[i]) continue;
+      const q = queryOf(TABS[i].slug, place);
+      if (q !== firstQuery) void Promise.resolve().then(() => load(q));
+    }
+  });
+  useEffect(() => {
+    markListSeen();
+    prefetch();
+  }, [index, place]);
+
+  /** Moves the pages and slides the yellow pill the same share of the way. */
+  const paint = (from: number, to: number, share: number, slide: boolean) => {
+    const bar = chips.current;
+    const a = bar?.children[from + 1] as HTMLElement | undefined;
+    const b = bar?.children[to + 1] as HTMLElement | undefined;
+    if (!bar || !a || !b || !pill.current || !strip.current || !frame.current) return;
+    const mix = (x: number, y: number) => x + (y - x) * Math.abs(share);
+    strip.current.style.transition = slide ? `transform ${EASE}` : "none";
+    strip.current.style.transform = share ? `translate3d(${-share * frame.current.clientWidth}px,0,0)` : "";
+    pill.current.style.transition = slide ? `transform ${EASE}, width ${EASE}` : "none";
+    pill.current.style.transform = `translateX(${mix(a.offsetLeft, b.offsetLeft)}px)`;
+    pill.current.style.width = `${mix(a.offsetWidth, b.offsetWidth)}px`;
+    const near = Math.abs(share) > 0.5 ? b : a;
+    for (const c of bar.children) c.toggleAttribute("data-near", c === near);
+  };
+
+  const centerChip = (i: number, behavior: ScrollBehavior) => {
+    const bar = chips.current;
+    const chip = bar?.children[i + 1] as HTMLElement | undefined;
+    if (bar && chip) {
+      bar.scrollTo({ left: chip.offsetLeft - (bar.clientWidth - chip.offsetWidth) / 2, behavior });
+    }
+  };
+
+  // The new topic is in place: put the pages back in the middle, in the same frame.
+  const settled = useRef<string | null>(null);
+  const settle = useEffectEvent(() => {
+    paint(index, index, 0, false);
+    chips.current?.setAttribute("data-live", "");
+    const first = settled.current === null;
+    if (first) centerChip(index, "instant");
+    else if (settled.current !== query && frame.current) {
+      const top = frame.current.getBoundingClientRect().top + window.scrollY - 68;
+      if (window.scrollY > top) window.scrollTo({ top, behavior: "instant" });
+    }
+    settled.current = query;
+    busy.current = false;
+  });
+  useLayoutEffect(() => settle(), [index, query]);
+
+  const rest = useEffectEvent(() => paint(index, index, 0, false));
+  useEffect(() => {
+    const again = () => rest();
+    window.addEventListener("resize", again);
+    void document.fonts.ready.then(again);
+    return () => window.removeEventListener("resize", again);
+  }, []);
+
+  const show = (i: number) =>
+    window.history.replaceState(null, "", feedHref({ topic: TABS[i].slug, place }));
+
+  const aim = (i: number, dir: 1 | -1) => {
+    clearTimeout(tidy.current);
+    const above = frame.current ? 68 - frame.current.getBoundingClientRect().top : 0;
+    setPeek({ from: index, index: i, side: dir, top: Math.max(0, above) });
+  };
+
+  /** Drops the incoming page once it has had time to become the current one, or to slide away. */
+  const tidy = useRef(0);
+  const putAway = () => {
+    clearTimeout(tidy.current);
+    tidy.current = window.setTimeout(() => setPeek(null), SLIDE_MS * 2);
+  };
+
+  const slideTo = (i: number, dir: 1 | -1) => {
+    busy.current = true;
+    play("tick");
+    centerChip(i, calm() ? "instant" : "smooth");
+    if (calm()) return show(i);
+    paint(index, i, dir, true);
+    setTimeout(() => show(i), SLIDE_MS);
+    putAway();
+  };
+
+  const tapChip = (i: number) => {
+    if (busy.current || i === index) return;
+    const dir = i > index ? 1 : -1;
+    busy.current = true;
+    aim(i, dir);
+    // Two frames: one to draw the incoming page, one to start moving.
+    requestAnimationFrame(() => requestAnimationFrame(() => slideTo(i, dir)));
+  };
+
+  // Swiping. `drag` follows a finger or a trackpad; past a quarter of the page, or with a quick
+  // flick, the page turns.
+  const drag = useRef({ on: false, x: 0, y: 0, t: 0, dx: 0, speed: 0, dir: 0 });
+
+  const follow = (dx: number, now: number) => {
+    const d = drag.current;
+    d.speed = d.t ? (dx - d.dx) / Math.max(1, now - d.t) : 0;
+    d.t = now;
+    d.dx = dx;
+    const dir = dx < 0 ? 1 : -1;
+    const next = TABS[index + dir] ? index + dir : index;
+    if (dir !== d.dir) {
+      d.dir = dir;
+      if (next !== index) aim(next, dir);
+      else setPeek(null);
+    }
+    const share = -dx / (frame.current?.clientWidth || 1);
+    const limited = Math.max(-1, Math.min(1, next === index ? share * 0.2 : share));
+    paint(index, next, limited, false);
+  };
+
+  const release = () => {
+    const { dx, speed, dir } = drag.current;
+    drag.current = { ...drag.current, on: false, dx: 0, t: 0, dir: 0 };
+    const width = frame.current?.clientWidth || 1;
+    const next = index + dir;
+    const along = Math.sign(speed) === Math.sign(dx);
+    if (dir && TABS[next] && (Math.abs(dx) > width / 4 || (along && Math.abs(speed) > 0.4))) {
+      slideTo(next, dir as 1 | -1);
+    } else {
+      paint(index, index, 0, true);
+      putAway();
+    }
+  };
+
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType === "mouse" || busy.current || !e.isPrimary) return;
+    drag.current = { on: false, x: e.clientX, y: e.clientY, t: 0, dx: 0, speed: 0, dir: 0 };
+  };
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (e.pointerType === "mouse" || busy.current || !e.isPrimary) return;
+    const dx = e.clientX - d.x;
+    if (!d.on) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - d.y) * 1.2) return;
+      d.on = true;
+      d.x = e.clientX;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      return;
+    }
+    follow(dx, e.timeStamp);
+  };
+  const onUp = () => {
+    if (drag.current.on) release();
+  };
+
+  // Two fingers sideways on a trackpad. After a page turns, the rest of that push is ignored: it
+  // can coast for a while, and only a real pause between events starts a new one.
+  const wheel = useRef({ x: 0, spent: false, at: 0, timer: 0 });
+  const onWheel = useEffectEvent((e: WheelEvent) => {
+    const w = wheel.current;
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    if (e.timeStamp - w.at > 250) w.spent = false;
+    w.at = e.timeStamp;
+    clearTimeout(w.timer);
+    if (w.spent || busy.current) return;
+    w.x -= e.deltaX;
+    follow(w.x, e.timeStamp);
+    const letGo = () => {
+      w.x = 0;
+      release();
+    };
+    if (Math.abs(w.x) > (frame.current?.clientWidth ?? 1) * 0.35) {
+      w.spent = true;
+      letGo();
+    } else {
+      w.timer = window.setTimeout(letGo, 110);
+    }
+  });
+  useEffect(() => {
+    const el = frame.current;
+    const turn = (e: WheelEvent) => onWheel(e);
+    el?.addEventListener("wheel", turn, { passive: false });
+    return () => el?.removeEventListener("wheel", turn);
+  }, []);
+
+  const incoming = side ? queryOf(TABS[side.index].slug, place) : "";
+  const choose = (next?: string) => window.history.replaceState(null, "", feedHref({ topic, place: next }));
+
+  return (
+    <div className="relative">
+      <nav
+        ref={chips}
+        aria-label="Topics"
+        className="sticky top-1.5 z-[5] -mt-[156px] mb-[104px] flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]"
+      >
+        <span ref={pill} aria-hidden="true" className="pill" />
+        {TABS.map((t, i) => (
+          <Link
+            key={t.label}
+            href={feedHref({ topic: t.slug, place })}
+            prefetch={false}
+            className="chip"
+            aria-current={i === index ? "page" : undefined}
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+              e.preventDefault();
+              tapChip(i);
+            }}
+          >
+            <span className="relative z-[2]">{t.label}</span>
+          </Link>
+        ))}
+      </nav>
+      <main
+        ref={frame}
+        className="min-h-[60dvh] touch-pan-y overflow-x-clip"
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+      >
+        <div ref={strip} className="relative">
+          <div className="flex flex-col gap-4 px-4 pt-3 pb-6">
+            <div className="flex items-center justify-between gap-2">
+              <PlacePicker place={place} onPick={choose} />
+              {current && (
+                <NewStories
+                  key={`${query} ${current.newest}`}
+                  query={query}
+                  newest={current.newest}
+                  onShow={() => {
+                    void load(query, PAGE, true);
+                    window.scrollTo({ top: 0, behavior: calm() ? "instant" : "smooth" });
+                  }}
+                />
+              )}
+            </div>
+            <Cards
+              feed={current}
+              failed={failed[query]}
+              filtered={Boolean(topic || place)}
+              onMore={(show) => load(query, show, true)}
+              onRetry={() => load(query, PAGE, true)}
+            />
+          </div>
+          {side && (
+            <div
+              inert
+              className="absolute w-full px-4 pt-[72px]"
+              style={{ left: `${side.side * 100}%`, top: side.top }}
+            >
+              <div className="flex flex-col gap-4">
+                <Cards feed={feedOf(incoming)} filtered limit={PEEK} />
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Cards({
+  feed,
+  failed = false,
+  filtered,
+  limit,
+  onMore,
+  onRetry,
+}: {
+  feed?: Feed;
+  failed?: boolean;
+  filtered: boolean;
+  limit?: number;
+  onMore?: (show: number) => void;
+  onRetry?: () => void;
+}) {
+  if (!feed && failed) {
+    return (
+      <Notice title="We couldn't load these stories">
+        <p className="text-sm leading-[1.45]">Check your connection, then try again.</p>
+        <button type="button" onClick={onRetry} className="btn btn-sun">
+          Try again
+        </button>
+      </Notice>
+    );
+  }
+  if (!feed) return <FeedSkeleton />;
+  if (!feed.total) {
+    return (
+      <Notice title="Nothing here yet">
+        <p className="text-sm leading-[1.45]">
+          {filtered
+            ? "No stories match this right now. New ones arrive through the day."
+            : "New stories arrive through the day. Check back soon."}
+        </p>
+        {filtered && (
+          <Link href="/" className="btn btn-ghost">
+            Show all stories
+          </Link>
+        )}
+      </Notice>
+    );
+  }
+  const { cards, total, now } = feed;
+  return (
+    <>
+      {cards.slice(0, limit).map((s, i) =>
+        i === 0 ? <HeroCard key={s.id} story={s} now={now} /> : <SmallCard key={s.id} story={s} now={now} />,
+      )}
+      {total > cards.length ? (
+        <button
+          type="button"
+          onClick={() => onMore?.(Math.min(cards.length + PAGE, 300))}
+          className="btn btn-ghost self-center"
+        >
+          Show more stories
+        </button>
+      ) : (
+        <p className="py-2 text-center text-sm text-muted">You&apos;re all caught up.</p>
+      )}
+    </>
+  );
+}
