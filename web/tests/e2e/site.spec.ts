@@ -542,15 +542,23 @@ test("chosen topics come to the front with dark text, and swiping keeps the row"
     row.locator("[aria-current]").evaluateAll((all) => all.map((c) => getComputedStyle(c).color));
   const scrolled = () => row.evaluate((el) => Math.round(el.scrollLeft));
   await row.evaluate((el) => el.scrollTo({ left: 420, behavior: "instant" }));
+  // A test click may first nudge the row to bring a chip fully into view, so the place to keep is
+  // the one at the moment of the tap.
+  await row.evaluate((el) =>
+    el.addEventListener("pointerdown", () => (el.dataset.tapped = String(Math.round(el.scrollLeft))), true),
+  );
+  const tapped = () => row.evaluate((el) => Number(el.dataset.tapped));
   await row.getByRole("link", { name: "Rescue" }).click();
   await expect(chips.nth(1)).toHaveText("Rescue");
   await still();
   // The row itself stays where it was scrolled to, ready for the next choice.
-  expect(await scrolled()).toBe(420);
+  expect(await tapped()).toBeGreaterThan(300);
+  expect(await scrolled()).toBe(await tapped());
   await row.getByRole("link", { name: "Education" }).click();
   await expect(row.locator("[aria-current]")).toHaveText(["Education", "Rescue"]);
   await still();
-  expect(await scrolled()).toBe(420);
+  expect(await tapped()).toBeGreaterThan(300);
+  expect(await scrolled()).toBe(await tapped());
   await row.evaluate((el) => el.scrollTo({ left: 0, behavior: "instant" }));
   await row.getByRole("link", { name: "Education" }).click();
   await expect(chips.nth(1)).toHaveText("Rescue");
