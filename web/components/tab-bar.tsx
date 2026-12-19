@@ -26,7 +26,7 @@ function Tabs({ path }: { path: string | null }) {
   return (
     <nav
       aria-label="Main"
-      className="sticky bottom-0 z-10 flex h-(--tabs) bg-card px-6 pt-1.5 pb-[max(10px,env(safe-area-inset-bottom))]"
+      className="sticky bottom-0 z-10 flex h-(--tabs) bg-(--menu) px-6 pt-1.5 pb-[max(10px,env(safe-area-inset-bottom))]"
       style={{ borderTop: "var(--card-border)" }}
     >
       <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-1.5">
@@ -34,7 +34,7 @@ function Tabs({ path }: { path: string | null }) {
           className="tab-mark flex w-1/3 justify-center"
           style={{ transform: `translateX(${Math.max(marked, 0) * 100}%)`, opacity: marked < 0 ? 0 : 1 }}
         >
-          <span className="mt-[3px] h-[30px] w-14 rounded-full bg-soft" />
+          <span className="mt-[3px] h-[30px] w-14 rounded-full bg-(--menu-mark)" />
         </span>
       </span>
       {TABS.map((t, i) => {
@@ -56,7 +56,7 @@ function Tabs({ path }: { path: string | null }) {
               setGoing({ from: path, to: i });
             }}
             aria-current={i === here ? "page" : undefined}
-            className={`relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-[3px] text-[13px] ${on ? "font-bold" : "font-medium text-muted"}`}
+            className={`relative flex min-h-[54px] flex-1 flex-col items-center justify-center gap-[3px] text-[13px] ${on ? "font-bold" : "font-medium text-(--menu-muted)"}`}
             style={on ? { color: "var(--tab-on)" } : undefined}
           >
             <Icon name={t.icon} size={24} weight={on ? 2.2 : 1.8} />

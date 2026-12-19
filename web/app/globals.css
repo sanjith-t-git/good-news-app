@@ -20,7 +20,10 @@
   --go: #2f7d5a;
   --line: #c9d3cb;
   --ghost: #13241b;
-  --tab-on: #13241b;
+  --menu: #13241b;
+  --menu-muted: #c9d6cc;
+  --menu-mark: #2c5743;
+  --tab-on: #f2be3a;
   --tree-1: #234434;
   --tree-2: #2c5743;
   --tree-3: #3b7056;
@@ -51,6 +54,9 @@
   --go: #f6c445;
   --line: #3a4d3f;
   --ghost: #f6c445;
+  --menu: #1b2820;
+  --menu-muted: #aeb9a8;
+  --menu-mark: #2e3a24;
   --tab-on: #f6c445;
   --tree-1: #16251c;
   --tree-2: #1c3225;
