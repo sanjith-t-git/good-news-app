@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { toggleFollow, useFollows } from "@/lib/follows";
+import { meet } from "@/lib/taste";
 import { Icon } from "./icons";
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -65,7 +66,10 @@ export function FollowButton({
       onClick={() => {
         press();
         if (on && onUnfollow) onUnfollow();
-        else toggleFollow(id);
+        else {
+          toggleFollow(id);
+          meet([id]);
+        }
       }}
       className={`btn follow relative z-[1] gap-1.5 whitespace-nowrap ${on ? "btn-ghost" : "btn-sun"} ${large ? "min-h-[50px] px-7 text-base" : ""}`}
     >

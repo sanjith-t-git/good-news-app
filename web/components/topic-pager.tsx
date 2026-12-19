@@ -11,7 +11,7 @@ import {
   type PointerEvent,
 } from "react";
 import { asPlaces, asTopics, feedHref, toggleTopic, TOPIC_CHIPS } from "@/lib/present";
-import { fetchCards, freshen, layOut, markLed, setHistory, useHistory, useReveal, type Extra } from "@/lib/seen";
+import { fetchCards, freshen, layOut, learnFrom, markLed, setHistory, useHistory, useReveal, type Extra } from "@/lib/seen";
 import { play } from "@/lib/sound";
 import type { Feed } from "@/lib/stories";
 import type { StoryCategory } from "@/lib/taxonomy";
@@ -69,6 +69,9 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   const missing = list?.missing.join(",") ?? "";
   const lead = history && list?.fresh[0]?.id;
   useReveal(history !== null);
+  useEffect(() => {
+    if (current) learnFrom(current);
+  }, [current]);
   useEffect(() => {
     if (lead) markLed(lead);
   }, [lead, history]);

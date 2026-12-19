@@ -136,7 +136,8 @@ async function send(o: Outbox) {
   if (on.length) await call("merge_follows", on);
   if (o.seen.length) await call("merge_seen", o.seen);
   if (o.settings) {
-    const body = JSON.stringify({ ...settings(), settings_at: new Date().toISOString() });
+    const { sounds, theme } = settings();
+    const body = JSON.stringify({ sounds, theme, settings_at: new Date().toISOString() });
     await ask(`profiles?user_id=eq.${who}`, { method: "PATCH", body, keepalive: true });
   }
   crossOff(o);
@@ -175,7 +176,7 @@ async function exchange() {
   const now = outbox(); // what changed while we were asking
   writeFollows(withChanges(follows.map((r) => r.story_id), now.follow));
   addSeen(seen.map((r) => r.story_id).reverse());
-  if (profile && !now.settings) writeSettings({ sounds: profile.sounds, theme: profile.theme });
+  if (profile && !now.settings) writeSettings({ ...settings(), sounds: profile.sounds, theme: profile.theme });
 }
 
 const RETRY_MS = 30_000;

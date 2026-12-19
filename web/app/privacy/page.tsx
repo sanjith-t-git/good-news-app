@@ -29,6 +29,17 @@ export default function Privacy() {
             know who you are.
           </p>
         </Part>
+        <Part title="Stories picked for you">
+          <p>
+            Goody puts stories you may like higher up. It learns from what you follow, open and scroll past, not from
+            how long you read. This happens on your device. The list of stories you opened never leaves it, with or
+            without an account. You can turn it off on your{" "}
+            <Link href="/account" className="font-semibold underline underline-offset-2">
+              account page
+            </Link>
+            , which also erases that list.
+          </p>
+        </Part>
         <Part title="With an account">
           <p>Google tells us who you are when you sign in. We never see your password. We keep:</p>
           <ul>

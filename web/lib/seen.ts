@@ -4,9 +4,10 @@
 // opened or refreshed, so nothing moves under the reader's thumb while they scroll.
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { mix } from "./mix";
+import { mix, type Trait } from "./mix";
 import { note } from "./outbox";
 import type { Card, Feed } from "./stories";
+import { fit, forgetTaste, learn, meet, taste, type Taste } from "./taste";
 
 const SEEN = "goody.seen";
 const LED = "goody.led";
@@ -42,8 +43,10 @@ export const markSeen = (id: number) => {
   if (read(SEEN).includes(id)) return;
   remember(SEEN, id);
   note("seen", id, true);
+  meet([id]);
 };
 export const seenIds = () => read(SEEN);
+export const learnFrom = (feed: Feed) => learn(feed.traits, read(SEEN));
 
 /** Adds what other devices have seen. Lists on screen keep their order until the next refresh. */
 export function addSeen(ids: number[]) {
@@ -54,6 +57,11 @@ export function addSeen(ids: number[]) {
 export function forgetSeen() {
   store(SEEN, []);
   store(LED, []);
+  forgetTaste();
+  reorder();
+}
+/** Puts the lists in order anew, for the next time they are opened. */
+export function reorder() {
   for (const list of Object.keys(taken) as ListName[]) setHistory(list, nextHistory(list));
 }
 
@@ -61,13 +69,23 @@ export function forgetSeen() {
 export const markLed = (id: number) => remember(LED, id);
 
 /** What was known when the lists were last put in order. `led` runs from oldest to latest. */
-export type History = { seen: ReadonlySet<number>; led: readonly number[]; version: number };
+export type History = {
+  seen: ReadonlySet<number>;
+  led: readonly number[];
+  version: number;
+  taste?: Taste | null;
+};
 /** Discover and Reels are put in order separately, so refreshing one never moves the other. */
 export type ListName = "discover" | "reels";
 const taken: Partial<Record<ListName, History>> = {};
 const listeners = new Set<() => void>();
 
-const take = (version: number): History => ({ seen: new Set(read(SEEN)), led: read(LED), version });
+const take = (version: number): History => ({
+  seen: new Set(read(SEEN)),
+  led: read(LED),
+  version,
+  taste: taste(),
+});
 
 /** The order a refresh would give now, with what the reader has seen since the last one. */
 export const nextHistory = (list: ListName) => take((taken[list]?.version ?? 0) + 1);
@@ -86,8 +104,11 @@ function subscribe(fn: () => void) {
 export const useHistory = (list: ListName) =>
   useSyncExternalStore<History | null>(subscribe, () => (taken[list] ??= take(0)), () => null);
 
+const FRONT = 8; // the lead comes from the newest few
+
 /** Unseen stories first, led by one that has not been on top yet (or not for the longest), then
- * the seen ones. Both keep the list's own order otherwise, with similar stories spread out again
+ * the seen ones. What the reader tends to like decides between leads and moves unseen stories up
+ * or down. Otherwise both keep the list's own order, with similar stories spread out again
  * where leaving some out has brought them together. */
 export function split(
   order: number[],
@@ -95,18 +116,36 @@ export function split(
   traits: Feed["traits"] = {},
 ): { fresh: number[]; old: number[] } {
   if (!history) return { fresh: order, old: [] };
+  const { taste } = history;
+  const suits = taste ? (about: Trait) => fit(taste, about) : undefined;
   const fresh = order.filter((id) => !history.seen.has(id));
   const old = order.filter((id) => history.seen.has(id));
   if (fresh.length > 1) {
     const turn = (id: number) => history.led.indexOf(id); // -1 when it never led
-    const lead = fresh.reduce((best, id) => (turn(id) < turn(best) ? id : best));
+    const first = Math.min(...fresh.map(turn));
+    const worth = (id: number) => (suits && traits[id] ? suits(traits[id]) : 0);
+    const lead = fresh
+      .filter((id) => turn(id) === first)
+      .slice(0, FRONT)
+      .reduce((best, id) => (worth(id) > worth(best) ? id : best));
     fresh.splice(fresh.indexOf(lead), 1);
     fresh.unshift(lead);
   }
   // Nothing was left out or moved, and the list arrived mixed.
-  if (fresh.length === order.length && fresh[0] === order[0]) return { fresh, old };
-  const first = mix(fresh, traits);
+  if (!suits && fresh.length === order.length && fresh[0] === order[0]) return { fresh, old };
+  const first = mix(fresh, traits, [], suits);
   return { fresh: first, old: mix(old, traits, first) };
+}
+
+// Pages are drawn many times for each time the order changes.
+const orders = new WeakMap<History, WeakMap<number[], ReturnType<typeof split>>>();
+function orderOf(feed: Feed, history: History | null) {
+  if (!history) return split(feed.order, null);
+  const mine = orders.get(history) ?? new WeakMap<number[], ReturnType<typeof split>>();
+  orders.set(history, mine);
+  const found = mine.get(feed.order) ?? split(feed.order, history, feed.traits);
+  mine.set(feed.order, found);
+  return found;
 }
 
 /** Cards fetched beyond a feed's first ones. null: the story is gone. */
@@ -116,7 +155,7 @@ export type Extra = Record<number, Card | null>;
 export function layOut(feed: Feed, extra: Extra, history: History | null, show: number) {
   const known = new Map<number, Card | null>(feed.cards.map((c) => [c.id, c]));
   for (const id of feed.order) if (extra[id] !== undefined && !known.has(id)) known.set(id, extra[id]);
-  const { fresh, old } = split(feed.order, history, feed.traits);
+  const { fresh, old } = orderOf(feed, history);
   const wanted = [...fresh, ...old].slice(0, show);
   const missing = wanted.filter((id) => !known.has(id));
   const ready = missing.length ? wanted.slice(0, wanted.indexOf(missing[0])) : wanted;

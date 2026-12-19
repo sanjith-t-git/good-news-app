@@ -11,6 +11,7 @@ import { Opened } from "@/components/opened";
 import { PageSlide } from "@/components/page-slide";
 import { ShareButton } from "@/components/share-button";
 import { Meta, Track } from "@/components/story-bits";
+import { kindOf } from "@/lib/mix";
 import { blurb, clock, followers, outletName, paragraphs, safeUrl, STANDING, timeAgo } from "@/lib/present";
 import { getStory, type Article, type StoryPage } from "@/lib/stories";
 
@@ -175,7 +176,7 @@ async function Live({ params }: Pick<Props, "params">) {
   if (!story) notFound();
   return (
     <>
-      <Opened id={story.id} />
+      <Opened id={story.id} kind={kindOf(story.title)} topic={story.category} country={story.country} />
       <Body story={story} />
     </>
   );

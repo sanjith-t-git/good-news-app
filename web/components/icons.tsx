@@ -41,6 +41,7 @@ const PATHS = {
       <path d="M3 12h18M12 3c3 3 3.6 6 3.6 9s-.6 6-3.6 9c-3-3-3.6-6-3.6-9s.6-6 3.6-9z" />
     </>
   ),
+  heart: <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" />,
   filter: <path d="M4 7h16M7 12h10M10 17h4" />,
   // One story filling the screen: its picture, then its words.
   reels: (

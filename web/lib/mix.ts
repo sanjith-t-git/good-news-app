@@ -24,6 +24,11 @@ const KIND = [24, 12, 8, 5]; // the cost of repeating the kind of the story just
 const TOPIC = [4, 2, 1];
 const COUNTRY = [2, 1, 1];
 
+// How far taste moves a story: a good fit (1) is worth 24 places. In a simulation of readers with one
+// clear interest, 12 was the strongest pull that still never put two stories of a kind together.
+const PULL = 12;
+const OPEN = 5; // every fifth place ignores the reader's taste, so new things keep turning up
+
 const repeats = (costs: number[], above: Trait[], same: (t: Trait) => boolean) =>
   costs.reduce((sum, cost, i) => {
     const t = above[above.length - 1 - i];
@@ -32,8 +37,14 @@ const repeats = (costs: number[], above: Trait[], same: (t: Trait) => boolean) =
 
 /** Keeps the list's order as far as it can, but when the next story resembles the ones just above
  * it, a different one from further down goes first. The first story stays first, every story
- * stays in the list, and `above` holds the stories already shown before it. */
-export function mix(ids: number[], traits: Record<number, Trait>, above: number[] = []): number[] {
+ * stays in the list, and `above` holds the stories already shown before it. With `fit`, stories
+ * that suit the reader come sooner and others later, but never at the price of variety. */
+export function mix(
+  ids: number[],
+  traits: Record<number, Trait>,
+  above: number[] = [],
+  fit?: (about: Trait) => number,
+): number[] {
   const none: Trait = { kind: null, topic: null, country: null };
   const of = (id: number) => traits[id] ?? none;
   const waiting = [...ids];
@@ -45,14 +56,18 @@ export function mix(ids: number[], traits: Record<number, Trait>, above: number[
     const common = near.find(
       ({ kind }) => kind && near.filter((t) => t.kind === kind).length * 2 >= near.length,
     )?.kind;
-    const due = common && shown.at(-1)?.kind !== common;
+    const pulls = near.map((t) => (fit && out.length % OPEN !== OPEN - 1 ? PULL * fit(t) : 0));
+    const most = Math.max(...pulls);
+    const unwanted = near.some((t, i) => t.kind === common && pulls[i] < 0);
+    const due = common && !unwanted && shown.at(-1)?.kind !== common;
     let best = 0;
     let least = Infinity;
-    for (let i = 0; i < near.length && i / 2 < least; i++) {
+    for (let i = 0; i < near.length && i / 2 - most < least; i++) {
       if (due && near[i].kind !== common) continue;
       const t = near[i];
       const cost =
-        i / 2 +
+        i / 2 -
+        pulls[i] +
         (t.kind ? repeats(KIND, shown, (s) => s.kind === t.kind) : 0) +
         (t.topic ? repeats(TOPIC, shown, (s) => s.topic === t.topic) : 0) +
         (t.country ? repeats(COUNTRY, shown, (s) => s.country === t.country) : 0);

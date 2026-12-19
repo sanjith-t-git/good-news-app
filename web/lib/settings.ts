@@ -4,10 +4,11 @@ import { useSyncExternalStore } from "react";
 import { note } from "./outbox";
 
 export type Theme = "system" | "light" | "dark";
-export type Settings = { sounds: boolean; theme: Theme };
+/** `personal` stays on this device, like what it is based on. */
+export type Settings = { sounds: boolean; theme: Theme; personal: boolean };
 
 const KEY = "goody.settings"; // the script in the page layout reads this too
-const USUAL: Settings = { sounds: true, theme: "system" };
+const USUAL: Settings = { sounds: true, theme: "system", personal: true };
 let raw: string | null = null;
 let current = USUAL;
 const listeners = new Set<() => void>();
@@ -25,7 +26,11 @@ export function settings(): Settings {
     raw = now;
     try {
       const v = JSON.parse(now ?? "{}") as Partial<Settings>;
-      current = { sounds: v.sounds !== false, theme: isTheme(v.theme) ? v.theme : "system" };
+      current = {
+        sounds: v.sounds !== false,
+        theme: isTheme(v.theme) ? v.theme : "system",
+        personal: v.personal !== false,
+      };
     } catch {
       current = USUAL;
     }

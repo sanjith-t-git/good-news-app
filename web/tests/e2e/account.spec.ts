@@ -55,7 +55,7 @@ test("signing out leaves nothing behind for the next person", async ({ page }) =
   await signIn(page, ada);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /session|account|outbox/.test(k)))).toEqual([]);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /session|account|outbox|taste/.test(k)))).toEqual([]);
   await page.goto("/following");
   await expect(page.getByText("You aren't following any stories yet")).toBeVisible();
 
@@ -64,6 +64,7 @@ test("signing out leaves nothing behind for the next person", async ({ page }) =
   await expect(page.getByText("You aren't following any stories yet")).toBeVisible();
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await signIn(page, ada);
   await page.goto("/following");
   await expect(cards(page)).toContainText("Village clinic");

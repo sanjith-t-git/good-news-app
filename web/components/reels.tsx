@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { asPlaces, asTopics, feedHref, outletName, timeAgo } from "@/lib/present";
-import { fetchCards, freshen, layOut, markLed, setHistory, useHistory, useReveal, useSeen, type Extra } from "@/lib/seen";
+import { fetchCards, freshen, layOut, learnFrom, markLed, setHistory, useHistory, useReveal, useSeen, type Extra } from "@/lib/seen";
 import type { Card, Feed } from "@/lib/stories";
 import { markListSeen } from "@/lib/visit";
 import { Art } from "./art";
@@ -95,6 +95,7 @@ export function Reels({ first }: { first: Feed }) {
   const lead = ready && fresh[0]?.id;
 
   useEffect(markListSeen, []);
+  useEffect(() => learnFrom(feed), [feed]);
   useReveal(ready);
   useEffect(() => {
     if (lead) markLed(lead);

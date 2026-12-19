@@ -586,3 +586,41 @@ test("chosen topics come to the front with dark text, and swiping keeps the row"
   await expect(chips.nth(1)).toHaveText("Community");
   await expect(chips.nth(2)).toHaveText("Health");
 });
+
+test("opening and following move similar stories up, and a switch turns that off", async ({ page }) => {
+  // This reader has met many library stories and opened stories from Kenya and the food pantry.
+  await page.addInitScript(() => {
+    if (localStorage.getItem("goody.taste")) return;
+    if (sessionStorage.getItem("ready")) return;
+    sessionStorage.setItem("ready", "1");
+    const rows = [
+      ...Array.from({ length: 30 }, (_, i) => [5000 + i, null, "education", "CA", 0, 99999]),
+      ...Array.from({ length: 8 }, (_, i) => [6000 + i, "food", "community", "US", 1, 99999]),
+    ];
+    localStorage.setItem("goody.taste", JSON.stringify(rows));
+  });
+  await page.goto("/");
+  await expect(page.locator("html[data-sorting]")).toHaveCount(0);
+  await expect(cards(page).first()).toContainText("food pantry");
+
+  await page.goto("/account");
+  const picked = page.getByRole("switch", { name: "Stories picked for you" });
+  await expect(picked).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("You seem to like: Community.")).toBeVisible();
+  await fitsScreen(page);
+  await picked.click();
+  await expect(picked).toHaveAttribute("aria-checked", "false");
+  expect(await page.evaluate(() => localStorage.getItem("goody.taste"))).toBeNull();
+  await page.evaluate(() => localStorage.removeItem("goody.led"));
+  await page.goto("/");
+  await expect(cards(page).first()).toContainText("Sea turtle hatchlings");
+  await page.goto("/story/2");
+  await expect.poll(() => seenIds(page)).toContain(2);
+  expect(await page.evaluate(() => localStorage.getItem("goody.taste"))).toBeNull();
+});
+
+test("an opened story is remembered on this device with what it was about", async ({ page }) => {
+  await page.goto("/story/2");
+  const rows = () => page.evaluate(() => JSON.parse(localStorage.getItem("goody.taste") ?? "[]") as unknown[][]);
+  await expect.poll(async () => (await rows())[0]?.slice(0, 5)).toEqual([2, null, "health_medicine", "KE", 1]);
+});

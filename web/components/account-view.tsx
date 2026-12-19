@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { deleteAccount, signIn, signOut, useAccount, type Account, type Problem } from "@/lib/account";
+import { topicLabel } from "@/lib/present";
+import { reorder } from "@/lib/seen";
 import { changeSettings, useSettings, type Theme } from "@/lib/settings";
 import { play } from "@/lib/sound";
+import { favorites, forgetTaste } from "@/lib/taste";
 import { Icon } from "./icons";
 import { InstallRow } from "./install";
 import { Sheet } from "./sheet";
@@ -129,6 +132,48 @@ const THEMES: { value: Theme; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
+const never = () => () => {};
+
+function Personal({ on }: { on: boolean }) {
+  // Read as text, so that it only counts as changed when the topics are others.
+  const liked = useSyncExternalStore(
+    never,
+    () => favorites().map((t) => topicLabel(t, true)).join(", "),
+    () => "",
+  );
+  const line = !on
+    ? "Off. Everyone gets this order."
+    : liked
+      ? `You seem to like: ${liked}.`
+      : "Goody learns from what you follow and open.";
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label="Stories picked for you"
+      aria-describedby="personal-line"
+      onClick={() => {
+        if (on) forgetTaste();
+        changeSettings({ personal: !on });
+        reorder();
+      }}
+      className="flex min-h-[68px] w-full items-center gap-3 border-t-[1.5px] border-line py-2.5 text-left text-[15px]"
+    >
+      <Icon name="heart" size={22} />
+      <span className="flex flex-1 flex-col gap-0.5">
+        Stories picked for you
+        <span id="personal-line" className="text-[13px] leading-[1.4] text-muted">
+          {line}
+        </span>
+      </span>
+      <span className={`toggle ${on ? "bg-go" : "bg-line"}`}>
+        <span style={{ transform: on ? "translateX(20px)" : undefined }} />
+      </span>
+    </button>
+  );
+}
+
 function Settings() {
   const now = useSettings();
   const sounds = now?.sounds ?? true;
@@ -153,6 +198,7 @@ function Settings() {
           <span style={{ transform: sounds ? "translateX(20px)" : undefined }} />
         </span>
       </button>
+      <Personal on={now?.personal ?? true} />
       <div role="radiogroup" aria-label="Colors" className="flex min-h-[64px] items-center gap-3 border-t-[1.5px] border-line text-[15px]">
         <Icon name="theme" size={22} />
         <span aria-hidden="true" className="flex-1">
