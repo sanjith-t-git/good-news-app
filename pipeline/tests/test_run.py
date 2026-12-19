@@ -23,7 +23,9 @@ def setup(monkeypatch):
                 raise gdelt.FileNotReady(stamp)
             return b""
 
-        monkeypatch.setattr(job, "active_model", lambda: SimpleNamespace(threshold=0.5))
+        monkeypatch.setattr(
+            job, "active_model", lambda: SimpleNamespace(threshold=0.5, feel_coef=None)
+        )
         monkeypatch.setattr(gdelt, "latest_stamp", lambda: stamps[-1])
         monkeypatch.setattr(gdelt, "pending_stamps", lambda *a, max_files: stamps[:max_files])
         monkeypatch.setattr(gdelt, "download", download)

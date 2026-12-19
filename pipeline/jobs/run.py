@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import random
 import sys
 import time
 from dataclasses import dataclass, field
@@ -127,6 +128,29 @@ def score(
     return [
         Scored(r, t, desc.get(r.url), float(p), e)
         for r, t, p, e in zip(records, titles, probs, embs, strict=True)
+    ]
+
+
+def left_out(rest: list[Scored], model: GoodNewsModel, rng: random.Random) -> list[dict]:
+    """A few of a file's headlines that were not shown: the three closest to being shown and two
+    at random. Kept on the run's row, so that a quality check can look for missed good news."""
+    if not rest:
+        return []
+    feel = model.feel_good(np.vstack([s.embedding for s in rest]))
+    good = [s.probability >= model.threshold for s in rest]
+    order = sorted(range(len(rest)), key=lambda i: (good[i], feel[i]), reverse=True)
+    near, others = order[:3], order[3:]
+    picks = [(i, "near") for i in near]
+    picks += [(i, "random") for i in rng.sample(others, min(2, len(others)))]
+    return [
+        {
+            "title": rest[i].title[:300],
+            "url": rest[i].record.url,
+            "good": round(rest[i].probability, 3),
+            "feel": round(float(feel[i]), 3),
+            "pick": why,
+        }
+        for i, why in picks
     ]
 
 
@@ -490,6 +514,8 @@ def run(max_files: int, dry_run: bool, max_minutes: float | None = None) -> dict
     science = active_science_model()
     seen_urls: set[str] = set()
     seen_titles: set[str] = set()
+    missed: list[dict] = []
+    rng = random.Random()
     status = "succeeded"
     try:
         if science and db:
@@ -512,9 +538,11 @@ def run(max_files: int, dry_run: bool, max_minutes: float | None = None) -> dict
             cands = stage1(records, seen_urls, seen_titles)
             scored = score(cands, model, fetcher)
             good = [s for s in scored if bool(model.is_good(s.embedding[None, :])[0])]
+            shown = {id(s) for s in good}
+            rest = [s for s in scored if id(s) not in shown]
+            if model.feel_coef is not None:
+                missed += left_out(rest, model, rng)
             if science and db:
-                shown = {id(s) for s in good}
-                rest = [s for s in scored if id(s) not in shown]
                 summary["science_queued"] += queue_science(db, rest, science)
             written = writer.write(good) if writer else 0
             summary["files"].append(stamp)
@@ -562,6 +590,14 @@ def run(max_files: int, dry_run: bool, max_minutes: float | None = None) -> dict
                     "new_stories": summary["new_stories"],
                     "updates": summary["updates"],
                     "errors": summary["errors"],
+                    "details": {
+                        "files": len(summary["files"]),
+                        "last_file": summary["files"][-1] if summary["files"] else None,
+                        "written": summary["written"],
+                        "science_queued": summary["science_queued"],
+                        "science_published": summary["science_published"],
+                        "left_out": missed,
+                    },
                 },
                 id=f"eq.{run_id}",
             )
