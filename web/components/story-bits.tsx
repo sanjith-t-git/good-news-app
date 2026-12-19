@@ -43,7 +43,7 @@ export function HeroCard({ story, now }: { story: Card; now: number }) {
         {story.text && <p className="text-[15px] leading-[1.45] text-muted">{story.text}</p>}
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <p className="text-[13px] text-muted">{activity(story, now)}</p>
-          <FollowButton id={story.id} title={story.title} kind="sun" />
+          <FollowButton id={story.id} title={story.title} lead />
         </div>
       </div>
     </article>
@@ -68,7 +68,7 @@ export function SmallCard({ story, now }: { story: Card; now: number }) {
       {story.text && <p className="text-[15px] leading-[1.45] text-muted">{story.text}</p>}
       <div className="flex items-center justify-between gap-2">
         <p className="text-[13px] text-muted">{activity(story, now)}</p>
-        <FollowButton id={story.id} title={story.title} kind="ghost" />
+        <FollowButton id={story.id} title={story.title} />
       </div>
     </article>
   );

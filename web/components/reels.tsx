@@ -40,7 +40,7 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
           {story.sources > 1 && ` and ${story.sources - 1} more`}
         </p>
         <div className="flex gap-2.5 pt-1">
-          <FollowButton id={story.id} title={story.title} kind="sun" large />
+          <FollowButton id={story.id} title={story.title} lead large />
           <Link href={`/story/${story.id}`} aria-label={`Read: ${story.title}`} className="btn btn-ghost min-h-[50px]">
             Read story
           </Link>

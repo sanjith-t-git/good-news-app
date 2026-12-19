@@ -9,13 +9,14 @@ const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 export function FollowButton({
   id,
   title,
-  kind,
+  lead = false,
   large = false,
   onUnfollow,
 }: {
   id: number;
   title: string;
-  kind: "sun" | "ghost";
+  /** The longer label, for the story that leads a page. */
+  lead?: boolean;
   large?: boolean;
   /** Takes over what happens when a followed story is let go. */
   onUnfollow?: () => void;
@@ -66,14 +67,14 @@ export function FollowButton({
         if (on && onUnfollow) onUnfollow();
         else toggleFollow(id);
       }}
-      className={`btn follow relative z-[1] gap-1.5 whitespace-nowrap ${on || kind === "ghost" ? "btn-ghost" : "btn-sun"} ${large ? "min-h-[50px] px-7 text-base" : ""}`}
+      className={`btn follow relative z-[1] gap-1.5 whitespace-nowrap ${on ? "btn-ghost" : "btn-sun"} ${large ? "min-h-[50px] px-7 text-base" : ""}`}
     >
       {on && (
         <span className="pop">
           <Icon name="check" size={18} weight={2.4} />
         </span>
       )}
-      {on ? "Following" : kind === "sun" ? "Follow story" : "Follow"}
+      {on ? "Following" : lead ? "Follow story" : "Follow"}
     </button>
   );
 }

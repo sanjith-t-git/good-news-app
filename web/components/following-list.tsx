@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { dropFollow, putBackFollow, useFollows } from "@/lib/follows";
 import { timeAgo } from "@/lib/present";
 import { followFeedback } from "@/lib/sound";
@@ -15,20 +15,51 @@ type Loaded = { cards: Card[]; now: number; asked: string };
 const UNDO_MS = 6000;
 type Gone = { id: number; at: number };
 
-/** Lets the pressed button spring, then folds the card away. */
-async function foldAway(card: HTMLElement | undefined) {
-  if (!card || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const gap = -parseFloat(getComputedStyle(card.parentElement!).rowGap || "0");
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Only opacity and transform move here. A phone can do both without laying the page out again
+// for every frame, which changing a card's height would need.
+
+/** Lets the pressed button go in, then fades the card out. */
+async function fadeOut(card: HTMLElement | undefined) {
+  if (!card || calm()) return;
   await card
-    .animate(
-      [
-        { opacity: 1, height: `${card.offsetHeight}px`, marginBottom: "0px" },
-        { opacity: 0, height: `${card.offsetHeight}px`, marginBottom: "0px", offset: 0.45 },
-        { opacity: 0, height: "0px", paddingBlock: "0px", borderWidth: "0px", marginBottom: `${gap}px` },
-      ],
-      { duration: 420, delay: 260, easing: "ease-in-out", fill: "forwards" },
-    )
+    .animate([{ opacity: 1 }, { opacity: 0, transform: "scale(0.96)" }], {
+      id: "leave",
+      duration: 180,
+      delay: 120,
+      easing: "ease-in",
+      fill: "forwards",
+    })
     .finished.catch(() => {});
+}
+
+/** Starts everything from where it was, and lets it glide to where it is now. */
+function glide(list: HTMLElement, before: Map<Element, number>) {
+  if (calm()) return;
+  const items = [...list.children].filter((el) => el.getAttribute("role") !== "status");
+  for (const el of items) for (const a of el.getAnimations()) if (a.id === "glide") a.cancel();
+  const now = items.map((el) => el.getBoundingClientRect());
+  items.forEach((el, i) => {
+    const top = now[i]!.top;
+    const was = before.get(el);
+    if (Math.min(top, was ?? top) > innerHeight || Math.max(top, was ?? top) + now[i]!.height < 0) return;
+    if (was === undefined) {
+      el.animate([{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "none" }], {
+        id: "glide",
+        duration: 260,
+        delay: 80,
+        easing: "ease-out",
+        fill: "backwards",
+      });
+    } else if (Math.abs(was - top) > 0.5) {
+      el.animate([{ transform: `translateY(${was - top}px)` }, { transform: "none" }], {
+        id: "glide",
+        duration: 360,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      });
+    }
+  });
 }
 
 export function FollowingList() {
@@ -66,11 +97,25 @@ export function FollowingList() {
   // Leaving the page takes the undo with it.
   useEffect(() => () => setGone(null), []);
 
+  // Where everything was just before the list changed.
+  const before = useRef<{ list: HTMLElement; tops: Map<Element, number> } | null>(null);
+  const remember = (list: HTMLElement | null | undefined) => {
+    if (!list) return;
+    before.current = { list, tops: new Map([...list.children].map((el) => [el, el.getBoundingClientRect().top])) };
+  };
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = null;
+    if (was) glide(was.list, was.tops);
+  }, [key]);
+
   const unfollow = async (id: number) => {
     if (leaving.current.has(id)) return;
     leaving.current.add(id);
     followFeedback(false);
-    await foldAway(cardsOf.current.get(id));
+    const card = cardsOf.current.get(id);
+    await fadeOut(card);
+    remember(card?.parentElement);
     leaving.current.delete(id);
     setGone({ id, at: dropFollow(id) });
   };
@@ -83,7 +128,8 @@ export function FollowingList() {
           <button
             type="button"
             className="btn btn-sun"
-            onClick={() => {
+            onClick={(e) => {
+              remember(e.currentTarget.closest("main"));
               putBackFollow(gone.id, gone.at);
               setGone(null);
             }}
@@ -145,7 +191,7 @@ export function FollowingList() {
           </div>
           <Track status={s.status} />
           <div className="flex justify-end">
-            <FollowButton id={s.id} title={s.title} kind="ghost" onUnfollow={() => void unfollow(s.id)} />
+            <FollowButton id={s.id} title={s.title} onUnfollow={() => void unfollow(s.id)} />
           </div>
         </article>
       ))}

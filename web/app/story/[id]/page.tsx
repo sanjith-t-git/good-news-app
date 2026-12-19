@@ -111,7 +111,7 @@ async function Body({ story }: { story: StoryPage }) {
           <h1 className="text-[30px] leading-[1.14] [overflow-wrap:anywhere]">{story.title}</h1>
           {text && <p className="text-base leading-[1.45] text-muted">{text}</p>}
           <div className="flex items-center gap-3.5 pt-1">
-            <FollowButton id={story.id} title={story.title} kind="sun" large />
+            <FollowButton id={story.id} title={story.title} lead large />
             {count && <p className="text-sm text-muted">{count}</p>}
           </div>
         </div>
