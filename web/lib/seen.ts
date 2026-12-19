@@ -4,6 +4,7 @@
 // opened or refreshed, so nothing moves under the reader's thumb while they scroll.
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { mix } from "./mix";
 import { note } from "./outbox";
 import type { Card, Feed } from "./stories";
 
@@ -86,8 +87,13 @@ export const useHistory = (list: ListName) =>
   useSyncExternalStore<History | null>(subscribe, () => (taken[list] ??= take(0)), () => null);
 
 /** Unseen stories first, led by one that has not been on top yet (or not for the longest), then
- * the seen ones. Both keep the list's own order otherwise. */
-export function split(order: number[], history: History | null): { fresh: number[]; old: number[] } {
+ * the seen ones. Both keep the list's own order otherwise, with similar stories spread out again
+ * where leaving some out has brought them together. */
+export function split(
+  order: number[],
+  history: History | null,
+  traits: Feed["traits"] = {},
+): { fresh: number[]; old: number[] } {
   if (!history) return { fresh: order, old: [] };
   const fresh = order.filter((id) => !history.seen.has(id));
   const old = order.filter((id) => history.seen.has(id));
@@ -97,7 +103,10 @@ export function split(order: number[], history: History | null): { fresh: number
     fresh.splice(fresh.indexOf(lead), 1);
     fresh.unshift(lead);
   }
-  return { fresh, old };
+  // Nothing was left out or moved, and the list arrived mixed.
+  if (fresh.length === order.length && fresh[0] === order[0]) return { fresh, old };
+  const first = mix(fresh, traits);
+  return { fresh: first, old: mix(old, traits, first) };
 }
 
 /** Cards fetched beyond a feed's first ones. null: the story is gone. */
@@ -107,7 +116,7 @@ export type Extra = Record<number, Card | null>;
 export function layOut(feed: Feed, extra: Extra, history: History | null, show: number) {
   const known = new Map<number, Card | null>(feed.cards.map((c) => [c.id, c]));
   for (const id of feed.order) if (extra[id] !== undefined && !known.has(id)) known.set(id, extra[id]);
-  const { fresh, old } = split(feed.order, history);
+  const { fresh, old } = split(feed.order, history, feed.traits);
   const wanted = [...fresh, ...old].slice(0, show);
   const missing = wanted.filter((id) => !known.has(id));
   const ready = missing.length ? wanted.slice(0, wanted.indexOf(missing[0])) : wanted;

@@ -2,6 +2,7 @@
 // may see, so this uses the publishable key and nothing else.
 
 import { cacheLife } from "next/cache";
+import { kindOf, mix, type Trait } from "./mix";
 import { blurb, dealPictures, regionLabel, type Picks, type Picture, type Pictured } from "./present";
 import type { StoryCategory, StoryStatus, WorldRegion } from "./taxonomy";
 
@@ -46,7 +47,15 @@ export type Card = Pick<
   "id" | "title" | "category" | "country" | "status" | "follower_count" | "last_update_at"
 > & { text: string | null; outlet: string; sources: number; picture: Picture };
 /** `order` lists every story's id, so a reader's unseen stories can be put first on their device. */
-export type Feed = { cards: Card[]; order: number[]; total: number; newest: number; now: number };
+export type Feed = {
+  cards: Card[];
+  order: number[];
+  /** What each story is about, so similar ones stay apart in the reader's own order too. */
+  traits: Record<number, Trait>;
+  total: number;
+  newest: number;
+  now: number;
+};
 
 const ARTICLE = "id,url,title,outlet,description,published_at,feel_good_score";
 const STORY = `id,title,description,category,country,region,status,follower_count,first_seen_at,last_update_at,articles(${ARTICLE})`;
@@ -64,7 +73,13 @@ export const belongs = (s: Pick<Story, "articles" | "first_seen_at">) =>
   s.articles.length > 0 &&
   (Date.parse(s.first_seen_at) >= SCREENED_SINCE || feelGood(s) >= FEEL_GOOD_FLOOR);
 
-/** Newest activity first, except that the warmest of the newest few takes the large card. */
+const traitsOf = (stories: Story[]): Feed["traits"] =>
+  Object.fromEntries(
+    stories.map((s) => [s.id, { kind: kindOf(s.title), topic: s.category, country: s.country }]),
+  );
+
+/** Newest activity first, with similar stories spread out. The warmest of the newest few takes the
+ * large card. */
 export function arrange(stories: Story[]): Story[] {
   const sorted = [...stories].sort(
     (a, b) => Date.parse(b.last_update_at) - Date.parse(a.last_update_at) || b.id - a.id,
@@ -73,7 +88,10 @@ export function arrange(stories: Story[]): Story[] {
     (best, s) => (best && feelGood(best) >= feelGood(s) ? best : s),
     null,
   );
-  return lead ? [lead, ...sorted.filter((s) => s !== lead)] : sorted;
+  if (!lead) return [];
+  const byId = new Map(sorted.map((s) => [s.id, s]));
+  const order = [lead.id, ...sorted.filter((s) => s !== lead).map((s) => s.id)];
+  return mix(order, traitsOf(sorted)).map((id) => byId.get(id)!);
 }
 
 async function read<T>(params: Record<string, string>): Promise<T[]> {
@@ -186,6 +204,7 @@ export async function getCards(filters: Picks, show: number): Promise<Feed> {
   return {
     cards: await toCards(feed.slice(0, show)),
     order: feed.map((s) => s.id),
+    traits: traitsOf(feed),
     total: feed.length,
     newest: feed.reduce((n, s) => Math.max(n, s.id), 0),
     now: Date.now(),

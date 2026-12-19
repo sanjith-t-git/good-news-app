@@ -72,7 +72,7 @@ function Filters({ onRead }: { onRead: (query: string) => void }) {
   return null;
 }
 
-const NOTHING: Feed = { cards: [], order: [], total: 0, newest: 0, now: 0 };
+const NOTHING: Feed = { cards: [], order: [], traits: {}, total: 0, newest: 0, now: 0 };
 
 export function Reels({ first }: { first: Feed }) {
   const [read, setRead] = useState<string | null>(null); // null until the address is known
