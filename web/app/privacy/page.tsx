@@ -22,7 +22,7 @@ export default function Privacy() {
     <>
       <PageHeader title="Privacy" line="What we keep, and why." />
       <main className="flex flex-col gap-6 px-4 pt-3 pb-8 text-[15px] leading-[1.55] [&_li]:ml-5 [&_li]:list-disc [&_ul]:flex [&_ul]:flex-col [&_ul]:gap-1.5">
-        <p className="text-sm text-muted">Last changed December 18, 2026</p>
+        <p className="text-sm text-muted">Last changed December 19, 2026</p>
         <Part title="Without an account">
           <p>
             The stories you follow and have seen, and your settings, stay in your browser on this device. We don&apos;t
@@ -45,7 +45,8 @@ export default function Privacy() {
         <Part title="Who helps us run Goody">
           <p>
             Supabase stores the accounts, in the United States. Vercel delivers the website and, like any web host,
-            sees the internet address of its visitors for a short time. Google handles the sign-in.
+            sees the internet address of its visitors for a short time. Google handles the sign-in. GitHub stores the
+            locked backups.
           </p>
         </Part>
         <Part title="Erasing it">
@@ -54,7 +55,8 @@ export default function Privacy() {
             <Link href="/account" className="font-semibold underline underline-offset-2">
               Account tab
             </Link>
-            , erases everything above from our database right away. You can also remove Goody from your Google
+            , erases everything above from our database right away. Locked backup copies, which we keep
+            in case something breaks, are gone within 30 days. You can also remove Goody from your Google
             account&apos;s list of connected apps.
           </p>
         </Part>

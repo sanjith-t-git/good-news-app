@@ -46,6 +46,8 @@ describe("schema", () => {
        order by 1, 2`,
     );
     expect(res.rows).toEqual([
+      // Checks a backup token first (account backups migration).
+      { role: "anon", fn: "export_accounts" },
       { role: "anon", fn: "pipeline_health" },
       { role: "anon", fn: "prediction_brier" },
       { role: "anon", fn: "reviewer_context_queue" },

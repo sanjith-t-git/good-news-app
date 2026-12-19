@@ -348,6 +348,8 @@ describe("service role grants", () => {
        union all
        select p.proname from pg_proc p
        where p.pronamespace = 'public'::regnamespace
+         -- Backups reach into the sign-in data, which is nobody's business but the owner's.
+         and p.proname not in ('export_accounts', 'restore_rows', 'restore_accounts')
          and not has_function_privilege('service_role', p.oid, 'execute')`,
     );
     await db.exec(`drop table public.later_service_table`);
