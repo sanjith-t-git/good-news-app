@@ -25,6 +25,12 @@ create table auth.users (
   created_at timestamptz not null default now()
 );
 
+create table auth.audit_log_entries (
+  id uuid primary key default gen_random_uuid(),
+  payload json,
+  created_at timestamptz
+);
+
 -- Supabase reads the user id from the request's JWT claims.
 create function auth.uid() returns uuid
 language sql stable

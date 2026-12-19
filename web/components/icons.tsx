@@ -1,4 +1,23 @@
 const PATHS = {
+  person: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20.5c.6-4 3.6-6 7.5-6s6.9 2 7.5 6" />
+    </>
+  ),
+  sound: <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" />,
+  theme: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+      <path d="M12 7.5v6M9.3 11l2.7 2.7 2.7-2.7" />
+    </>
+  ),
   compass: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -22,10 +41,19 @@ const PATHS = {
       <path d="M3 12h18M12 3c3 3 3.6 6 3.6 9s-.6 6-3.6 9c-3-3-3.6-6-3.6-9s.6-6 3.6-9z" />
     </>
   ),
+  filter: <path d="M4 7h16M7 12h10M10 17h4" />,
+  // One story filling the screen: its picture, then its words.
   reels: (
     <>
-      <rect x="6" y="3" width="12" height="18" rx="2.5" />
-      <path d="M9.5 10 12 7.5l2.5 2.5M9.5 14l2.5 2.5 2.5-2.5" />
+      <rect x="5" y="2.5" width="14" height="19" rx="3" />
+      <path d="M5 12.5c3-1.8 5 1.4 8 .4 2.4-.8 3.6-1.2 6-.6M8.7 17.4h5" />
+    </>
+  ),
+  // A lead story with smaller ones under it.
+  list: (
+    <>
+      <rect x="4" y="3.5" width="16" height="8.5" rx="2.2" />
+      <path d="M4 16.2h16M4 20.5h10" />
     </>
   ),
   close: <path d="M6 6l12 12M18 6 6 18" />,

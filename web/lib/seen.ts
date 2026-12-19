@@ -4,6 +4,7 @@
 // opened or refreshed, so nothing moves under the reader's thumb while they scroll.
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { note } from "./outbox";
 import type { Card, Feed } from "./stories";
 
 const SEEN = "goody.seen";
@@ -23,7 +24,11 @@ function read(key: Key): number[] {
 
 /** Puts an id last, as the latest. */
 function remember(key: Key, id: number) {
-  const next = [...read(key).filter((n) => n !== id), id].slice(-KEEP[key]);
+  store(key, [...read(key).filter((n) => n !== id), id]);
+}
+
+function store(key: Key, ids: number[]) {
+  const next = ids.slice(-KEEP[key]);
   memory[key] = next;
   try {
     localStorage.setItem(key, JSON.stringify(next));
@@ -33,8 +38,24 @@ function remember(key: Key, id: number) {
 }
 
 export const markSeen = (id: number) => {
-  if (!read(SEEN).includes(id)) remember(SEEN, id);
+  if (read(SEEN).includes(id)) return;
+  remember(SEEN, id);
+  note("seen", id, true);
 };
+export const seenIds = () => read(SEEN);
+
+/** Adds what other devices have seen. Lists on screen keep their order until the next refresh. */
+export function addSeen(ids: number[]) {
+  const here = read(SEEN);
+  const known = new Set(here);
+  store(SEEN, [...ids.filter((id) => !known.has(id)), ...here]);
+}
+export function forgetSeen() {
+  store(SEEN, []);
+  store(LED, []);
+  for (const list of Object.keys(taken) as ListName[]) setHistory(list, nextHistory(list));
+}
+
 /** The story on top of a list, so that the next refresh can put another one there. */
 export const markLed = (id: number) => remember(LED, id);
 

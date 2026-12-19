@@ -2,8 +2,8 @@
 // may see, so this uses the publishable key and nothing else.
 
 import { cacheLife } from "next/cache";
-import { blurb, dealPictures, type Picture, type Pictured } from "./present";
-import { WORLD_REGIONS, type StoryCategory, type StoryStatus, type WorldRegion } from "./taxonomy";
+import { blurb, dealPictures, regionLabel, type Picks, type Picture, type Pictured } from "./present";
+import type { StoryCategory, StoryStatus, WorldRegion } from "./taxonomy";
 
 export type Article = {
   id: number;
@@ -39,7 +39,6 @@ export type Story = {
 /** `context` is a few paragraphs of our own words, split by blank lines. Many stories have none. */
 export type StoryPage = Story & { context: string | null; story_updates: StoryUpdate[]; picture: Picture };
 /** A place is a world region or a two-letter country code. */
-export type Filters = { topic?: StoryCategory; place?: string };
 
 /** What a card needs, and nothing more, so lists stay small on a phone. */
 export type Card = Pick<
@@ -89,7 +88,7 @@ async function read<T>(params: Record<string, string>): Promise<T[]> {
   return res.json();
 }
 
-export async function getFeed({ topic, place }: Filters): Promise<Story[]> {
+export async function getFeed({ topics, places }: Picks): Promise<Story[]> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const params: Record<string, string> = {
@@ -97,8 +96,15 @@ export async function getFeed({ topic, place }: Filters): Promise<Story[]> {
     order: "last_update_at.desc",
     limit: String(LIMIT),
   };
-  if (topic) params.category = `eq.${topic}`;
-  if (place) params[WORLD_REGIONS.some((r) => r.slug === place) ? "region" : "country"] = `eq.${place}`;
+  if (topics.length) params.category = `in.(${topics})`;
+  if (places.length) {
+    const regions = places.filter((p) => regionLabel(p));
+    const countries = places.filter((p) => !regionLabel(p));
+    params.or = `(${[
+      regions.length && `region.in.(${regions})`,
+      countries.length && `country.in.(${countries})`,
+    ].filter(Boolean)})`;
+  }
   return arrange((await read<Story>(params)).filter(belongs));
 }
 
@@ -173,7 +179,7 @@ async function toCards(stories: Story[]): Promise<Card[]> {
   return stories.map((s) => toCard(s, pictures.get(s.id)!));
 }
 
-export async function getCards(filters: Filters, show: number): Promise<Feed> {
+export async function getCards(filters: Picks, show: number): Promise<Feed> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const feed = await getFeed(filters);
@@ -189,7 +195,7 @@ export async function getCards(filters: Filters, show: number): Promise<Feed> {
 /** The countries that have a story right now, by region. */
 export async function getPlaces(): Promise<Partial<Record<WorldRegion, string[]>>> {
   const places: Partial<Record<WorldRegion, string[]>> = {};
-  for (const { region, country } of await getFeed({})) {
+  for (const { region, country } of await getFeed({ topics: [], places: [] })) {
     if (!region || !country) continue;
     const list = (places[region] ??= []);
     if (!list.includes(country)) list.push(country);

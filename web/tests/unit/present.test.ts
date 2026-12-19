@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  asPlace,
-  asTopic,
+  asPlaces,
+  asTopics,
   blurb,
   feedHref,
   followers,
@@ -12,6 +12,8 @@ import {
   placeName,
   safeUrl,
   timeAgo,
+  togglePlace,
+  toggleTopic,
   TOPIC_CHIPS,
   type Pictured,
 } from "@/lib/present";
@@ -22,18 +24,28 @@ describe("topics and places", () => {
     expect(TOPIC_CHIPS.map((c) => c.slug).sort()).toEqual(STORY_CATEGORIES.map((c) => c.slug).sort());
   });
   it("ignores filters it doesn't know", () => {
-    expect(asTopic("community")).toBe("community");
-    expect(asTopic("sports")).toBeUndefined();
-    expect(asPlace("asia")).toBe("asia");
-    expect(asPlace("KE")).toBe("KE");
-    expect(asPlace("QQ")).toBeUndefined();
-    expect(asPlace(["asia"])).toBeUndefined();
+    expect(asTopics("community")).toEqual(["community"]);
+    expect(asTopics("education,sports,community,education")).toEqual(asTopics("community,education"));
+    expect(asTopics("education,sports,community,education")).toHaveLength(2);
+    expect(asTopics(null)).toEqual([]);
+    expect(asPlaces("KE,QQ,asia,IE)")).toEqual(["asia", "KE"]);
+    expect(asPlaces(["asia"])).toEqual([]);
+  });
+  it("adds a filter, and takes it off when it is chosen again", () => {
+    expect(toggleTopic(["education"], "community")).toEqual(["education", "community"]);
+    expect(toggleTopic(["education", "community"], "education")).toEqual(["community"]);
+    expect(togglePlace(["KE"], "IE", "europe", ["IE", "GB"])).toEqual(["KE", "IE"]);
+    expect(togglePlace(["KE", "IE"], "KE", "africa", ["KE"])).toEqual(["IE"]);
+    // A region and its own countries never stand side by side.
+    expect(togglePlace(["KE", "IE"], "europe", "europe", ["IE", "GB"])).toEqual(["KE", "europe"]);
+    expect(togglePlace(["KE", "europe"], "GB", "europe", ["IE", "GB"])).toEqual(["KE", "GB"]);
   });
   it("builds short addresses", () => {
     expect(feedHref({})).toBe("/");
-    expect(feedHref({ topic: "education", place: "asia" })).toBe(
+    expect(feedHref({ topics: ["education"], places: ["asia"] })).toBe(
       "/?topic=education&place=asia",
     );
+    expect(feedHref({ places: ["KE", "IE"] }, "/reels")).toBe("/reels?place=IE,KE");
   });
   it("names a country, or the world when there is none", () => {
     expect(placeName("KE")).toEqual({ name: "Kenya", flag: "🇰🇪" });

@@ -1,8 +1,9 @@
 "use client";
 
-// Followed stories are kept on this device until accounts exist.
+// Followed stories are kept on this device. With an account they are also saved there (account.ts).
 
 import { useSyncExternalStore } from "react";
+import { note } from "./outbox";
 import { followFeedback } from "./sound";
 
 const KEY = "goody.following";
@@ -66,6 +67,16 @@ export function putBackFollow(id: number, at: number) {
 
 function save(list: number[]) {
   const next = list.slice(0, 200);
+  const had = snapshot();
+  for (const id of next) if (!had.includes(id)) note("follow", id, true);
+  for (const id of had) if (!next.includes(id)) note("follow", id, false);
+  write(next);
+}
+
+export const followed = () => snapshot();
+
+/** Takes over a list from the account, without sending it back there. */
+export function write(next: number[]) {
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {

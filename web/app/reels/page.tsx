@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import { Suspense } from "react";
+import { FilterPicker } from "@/components/filter-picker";
 import { HomeLogo } from "@/components/home-logo";
 import { PageSlide } from "@/components/page-slide";
 import { PullRefresh } from "@/components/pull-refresh";
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Reels" };
 async function firstCards() {
   "use cache";
   try {
-    const cards = await getCards({}, 12);
+    const cards = await getCards({ topics: [], places: [] }, 12);
     cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
     return cards;
   } catch {
@@ -35,8 +36,9 @@ export default function ReelsPage() {
     <PageSlide>
       <main className="relative h-[calc(100dvh-var(--tabs))] overflow-hidden">
       <h1 className="sr-only">Stories, one at a time</h1>
-      <div className="pointer-events-none absolute inset-x-4 top-[13px] z-[3] flex items-center justify-between *:pointer-events-auto">
+      <div className="pointer-events-none absolute inset-x-4 top-[13px] z-[3] flex items-center justify-between gap-2 *:pointer-events-auto">
         <HomeLogo small />
+        <FilterPicker />
         <ViewSwitch view="/reels" />
       </div>
       <Suspense

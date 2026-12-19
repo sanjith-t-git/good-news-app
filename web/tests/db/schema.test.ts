@@ -58,7 +58,10 @@ describe("schema", () => {
       { role: "anon", fn: "reviewer_queue" },
       { role: "anon", fn: "reviewer_science_queue" },
       { role: "anon", fn: "reviewer_set_context" },
+      { role: "authenticated", fn: "delete_my_account" },
       { role: "authenticated", fn: "is_admin" },
+      { role: "authenticated", fn: "merge_follows" },
+      { role: "authenticated", fn: "merge_seen" },
       { role: "authenticated", fn: "prediction_brier" },
       { role: "authenticated", fn: "record_story_read" },
     ]);

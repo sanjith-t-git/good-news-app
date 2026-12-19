@@ -31,6 +31,7 @@ test("topics and places narrow the list", async ({ page }) => {
   const sheet = page.getByRole("dialog", { name: "Where in the world?" });
   await expect(sheet.getByRole("button", { name: "Kenya" })).toBeVisible();
   await sheet.getByRole("button", { name: "All of Asia" }).click();
+  await sheet.getByRole("button", { name: "Show stories" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByText("Nothing here yet")).toBeVisible();
   await page.getByRole("link", { name: "Show all stories" }).click();
@@ -161,11 +162,11 @@ test("following makes a sound, and so does changing page or topic", async ({ pag
   });
   await page.goto("/story/2");
   await page.getByRole("button", { name: /^Follow: Village clinic/ }).click();
-  await page.waitForFunction(() => (window as unknown as { knocks: number }).knocks === 2);
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Discover" }).click();
-  await page.waitForFunction(() => (window as unknown as { knocks: number }).knocks === 3);
-  await page.getByRole("navigation", { name: "Topics" }).getByRole("link", { name: "Health" }).click();
   await page.waitForFunction(() => (window as unknown as { knocks: number }).knocks === 4);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Discover" }).click();
+  await page.waitForFunction(() => (window as unknown as { knocks: number }).knocks === 6);
+  await page.getByRole("navigation", { name: "Topics" }).getByRole("link", { name: "Health" }).click();
+  await page.waitForFunction(() => (window as unknown as { knocks: number }).knocks === 8);
 });
 
 test("the bottom menu eases each page in, first visit or not", async ({ page }) => {
@@ -405,4 +406,175 @@ test("the Goody logo goes to Discover, and refreshes only when already there", a
   await logo.click();
   await nextTop(page, reel);
   await expect(page).toHaveURL(/reels/);
+});
+
+test("reels take the same filters as the list, and switching views keeps them", async ({ page }) => {
+  const view = page.getByRole("navigation", { name: "View" });
+  const box = page.getByRole("region", { name: "Stories" });
+  await page.goto("/reels");
+  await expect(cards(page)).toHaveCount(12);
+  await box.evaluate((el) => el.scrollTo({ top: el.clientHeight * 2, behavior: "instant" }));
+  await page.getByRole("button", { name: "Filters: All stories" }).click();
+  const sheet = page.getByRole("dialog", { name: "Which stories?" });
+  await sheet.getByRole("button", { name: "Health" }).click();
+  await sheet.getByRole("button", { name: "Kenya" }).click();
+  await sheet.getByRole("button", { name: "Show stories" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("button", { name: "Filters: Health · Kenya" })).toBeVisible();
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page).first()).toBeInViewport({ ratio: 0.95 });
+  await fitsScreen(page);
+
+  await view.getByRole("link", { name: "Stories" }).click();
+  await expect(page.getByRole("button", { name: "Place: Kenya" })).toBeVisible();
+  await expect(cards(page)).toHaveCount(1);
+  await view.getByRole("link", { name: "Reels" }).click();
+  await expect(page).toHaveURL(/reels\?topic=health_medicine&place=KE/);
+  await expect(cards(page)).toHaveCount(1);
+  await page.reload();
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page).first()).toBeInViewport({ ratio: 0.95 });
+
+  await page.getByRole("button", { name: "Filters: Health · Kenya" }).click();
+  await sheet.getByRole("button", { name: "Kenya" }).click();
+  await sheet.getByRole("button", { name: "All of Asia" }).click();
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText("Nothing here yet")).toBeInViewport();
+  await page.getByRole("button", { name: "Show all stories" }).click();
+  await expect(cards(page)).toHaveCount(12);
+  await expect(page.getByRole("button", { name: "Filters: All stories" })).toBeVisible();
+});
+
+test("sounds come back after the page was away, and when the old output is stuck", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { heard: number[]; made: number; stuck: boolean };
+    Object.assign(w, { heard: [], made: 0, stuck: false });
+    const number = new WeakMap<BaseAudioContext, number>();
+    window.AudioContext = class extends AudioContext {
+      constructor() {
+        super();
+        number.set(this, ++w.made);
+      }
+      resume() {
+        return w.stuck && number.get(this) === w.made ? ((w.stuck = false), new Promise<void>(() => {})) : super.resume();
+      }
+    };
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (t) {
+      w.heard.push(number.get(this.context) ?? 0);
+      return start.call(this, t);
+    };
+  });
+  const heard = () => page.evaluate(() => [...(window as unknown as { heard: number[] }).heard]);
+  await page.goto("/story/2");
+  const follow = page.getByRole("button", { name: /^Follow: Village clinic/ });
+  await follow.click();
+  await expect.poll(heard).toEqual([1, 1, 1, 1]);
+  // Away to another app and back: a new output is opened.
+  await page.evaluate(() => {
+    for (const state of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  });
+  await follow.click();
+  await expect.poll(heard).toEqual([1, 1, 1, 1, 2, 2]);
+  // An output that never answers is replaced, and the sound still plays once.
+  await page.evaluate(() => {
+    const w = window as unknown as { stuck: boolean };
+    document.addEventListener("click", () => (w.stuck = true), { capture: true, once: true });
+  });
+  await follow.click();
+  await expect.poll(heard).toEqual([1, 1, 1, 1, 2, 2, 3, 3, 3, 3]);
+});
+
+test("several topics and places can be on together, and a second tap takes one off", async ({ page }) => {
+  const topics = page.getByRole("navigation", { name: "Topics" });
+  const chip = (name: string) => topics.getByRole("link", { name });
+  const on = topics.locator("[aria-current]");
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await chip("Health").click();
+  await expect(cards(page)).toHaveCount(1);
+  await chip("Animals").click();
+  await expect(on).toHaveText(["Health", "Animals"]);
+  await expect(cards(page)).toHaveCount(2);
+  await page.reload();
+  await expect(on).toHaveText(["Health", "Animals"]);
+  await expect(cards(page)).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Place: Anywhere" }).click();
+  const sheet = page.getByRole("dialog", { name: "Where in the world?" });
+  await sheet.getByRole("button", { name: "Kenya" }).click();
+  await expect(cards(page)).toHaveCount(1);
+  await sheet.getByRole("button", { name: "Costa Rica" }).click();
+  await sheet.getByRole("button", { name: "Show stories" }).click();
+  await expect(page.getByRole("button", { name: /^Place: (Kenya, Costa Rica|Costa Rica, Kenya)$/ })).toHaveText("2 places");
+  await expect(cards(page)).toHaveCount(2);
+  await fitsScreen(page);
+
+  // The same choice in Reels, changed there, and back.
+  const view = page.getByRole("navigation", { name: "View" });
+  await view.getByRole("link", { name: "Reels" }).click();
+  const filters = page.getByRole("button", { name: /^Filters:/ });
+  await expect(filters).toHaveText("4 filters");
+  await expect(cards(page)).toHaveCount(2);
+  await filters.click();
+  const all = page.getByRole("dialog", { name: "Which stories?" });
+  await all.getByRole("button", { name: "Animals" }).click();
+  await all.getByRole("button", { name: "Show stories" }).click();
+  await expect(cards(page)).toHaveCount(1);
+  await view.getByRole("link", { name: "Stories" }).click();
+  await expect(on).toHaveText(["Health"]);
+  await expect(cards(page)).toHaveCount(1);
+  await chip("Health").click();
+  await expect(on).toHaveText(["All"]);
+  await expect(cards(page)).toHaveCount(2);
+});
+
+test("chosen topics come to the front with dark text, and swiping keeps the row", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const row = page.getByRole("navigation", { name: "Topics" });
+  const chips = row.getByRole("link");
+  const still = () => expect(row).not.toHaveAttribute("data-moving", /./);
+  const inks = () =>
+    row.locator("[aria-current]").evaluateAll((all) => all.map((c) => getComputedStyle(c).color));
+  const scrolled = () => row.evaluate((el) => Math.round(el.scrollLeft));
+  await row.evaluate((el) => el.scrollTo({ left: 420, behavior: "instant" }));
+  await row.getByRole("link", { name: "Rescue" }).click();
+  await expect(chips.nth(1)).toHaveText("Rescue");
+  await still();
+  // The row itself stays where it was scrolled to, ready for the next choice.
+  expect(await scrolled()).toBe(420);
+  await row.getByRole("link", { name: "Education" }).click();
+  await expect(row.locator("[aria-current]")).toHaveText(["Education", "Rescue"]);
+  await still();
+  expect(await scrolled()).toBe(420);
+  await row.evaluate((el) => el.scrollTo({ left: 0, behavior: "instant" }));
+  await row.getByRole("link", { name: "Education" }).click();
+  await expect(chips.nth(1)).toHaveText("Rescue");
+  await still();
+  await expect.poll(inks).toEqual(["rgb(19, 36, 27)"]);
+  await row.getByRole("link", { name: "Science" }).click();
+  await expect(row.locator("[aria-current]")).toHaveText(["Science", "Rescue"]);
+  await expect(chips.nth(2)).toHaveText("Rescue");
+  await still();
+  await expect.poll(inks).toEqual(["rgb(19, 36, 27)", "rgb(19, 36, 27)"]);
+  // Taking one off leaves the other in front, and the first one goes back to its place.
+  await row.getByRole("link", { name: "Science" }).click();
+  await expect(chips.nth(1)).toHaveText("Rescue");
+  await expect(chips.nth(4)).toHaveText("Science");
+  await expect.poll(inks).toEqual(["rgb(19, 36, 27)"]);
+  await still();
+  // A swipe goes to the next chip in the row and moves none of them.
+  const before = await chips.allInnerTexts();
+  await page.mouse.move(180, 600);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(40, 0);
+  await expect(row.locator("[aria-current]")).toHaveText(["Community"]);
+  expect(await chips.allInnerTexts()).toEqual(before);
+  await row.getByRole("link", { name: "Community" }).click();
+  await expect(row.locator("[aria-current]")).toHaveText(["All"]);
+  await expect(chips.nth(1)).toHaveText("Community");
+  await expect(chips.nth(2)).toHaveText("Health");
 });

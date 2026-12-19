@@ -23,16 +23,44 @@ export const TOPIC_CHIPS: { slug: StoryCategory; label: string }[] = [
 export const topicLabel = (slug: StoryCategory | null, short = false) =>
   (short ? TOPIC_CHIPS : STORY_CATEGORIES).find((c) => c.slug === slug)?.label ?? null;
 
-export const asTopic = (v: unknown): StoryCategory | undefined =>
-  STORY_CATEGORIES.find((c) => c.slug === v)?.slug;
+/** What a reader wants to see: any of these topics, in any of these places. Empty means all. */
+export type Picks = { topics: StoryCategory[]; places: string[] };
+const listed = (v: unknown) => (typeof v === "string" ? [...new Set(v.split(","))] : []);
 
+/** The topics in an address, in one fixed order so that the same choice has the same address. */
+export const asTopics = (v: unknown): StoryCategory[] => {
+  const wanted = listed(v);
+  return STORY_CATEGORIES.map((c) => c.slug).filter((slug) => wanted.includes(slug));
+};
 
-/** The address of Discover with these filters. */
-export function feedHref(f: { topic?: string; place?: string }) {
-  const q = new URLSearchParams();
-  if (f.topic) q.set("topic", f.topic);
-  if (f.place) q.set("place", f.place);
-  return q.size ? `/?${q}` : "/";
+/** Regions first, then countries by their code. */
+export const asPlaces = (v: unknown): string[] => {
+  const wanted = listed(v);
+  return [
+    ...WORLD_REGIONS.map((r) => r.slug).filter((slug) => wanted.includes(slug)),
+    ...wanted.filter((code) => placeName(code).flag).sort(),
+  ].slice(0, 30);
+};
+
+/** Adds a topic, or takes it off when it was on. */
+export const toggleTopic = (topics: StoryCategory[], topic: StoryCategory) =>
+  topics.includes(topic) ? topics.filter((t) => t !== topic) : [...topics, topic];
+
+/** The same for a region or country. A region stands for all its countries, so choosing one of them
+ * narrows it down, and choosing the region takes the place of the ones chosen before. */
+export function togglePlace(places: string[], place: string, region: string, countries: string[]) {
+  if (places.includes(place)) return places.filter((p) => p !== place);
+  const covered = place === region ? countries : [region];
+  return [...places.filter((p) => !covered.includes(p)), place];
+}
+
+/** The address of Discover, or of another page, with these filters. */
+export function feedHref({ topics = [], places = [] }: Partial<Picks>, page = "/") {
+  const q = [
+    topics.length && `topic=${asTopics(topics.join())}`,
+    places.length && `place=${asPlaces(places.join())}`,
+  ].filter(Boolean);
+  return q.length ? `${page}?${q.join("&")}` : page;
 }
 
 const names = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
@@ -45,10 +73,6 @@ export function placeName(country: string | null): { name: string; flag: string 
 }
 
 export const regionLabel = (slug: string) => WORLD_REGIONS.find((r) => r.slug === slug)?.label;
-
-/** A region's slug or a country's two-letter code, if it is one we know. */
-export const asPlace = (v: unknown): string | undefined =>
-  typeof v === "string" && (regionLabel(v) || placeName(v).flag) ? v : undefined;
 
 export const PICTURES = [
   "turtle", "chimp", "dish", "gifts", "bee", "calf", "clinic", "telescope", "bird", "dog",

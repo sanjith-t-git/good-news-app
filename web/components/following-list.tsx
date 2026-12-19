@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useAccount } from "@/lib/account";
 import { dropFollow, putBackFollow, useFollows } from "@/lib/follows";
 import { timeAgo } from "@/lib/present";
 import { followFeedback } from "@/lib/sound";
@@ -60,6 +61,22 @@ function glide(list: HTMLElement, before: Map<Element, number>) {
       });
     }
   });
+}
+
+/** Says where the list is kept. */
+function Saved() {
+  const { state } = useAccount();
+  if (state === "in") return <p className="text-[13px] text-muted">Saved in your account.</p>;
+  return (
+    <p className="text-[13px] text-muted">
+      Saved on this device only.{" "}
+      {state === "out" && (
+        <Link href="/account" className="font-semibold text-ink underline underline-offset-2">
+          Keep them on every device
+        </Link>
+      )}
+    </p>
+  );
 }
 
 export function FollowingList() {
@@ -198,7 +215,7 @@ export function FollowingList() {
       {shown.length < follows.length && (
         <p className="text-sm text-muted">Some stories you followed are no longer here.</p>
       )}
-      <p className="text-[13px] text-muted">Saved on this device only.</p>
+      <Saved />
       {undo}
     </>
   );

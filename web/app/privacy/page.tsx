@@ -1,0 +1,78 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { PageHeader } from "@/components/page-header";
+
+export const metadata: Metadata = { title: "Privacy" };
+
+// Set where the site is hosted, not in the code, so it can be changed at any time.
+const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-[21px] leading-[1.2]">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export default function Privacy() {
+  return (
+    <>
+      <PageHeader title="Privacy" line="What we keep, and why." />
+      <main className="flex flex-col gap-6 px-4 pt-3 pb-8 text-[15px] leading-[1.55] [&_li]:ml-5 [&_li]:list-disc [&_ul]:flex [&_ul]:flex-col [&_ul]:gap-1.5">
+        <p className="text-sm text-muted">Last changed December 18, 2026</p>
+        <Part title="Without an account">
+          <p>
+            The stories you follow and have seen, and your settings, stay in your browser on this device. We don&apos;t
+            know who you are.
+          </p>
+        </Part>
+        <Part title="With an account">
+          <p>Google tells us who you are when you sign in. We never see your password. We keep:</p>
+          <ul>
+            <li>your name, email address and the web address of your Google picture, which Google sends with the sign-in. We don&apos;t show the picture.</li>
+            <li>when you signed in, with the internet address and browser you used, to protect your account</li>
+            <li>the stories you follow and have seen</li>
+            <li>your settings</li>
+          </ul>
+          <p>We use this only to run Goody for you. We can&apos;t see your Gmail, contacts, files or anything else at Google.</p>
+        </Part>
+        <Part title="What we don't do">
+          <p>No ads, no selling or sharing your information, and no trackers from other companies.</p>
+        </Part>
+        <Part title="Who helps us run Goody">
+          <p>
+            Supabase stores the accounts, in the United States. Vercel delivers the website and, like any web host,
+            sees the internet address of its visitors for a short time. Google handles the sign-in.
+          </p>
+        </Part>
+        <Part title="Erasing it">
+          <p>
+            Delete my account, in the{" "}
+            <Link href="/account" className="font-semibold underline underline-offset-2">
+              Account tab
+            </Link>
+            , erases everything above from our database right away. You can also remove Goody from your Google
+            account&apos;s list of connected apps.
+          </p>
+        </Part>
+        <Part title="Age">
+          <p>Accounts are for people aged 13 and older.</p>
+        </Part>
+        {CONTACT && (
+          <Part title="Questions">
+            <p>
+              Write to{" "}
+              <a href={`mailto:${CONTACT}`} className="font-semibold underline underline-offset-2">
+                {CONTACT}
+              </a>
+              .
+            </p>
+          </Part>
+        )}
+      </main>
+    </>
+  );
+}

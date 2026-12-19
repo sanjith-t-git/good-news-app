@@ -1,0 +1,215 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+const DB = "http://localhost:3101";
+const someone = () => `t${randomUUID().slice(0, 8)}@example.com`;
+const cards = (page: Page) => page.getByRole("article");
+const saved = (page: Page) => page.getByText("Your stories are saved in your account");
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await page.getByLabel("Someone else").fill(email);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(saved(page)).toBeVisible();
+}
+async function follow(page: Page, id: number) {
+  await page.goto(`/story/${id}`);
+  const button = page.getByRole("button", { name: /^Follow: / });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+}
+const otherPhone = async (browser: Browser) => (await browser.newContext()).newPage();
+const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key);
+
+test("what a device had moves into the account and shows up on another one", async ({ page, browser }) => {
+  const email = someone();
+  await follow(page, 2);
+  await signIn(page, email);
+  await expect(page.getByText(email)).toBeVisible();
+
+  const second = await otherPhone(browser);
+  await signIn(second, email);
+  await second.goto("/following");
+  await expect(cards(second)).toHaveCount(1);
+  await expect(cards(second)).toContainText("Village clinic");
+  await expect(second.getByText("Saved in your account.")).toBeVisible();
+
+  // A follow and an unfollow made later travel too.
+  await follow(second, 1);
+  await second.goto("/story/2");
+  await second.getByRole("button", { name: /^Follow: / }).click();
+  await second.goto("/account");
+  await expect(saved(second)).toBeVisible();
+  await expect.poll(() => stored(second, "goody.outbox")).toBe('{"follow":{},"seen":[],"settings":false}');
+  await page.goto("/following");
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page)).toContainText("Sea turtle");
+  await second.context().close();
+});
+
+test("signing out leaves nothing behind for the next person", async ({ page }) => {
+  const [ada, ben] = [someone(), someone()];
+  await follow(page, 2);
+  await signIn(page, ada);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /session|account|outbox/.test(k)))).toEqual([]);
+  await page.goto("/following");
+  await expect(page.getByText("You aren't following any stories yet")).toBeVisible();
+
+  await signIn(page, ben);
+  await page.goto("/following");
+  await expect(page.getByText("You aren't following any stories yet")).toBeVisible();
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, ada);
+  await page.goto("/following");
+  await expect(cards(page)).toContainText("Village clinic");
+});
+
+test("changes made while the database can't be reached are sent later, and signing out warns", async ({ page }) => {
+  const email = someone();
+  await signIn(page, email);
+  await page.route(`${DB}/rest/v1/rpc/**`, (r) => r.abort());
+  await follow(page, 2);
+  await page.goto("/account");
+  await expect(page.getByText("Some changes aren't saved yet")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("If you sign out now, they're lost")).toBeVisible();
+  await page.getByRole("button", { name: "Stay signed in" }).click();
+  await page.unroute(`${DB}/rest/v1/rpc/**`);
+  await page.reload();
+  await expect(saved(page)).toBeVisible();
+  await page.goto("/following");
+  await expect(cards(page)).toContainText("Village clinic");
+});
+
+test("deleting an account asks first, then erases it", async ({ page }) => {
+  const email = someone();
+  await follow(page, 2);
+  await signIn(page, email);
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  const sheet = page.getByRole("dialog", { name: "Delete your account?" });
+  await sheet.getByRole("button", { name: "Keep it" }).click();
+  await expect(sheet).toBeHidden();
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await sheet.getByRole("button", { name: "Delete it all" }).click();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await signIn(page, email);
+  await page.goto("/following");
+  await expect(page.getByText("You aren't following any stories yet")).toBeVisible();
+});
+
+test("stopping at Google's page, a strange answer and a missing setup all say what happened", async ({ page }) => {
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("You're not signed in")).toBeVisible();
+  // An answer this browser never asked for is turned down without being sent anywhere.
+  const sent: string[] = [];
+  page.on("request", (r) => r.url().includes("/token") && sent.push(r.url()));
+  await page.goto("/account");
+  await page.goto("/account/signed-in#state=theirs&id_token=theirs");
+  await expect(page.getByText("That sign-in didn't work")).toBeVisible();
+  await expect(page).toHaveURL(/signed-in$/);
+  expect(sent).toEqual([]);
+  await page.route(`${DB}/auth/v1/settings`, (r) => r.fulfill({ json: { external: { google: false } } }));
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await expect(page.getByText("Sign-in isn't switched on yet")).toBeVisible();
+});
+
+test("settings work without an account, last, and travel with one", async ({ page, browser }) => {
+  await page.goto("/account");
+  await page.getByText("Dark", { exact: true }).click();
+  await page.getByRole("switch", { name: "Sounds" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("switch", { name: "Sounds" })).toHaveAttribute("aria-checked", "false");
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe("rgb(18, 26, 21)");
+  await page.getByText("Auto", { exact: true }).click();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+  const email = someone();
+  await page.getByText("Dark", { exact: true }).click();
+  await signIn(page, email);
+  const second = await otherPhone(browser);
+  await signIn(second, email);
+  await expect(second.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(second.getByRole("switch", { name: "Sounds" })).toHaveAttribute("aria-checked", "false");
+  await second.context().close();
+});
+
+test("readers without an account download no sign-in code and send nothing", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => asked.push(r.url()));
+  await follow(page, 2);
+  await page.goto("/account");
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(asked.filter((u) => u.startsWith(DB))).toEqual([]);
+});
+
+test("pages refuse scripts and connections from elsewhere", async ({ page }) => {
+  const problems: string[] = [];
+  page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+  for (const path of ["/", "/reels", "/following", "/story/2", "/account", "/privacy"]) await page.goto(path);
+  expect(problems).toEqual([]);
+  expect(await page.evaluate(() => fetch("https://example.com").then(() => "sent", () => "refused"))).toBe("refused");
+});
+
+/** Chrome's own event, which a test browser never sends. */
+const offer = (page: Page) =>
+  page.evaluate(() => {
+    const e = new Event("beforeinstallprompt", { cancelable: true });
+    window.dispatchEvent(Object.assign(e, { prompt: async () => {}, userChoice: Promise.resolve({ outcome: "accepted" }) }));
+  });
+
+test("the offer to add Goody comes up early, and a no is final", async ({ page }) => {
+  await page.goto("/");
+  await offer(page);
+  await page.getByRole("button", { name: "No thanks" }).click({ timeout: 10_000 });
+  await expect(page.getByText("You can add it any time from the Account tab")).toBeVisible();
+  await page.reload();
+  await offer(page);
+  await page.waitForTimeout(5000);
+  await expect(page.getByText("Keep Goody on your phone?")).toHaveCount(0);
+  await page.goto("/account");
+  await offer(page);
+  await page.getByRole("button", { name: "Add Goody to your phone" }).click();
+});
+
+test("the offer stays away after the first two visits", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("goody.visits", "2"));
+  await page.goto("/");
+  await offer(page);
+  await page.waitForTimeout(5000);
+  await expect(page.getByText("Keep Goody on your phone?")).toHaveCount(0);
+});
+
+test.describe("on an iPhone", () => {
+  test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Version/19.0 Mobile/15E148 Safari/604.1" });
+  test("adding Goody shows the steps", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Add Goody" }).click({ timeout: 10_000 });
+    await expect(page.getByRole("dialog").getByText("Scroll down and tap Add to Home Screen")).toBeVisible();
+  });
+});
+
+test("the phone gets what it needs to install Goody", async ({ request }) => {
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  expect(manifest).toMatchObject({ name: "Goody", display: "standalone", start_url: "/" });
+  for (const { src } of manifest.icons) expect((await request.get(src)).headers()["content-type"]).toBe("image/png");
+});
+
+test("the privacy page says how to reach us", async ({ page }) => {
+  await page.goto("/account");
+  await page.getByRole("link", { name: "Privacy: what we keep and why" }).click();
+  await expect(page.getByRole("link", { name: "hello@example.com" })).toHaveAttribute("href", "mailto:hello@example.com");
+});

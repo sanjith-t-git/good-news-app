@@ -5,12 +5,12 @@ import { PullRefresh } from "@/components/pull-refresh";
 import { FeedSkeleton } from "@/components/story-bits";
 import { TopicPager } from "@/components/topic-pager";
 import { ViewSwitch } from "@/components/view-switch";
-import { asPlace, asTopic, feedHref } from "@/lib/present";
+import { asPlaces, asTopics, feedHref } from "@/lib/present";
 import { getCards } from "@/lib/stories";
 
 async function FirstTopic({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   const q = await searchParams;
-  const filters = { topic: asTopic(q.topic), place: asPlace(q.place) };
+  const filters = { topics: asTopics(q.topic), places: asPlaces(q.place) };
   return <TopicPager query={feedHref(filters).slice(2)} feed={await getCards(filters, 20)} />;
 }
 

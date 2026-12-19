@@ -1,9 +1,9 @@
-import { asPlace, asTopic } from "@/lib/present";
+import { asPlaces, asTopics } from "@/lib/present";
 import { getCards, getPlaces, getStories } from "@/lib/stories";
 import type { NextRequest } from "next/server";
 
 /** ?ids=1,2 returns those stories. ?places=1 returns the countries with stories. Anything else is
- * a feed: ?topic=&place=&show=20. */
+ * a feed: ?topic=&place=&show=20, where topic and place can be lists: ?topic=education,community. */
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
   try {
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     if (!Number.isInteger(show) || show < 0 || show > 300) {
       return Response.json({ error: "Bad show" }, { status: 400 });
     }
-    const filters = { topic: asTopic(q.get("topic")), place: asPlace(q.get("place")) };
+    const filters = { topics: asTopics(q.get("topic")), places: asPlaces(q.get("place")) };
     return Response.json(await getCards(filters, show));
   } catch {
     return Response.json({ error: "Stories are not available right now" }, { status: 503 });

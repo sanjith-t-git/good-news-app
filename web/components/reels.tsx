@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { outletName, timeAgo } from "@/lib/present";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { asPlaces, asTopics, feedHref, outletName, timeAgo } from "@/lib/present";
 import { fetchCards, freshen, layOut, markLed, setHistory, useHistory, useReveal, useSeen, type Extra } from "@/lib/seen";
 import type { Card, Feed } from "@/lib/stories";
 import { markListSeen } from "@/lib/visit";
@@ -62,26 +63,60 @@ function Pause({ title, line, children }: { title: string; line: string; childre
   );
 }
 
+/** Reads the filters from the address. It sits apart because pages made ahead of time don't know
+ * their address: this way only this part waits for it, and the first stories are ready at once. */
+function Filters({ onRead }: { onRead: (query: string) => void }) {
+  const params = useSearchParams();
+  const query = feedHref({ topics: asTopics(params.get("topic")), places: asPlaces(params.get("place")) }).slice(2);
+  useLayoutEffect(() => onRead(query), [query, onRead]);
+  return null;
+}
+
+const NOTHING: Feed = { cards: [], order: [], total: 0, newest: 0, now: 0 };
+
 export function Reels({ first }: { first: Feed }) {
-  const [feed, setFeed] = useState(first);
+  const [read, setRead] = useState<string | null>(null); // null until the address is known
+  const query = read ?? "";
+  const [feeds, setFeeds] = useState<Record<string, Feed>>({ "": first });
+  const feed = feeds[query] ?? NOTHING;
+  const loading = !feeds[query];
   const [extra, setExtra] = useState<Extra>({});
-  const [shown, setShown] = useState({ version: 0, count: MORE });
+  const [shown, setShown] = useState({ at: "", count: MORE });
   const [tries, setTries] = useState(0);
   const history = useHistory("reels");
-  const version = history?.version ?? 0;
+  const at = `${query} ${history?.version ?? 0}`;
   const box = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const list = layOut(feed, extra, history, shown.version === version ? shown.count : MORE);
+  const list = layOut(feed, extra, history, shown.at === at ? shown.count : MORE);
   const { fresh, old, reached, more } = list;
   const { now, total } = feed;
   const missing = list.missing.join(",");
-  const lead = history && fresh[0]?.id;
+  const ready = history !== null && read !== null;
+  const lead = ready && fresh[0]?.id;
 
   useEffect(markListSeen, []);
-  useReveal(history !== null);
+  useReveal(ready);
   useEffect(() => {
     if (lead) markLed(lead);
   }, [lead, history]);
+
+  useEffect(() => {
+    if (!loading) return;
+    let timer = 0;
+    let left = false;
+    fetch(`/api/stories?${query}&show=${MORE}`)
+      .then((res) => (res.ok ? (res.json() as Promise<Feed>) : Promise.reject(new Error(String(res.status)))))
+      .then(
+        (got) => setFeeds((f) => ({ ...f, [query]: got })),
+        () => {
+          if (!left) timer = window.setTimeout(() => setTries((n) => n + 1), 5000);
+        },
+      );
+    return () => {
+      left = true;
+      clearTimeout(timer);
+    };
+  }, [loading, query, tries]);
 
   useEffect(() => {
     if (!missing) return;
@@ -95,9 +130,9 @@ export function Reels({ first }: { first: Feed }) {
   }, [missing, tries]);
 
   useRefresh(async () => {
-    const got = await freshen("reels", `/api/stories?show=${MORE}`, extra, MORE);
+    const got = await freshen("reels", `/api/stories?${query}&show=${MORE}`, extra, MORE);
     return () => {
-      setFeed(got.feed);
+      setFeeds((f) => ({ ...f, [query]: got.feed }));
       setExtra((x) => ({ ...x, ...got.extra }));
       setHistory("reels", got.history);
     };
@@ -106,25 +141,28 @@ export function Reels({ first }: { first: Feed }) {
   // New stories go in above the last page. Left alone, the browser would hold on to the page it
   // was showing and carry the reader past them, so the place is put back by hand.
   const place = useRef(0);
+  const placeIn = useRef(query);
   const drawn = `${fresh.map((s) => s.id).join()}|${reached}|${old.map((s) => s.id).join()}`;
   useLayoutEffect(() => {
+    if (placeIn.current !== query) place.current = 0; // other filters start at their first story
+    placeIn.current = query;
     if (box.current) box.current.scrollTop = place.current;
-  }, [drawn, missing]);
+  }, [drawn, missing, query]);
 
   // Show the next few while the reader is still two stories away from the end.
-  const waiting = missing !== "";
+  const waiting = loading || missing !== "";
   useEffect(() => {
     if (!end.current || !more || waiting) return;
     const watch = new IntersectionObserver(
       ([e]) => {
         if (!e.isIntersecting) return;
-        setShown((s) => ({ version, count: (s.version === version ? s.count : MORE) + MORE }));
+        setShown((s) => ({ at, count: (s.at === at ? s.count : MORE) + MORE }));
       },
       { root: box.current, rootMargin: "0px 0px 200% 0px" },
     );
     watch.observe(end.current);
     return () => watch.disconnect();
-  }, [more, waiting, version, shown]);
+  }, [more, waiting, at, shown]);
 
   return (
     <div
@@ -138,12 +176,15 @@ export function Reels({ first }: { first: Feed }) {
       tabIndex={0}
       className="sorted h-full snap-y snap-mandatory overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-width:none]"
     >
+      <Suspense fallback={null}>
+        <Filters onRead={setRead} />
+      </Suspense>
       {fresh.map((s, i) => (
         <Reel key={s.id} story={s} now={now} lead={i === 0} />
       ))}
       {reached && (
         <Pause
-          title="You've seen all the stories for today"
+          title={query ? "You've seen every story here" : "You've seen all the stories for today"}
           line="New ones arrive through the day. Keep scrolling for older stories you've already seen."
         />
       )}
@@ -158,11 +199,17 @@ export function Reels({ first }: { first: Feed }) {
         ) : (
           <Pause
             title={!total ? "Nothing here yet" : old.length ? "That's every story" : "You're all caught up"}
-            line="New stories arrive through the day."
+            line={query && !total ? "No stories match this right now. New ones arrive through the day." : "New stories arrive through the day."}
           >
-            <Link href="/following" className="btn btn-ghost">
-              See your stories
-            </Link>
+            {query ? (
+              <button type="button" onClick={() => window.history.replaceState(null, "", "/reels")} className="btn btn-ghost">
+                Show all stories
+              </button>
+            ) : (
+              <Link href="/following" className="btn btn-ghost">
+                See your stories
+              </Link>
+            )}
           </Pause>
         )}
       </div>
