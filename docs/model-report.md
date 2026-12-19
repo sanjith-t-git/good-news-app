@@ -432,3 +432,32 @@ Advances ranked lower, or removed by stage 1, were not counted, so the true shar
 ```bash
 python -m pipeline.models.train_science --version science-2026-12-18
 ```
+
+## 13. Story topics
+
+**Why.** The website sorts stories under ten topics and picks each story's picture by topic. Only
+the science route set one, so every other story had none.
+
+**Model.** A multinomial logistic regression on the embedding the good-news model already
+computes, `topics-2026-12-18`, so it adds no new download or embedding step. It learned from 1,084
+labeled headlines (every distinct good one, plus others for topics with few good examples) and the
+104 science and health advances. Labels are in `data/labels/topics.csv`. A topic is given only
+when its probability reaches 0.4. Otherwise the story shows without one.
+
+| Check | Stories | Given a topic | Right | 90% interval |
+|---|---|---|---|---|
+| Cross-validation | 1,084 | 93% | 89% | 87-90% |
+| **Live stories, 2026-12-18** | **137** | **94%** | **86%** | 80-90% |
+
+**What to know.** The live stories were not trained on, but several settings were compared on them
+as well as in cross-validation, and the differences were small. One person labeled both sets from
+headlines. Science articles in the advances set were filed by a word rule, not by hand. Most live
+mistakes are community stories filed under education. Rare topics have few live examples (1
+technology, 3 science, none for rights and peace), so their accuracy there is not known.
+
+Stories saved earlier get a topic and a feel-good score from `pipeline.jobs.backfill_scores`,
+which writes empty fields only.
+
+```bash
+python -m pipeline.models.train_topics --version topics-2026-12-18
+```

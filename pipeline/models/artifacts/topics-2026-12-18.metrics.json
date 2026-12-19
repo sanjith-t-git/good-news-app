@@ -1,0 +1,71 @@
+{
+ "version": "topics-2026-12-18",
+ "trained_on": 1188,
+ "cross_validation": {
+  "stories": 1084,
+  "given_a_topic": 1005,
+  "right": 891,
+  "precision": 0.887,
+  "precision_90": [
+   0.8690630719316916,
+   0.9019951342549788
+  ]
+ },
+ "live_test": {
+  "stories": 137,
+  "given_a_topic": 129,
+  "right": 111,
+  "precision": 0.86,
+  "precision_90": [
+   0.8028425144982992,
+   0.9032755237615296
+  ]
+ },
+ "live_by_topic": {
+  "animals_wildlife": {
+   "stories": 5,
+   "precision": 1.0,
+   "recall": 1.0
+  },
+  "community": {
+   "stories": 81,
+   "precision": 0.94,
+   "recall": 0.79
+  },
+  "culture_heritage": {
+   "stories": 5,
+   "precision": 0.75,
+   "recall": 0.6
+  },
+  "education": {
+   "stories": 14,
+   "precision": 0.58,
+   "recall": 0.79
+  },
+  "environment_climate": {
+   "stories": 4,
+   "precision": 0.8,
+   "recall": 1.0
+  },
+  "health_medicine": {
+   "stories": 22,
+   "precision": 0.88,
+   "recall": 0.95
+  },
+  "innovation_technology": {
+   "stories": 1,
+   "precision": 0.0,
+   "recall": 0.0
+  },
+  "rescue_recovery": {
+   "stories": 2,
+   "precision": 1.0,
+   "recall": 1.0
+  },
+  "science_space": {
+   "stories": 3,
+   "precision": 1.0,
+   "recall": 0.33
+  }
+ }
+}

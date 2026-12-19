@@ -58,6 +58,7 @@ from pipeline.models.science import (
     title_key,
     unpack,
 )
+from pipeline.models.topics import active_topic_model
 from pipeline.models.tracking import (
     Earlier,
     RecentUpdate,
@@ -206,6 +207,7 @@ class StoryWriter:
         self.progress = StageModel.load(ARTIFACT_DIR / "progress.json")
         self.resolution = StageModel.load(ARTIFACT_DIR / "resolution.json")
         self.tracking = TrackingConfig.load()
+        self.topics = active_topic_model()
         self.new_stories = 0
         self.updates = 0
         self.suggestions = 0
@@ -256,8 +258,11 @@ class StoryWriter:
             {"article_id": article_id, "embedding": vector_text(emb)},
             returning=False,
         )
+        category = s.category
+        if category is None and self.topics is not None:
+            category = self.topics.topics_for(s.embedding[None, :])[0]
         story_id, is_new = self._group(
-            article_id, s.title, emb, country, r.places, r.organizations, resolution, s.category
+            article_id, s.title, emb, country, r.places, r.organizations, resolution, category
         )
         self.db.update("articles", {"story_id": story_id}, id=f"eq.{article_id}")
         if not is_new:
