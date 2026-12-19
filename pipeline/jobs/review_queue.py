@@ -21,6 +21,13 @@ Science and health picks, checked after updates: likely advances, health and med
     python -m pipeline.jobs.review_queue advance ID --kind health --note "New bowel cancer test"
     python -m pipeline.jobs.review_queue skip ID --note "Product launch"
 
+Story texts, written last: stories waiting for "The story so far" on their page. The text comes
+from standard input, so that the shell leaves amounts like $5,000 alone.
+
+    python -m pipeline.jobs.review_queue texts [--limit 20]
+    python -m pipeline.jobs.review_queue write STORY_ID <<'END_OF_TEXT'
+    python -m pipeline.jobs.review_queue notext STORY_ID
+
 Access: with REVIEWER_TOKEN set (plus SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY) it uses the
 reviewer token, which can only list and decide these queues. This is how the scheduled reviewer
 runs. Without it, it uses SUPABASE_SECRET_KEY (the admin's own machine).
@@ -30,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 
 from pipeline.config import load_settings
@@ -37,6 +45,12 @@ from pipeline.db import Supabase
 
 NOTE_MAX = 300
 KINDS = {"health": "health_medicine", "science": "science_space"}
+
+
+def tidy(text: str) -> str:
+    """Paragraphs split by one blank line, each on a single line."""
+    parts = re.split(r"\n\s*\n", text.replace("\r\n", "\n"))
+    return "\n\n".join(p for p in (" ".join(part.split()) for part in parts) if p)
 
 
 class Queue:
@@ -96,6 +110,12 @@ def main(argv: list[str] | None = None) -> int:
     sk = sub.add_parser("skip", help="leave a science or health pick out")
     sk.add_argument("candidate_id", type=int)
     sk.add_argument("--note", required=True, help="one line: why it is not an advance")
+    tx = sub.add_parser("texts", help="stories waiting for a text, warmest first, as JSON")
+    tx.add_argument("--limit", type=int, default=20)
+    wr = sub.add_parser("write", help="save a story's text, read from standard input")
+    wr.add_argument("story_id", type=int)
+    nt = sub.add_parser("notext", help="leave a story without a new text")
+    nt.add_argument("story_id", type=int)
     for name in ("approve", "reject"):
         p = sub.add_parser(name)
         p.add_argument("update_id", type=int)
@@ -134,6 +154,17 @@ def main(argv: list[str] | None = None) -> int:
         )
         done = "approved" if args.command == "advance" else "skipped"
         print(f"pick {args.candidate_id} {done if ok else 'is not pending'}")
+        return 0 if ok else 1
+    if args.command == "texts":
+        print(json.dumps(q.call("context_queue", p_limit=args.limit), indent=1, ensure_ascii=False))
+        return 0
+    if args.command in ("write", "notext"):
+        text = tidy(sys.stdin.read()) if args.command == "write" else None
+        if text == "":
+            raise SystemExit("no text on standard input")
+        ok = q.call("set_context", p_story_id=args.story_id, p_text=text)
+        done = "text saved" if text else "passed over"
+        print(f"story {args.story_id} {done if ok else 'is not waiting for a text'}")
         return 0 if ok else 1
     if not q.decide(args.update_id, args.command == "approve", args.note):
         print(f"update {args.update_id} is not pending (already decided, expired or missing)")
