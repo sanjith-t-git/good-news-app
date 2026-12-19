@@ -2,7 +2,7 @@
 // may see, so this uses the publishable key and nothing else.
 
 import { cacheLife } from "next/cache";
-import { blurb } from "./present";
+import { blurb, dealPictures, type Picture, type Pictured } from "./present";
 import { WORLD_REGIONS, type StoryCategory, type StoryStatus, type WorldRegion } from "./taxonomy";
 
 export type Article = {
@@ -37,7 +37,7 @@ export type Story = {
 };
 
 /** `context` is a few paragraphs of our own words, split by blank lines. Many stories have none. */
-export type StoryPage = Story & { context: string | null; story_updates: StoryUpdate[] };
+export type StoryPage = Story & { context: string | null; story_updates: StoryUpdate[]; picture: Picture };
 /** A place is a world region or a two-letter country code. */
 export type Filters = { topic?: StoryCategory; place?: string };
 
@@ -45,8 +45,9 @@ export type Filters = { topic?: StoryCategory; place?: string };
 export type Card = Pick<
   Story,
   "id" | "title" | "category" | "country" | "status" | "follower_count" | "last_update_at"
-> & { text: string | null; outlet: string; sources: number };
-export type Feed = { cards: Card[]; total: number; newest: number; now: number };
+> & { text: string | null; outlet: string; sources: number; picture: Picture };
+/** `order` lists every story's id, so a reader's unseen stories can be put first on their device. */
+export type Feed = { cards: Card[]; order: number[]; total: number; newest: number; now: number };
 
 const ARTICLE = "id,url,title,outlet,description,published_at,feel_good_score";
 const STORY = `id,title,description,category,country,region,status,follower_count,first_seen_at,last_update_at,articles(${ARTICLE})`;
@@ -101,6 +102,38 @@ export async function getFeed({ topic, place }: Filters): Promise<Story[]> {
   return arrange((await read<Story>(params)).filter(belongs));
 }
 
+const BLOCK = 100; // ids dealt together, so a story keeps its picture when older ones leave the site
+
+async function block(n: number): Promise<Pictured[]> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  const rows = await read<Story>({
+    select: "id,title,category,first_seen_at,articles(feel_good_score)",
+    and: `(id.gte.${n * BLOCK},id.lt.${(n + 1) * BLOCK})`,
+    order: "id",
+  });
+  return rows
+    .filter((s) => Math.floor(s.id / BLOCK) === n && belongs(s))
+    .map(({ id, title, category }) => ({ id, title, category }));
+}
+
+/** The picture of each story. Stories with close ids arrived close together and share a page, so
+ * they get different pictures while there are enough. */
+async function picturesOf(stories: Story[]): Promise<Map<number, Picture>> {
+  const all = new Map<number, Picture>();
+  const blocks = Map.groupBy(stories, (s) => Math.floor(s.id / BLOCK));
+  await Promise.all(
+    [...blocks].map(async ([n, wanted]) => {
+      // Without its neighbors a story still gets a suitable picture, only perhaps a common one.
+      const near = await block(n).catch(() => []);
+      const known = new Set(near.map((s) => s.id));
+      const dealt = dealPictures([...near, ...wanted.filter((s) => !known.has(s.id))]);
+      for (const s of wanted) all.set(s.id, dealt.get(s.id)!);
+    }),
+  );
+  return all;
+}
+
 export async function getStory(id: number): Promise<StoryPage | null> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
@@ -108,19 +141,21 @@ export async function getStory(id: number): Promise<StoryPage | null> {
     select: `${STORY},context,story_updates(id,article_ids,update_text,created_at)`,
     id: `eq.${id}`,
   });
-  return rows[0]?.articles.length ? rows[0] : null;
+  const story = rows[0];
+  if (!story?.articles.length) return null;
+  return { ...story, picture: (await picturesOf([story])).get(id)! };
 }
 
-export async function getStories(ids: number[]): Promise<Story[]> {
+export async function getStories(ids: number[]): Promise<Card[]> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   if (!ids.length) return [];
-  return (await read<Story>({ select: STORY, id: `in.(${ids.join(",")})` })).filter(
-    (s) => s.articles.length > 0,
-  );
+  const rows = await read<Story>({ select: STORY, id: `in.(${ids.join(",")})` });
+  return toCards(rows.filter((s) => s.articles.length > 0));
 }
 
-export const toCard = (s: Story): Card => ({
+const toCard = (s: Story, picture: Picture): Card => ({
+  picture,
   id: s.id,
   title: s.title,
   category: s.category,
@@ -128,17 +163,23 @@ export const toCard = (s: Story): Card => ({
   status: s.status,
   follower_count: s.follower_count,
   last_update_at: s.last_update_at,
-  text: blurb(s.description ?? s.articles.find((a) => a.description)?.description ?? null, 320),
+  text: blurb(s.description ?? s.articles.find((a) => a.description)?.description ?? null, s.title, 320),
   outlet: s.articles[0].outlet,
   sources: s.articles.length,
 });
+
+async function toCards(stories: Story[]): Promise<Card[]> {
+  const pictures = await picturesOf(stories);
+  return stories.map((s) => toCard(s, pictures.get(s.id)!));
+}
 
 export async function getCards(filters: Filters, show: number): Promise<Feed> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const feed = await getFeed(filters);
   return {
-    cards: feed.slice(0, show).map(toCard),
+    cards: await toCards(feed.slice(0, show)),
+    order: feed.map((s) => s.id),
     total: feed.length,
     newest: feed.reduce((n, s) => Math.max(n, s.id), 0),
     now: Date.now(),

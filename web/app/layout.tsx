@@ -21,10 +21,15 @@ export const viewport: Viewport = {
   ],
 };
 
+/** Runs before anything is drawn. A returning reader's list is kept out of sight until it is in
+ * their order, so it never jumps, and a refreshed Discover starts at the top like a new visit. */
+const BEFORE = `try{var d=document.documentElement;if(localStorage.getItem("goody.seen")||localStorage.getItem("goody.led"))d.dataset.sorting="";var n=performance.getEntriesByType("navigation")[0];if(n&&n.type==="reload"&&location.pathname==="/"){d.dataset.top="";history.scrollRestoration="manual";addEventListener("load",function(){setTimeout(function(){history.scrollRestoration="auto"},200)})}}catch(e){}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={lexend.variable}>
+    <html lang="en" className={lexend.variable} suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: BEFORE }} />
         <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col">
           <div className="flex-1">{children}</div>
           <TabBar />

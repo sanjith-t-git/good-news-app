@@ -11,11 +11,14 @@ import {
   type PointerEvent,
 } from "react";
 import { asPlace, asTopic, feedHref, TOPIC_CHIPS } from "@/lib/present";
+import { fetchCards, freshen, layOut, markLed, setHistory, useHistory, useReveal, type Extra } from "@/lib/seen";
 import { play } from "@/lib/sound";
 import type { Feed } from "@/lib/stories";
 import { markListSeen } from "@/lib/visit";
 import { NewStories } from "./new-stories";
 import { PlacePicker } from "./place-picker";
+import { isPulling, refreshNow, useRefresh } from "./pull-refresh";
+import { SeenBreak } from "./seen-break";
 import { FeedSkeleton, HeroCard, Notice, SmallCard } from "./story-bits";
 
 const PAGE = 20;
@@ -45,6 +48,31 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   const feedOf = (q: string) => feeds[q] ?? (q === firstQuery ? firstFeed : undefined);
   const current = feedOf(query);
 
+  const history = useHistory("discover");
+  const [extra, setExtra] = useState<Extra>({});
+  const [shown, setShown] = useState({ at: "", count: PAGE });
+  const at = `${query} ${history?.version ?? 0}`;
+  const list = current && layOut(current, extra, history, shown.at === at ? shown.count : PAGE);
+  const missing = list?.missing.join(",") ?? "";
+  const lead = history && list?.fresh[0]?.id;
+  useReveal(history !== null);
+  useEffect(() => {
+    if (lead) markLed(lead);
+  }, [lead, history]);
+  const fill = async (ids: string) => {
+    try {
+      const got = await fetchCards(ids.split(",").map(Number));
+      setExtra((x) => ({ ...x, ...got }));
+      setFailed((f) => ({ ...f, [query]: false }));
+    } catch {
+      setFailed((f) => ({ ...f, [query]: true }));
+    }
+  };
+  const fillNow = useEffectEvent(fill);
+  useEffect(() => {
+    if (missing) void Promise.resolve().then(() => fillNow(missing));
+  }, [missing]);
+
   const frame = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const chips = useRef<HTMLElement>(null);
@@ -52,11 +80,11 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   const busy = useRef(false);
   const asked = useRef(new Set<string>());
 
-  const load = async (q: string, show = PAGE, again = false) => {
+  const load = async (q: string, again = false) => {
     if (asked.current.has(q) && !again) return;
     asked.current.add(q);
     try {
-      const res = await fetch(`/api/stories?${q}&show=${show}`);
+      const res = await fetch(`/api/stories?${q}&show=${PAGE}`);
       if (!res.ok) throw new Error(String(res.status));
       const feed = (await res.json()) as Feed;
       setFeeds((f) => ({ ...f, [q]: feed }));
@@ -79,6 +107,16 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     markListSeen();
     prefetch();
   }, [index, place]);
+
+  useRefresh(async () => {
+    const got = await freshen("discover", `/api/stories?${query}&show=${PAGE}`, extra, PAGE);
+    return () => {
+      setFeeds((f) => ({ ...f, [query]: got.feed }));
+      setExtra((x) => ({ ...x, ...got.extra }));
+      setFailed((f) => ({ ...f, [query]: false }));
+      setHistory("discover", got.history);
+    };
+  });
 
   /** Moves the pages and slides the yellow pill the same share of the way. */
   const paint = (from: number, to: number, share: number, slide: boolean) => {
@@ -204,7 +242,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   };
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    if (e.pointerType === "mouse" || busy.current || !e.isPrimary) return;
+    if (e.pointerType === "mouse" || busy.current || !e.isPrimary || isPulling()) return;
     const dx = e.clientX - d.x;
     if (!d.on) {
       if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - d.y) * 1.2) return;
@@ -251,6 +289,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   }, []);
 
   const incoming = side ? queryOf(TABS[side.index].slug, place) : "";
+  const ahead = side ? feedOf(incoming) : undefined;
   const choose = (next?: string) => window.history.replaceState(null, "", feedHref({ topic, place: next }));
 
   return (
@@ -295,20 +334,22 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
                   key={`${query} ${current.newest}`}
                   query={query}
                   newest={current.newest}
-                  onShow={() => {
-                    void load(query, PAGE, true);
-                    window.scrollTo({ top: 0, behavior: calm() ? "instant" : "smooth" });
-                  }}
+                  onShow={refreshNow}
                 />
               )}
             </div>
-            <Cards
-              feed={current}
-              failed={failed[query]}
-              filtered={Boolean(topic || place)}
-              onMore={(show) => load(query, show, true)}
-              onRetry={() => load(query, PAGE, true)}
-            />
+            <div className="sorted flex flex-col gap-4">
+              <Cards
+                feed={current}
+                list={list}
+                failed={failed[query]}
+                filtered={Boolean(topic || place)}
+                onMore={() =>
+                  setShown((s) => ({ at, count: (s.at === at ? s.count : PAGE) + PAGE }))
+                }
+                onRetry={() => void (missing ? fill(missing) : load(query, true))}
+              />
+            </div>
           </div>
           {side && (
             <div
@@ -317,7 +358,11 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
               style={{ left: `${side.side * 100}%`, top: side.top }}
             >
               <div className="flex flex-col gap-4">
-                <Cards feed={feedOf(incoming)} filtered limit={PEEK} />
+                <Cards
+                  feed={ahead}
+                  list={ahead && layOut(ahead, extra, history, PEEK)}
+                  filtered={Boolean(TABS[side.index].slug || place)}
+                />
               </div>
             </div>
           )}
@@ -329,30 +374,28 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
 
 function Cards({
   feed,
+  list,
   failed = false,
   filtered,
-  limit,
   onMore,
   onRetry,
 }: {
   feed?: Feed;
+  list?: ReturnType<typeof layOut>;
   failed?: boolean;
   filtered: boolean;
-  limit?: number;
-  onMore?: (show: number) => void;
+  onMore?: () => void;
   onRetry?: () => void;
 }) {
-  if (!feed && failed) {
-    return (
-      <Notice title="We couldn't load these stories">
-        <p className="text-sm leading-[1.45]">Check your connection, then try again.</p>
-        <button type="button" onClick={onRetry} className="btn btn-sun">
-          Try again
-        </button>
-      </Notice>
-    );
-  }
-  if (!feed) return <FeedSkeleton />;
+  const problem = (
+    <Notice title="We couldn't load these stories">
+      <p className="text-sm leading-[1.45]">Check your connection, then try again.</p>
+      <button type="button" onClick={onRetry} className="btn btn-sun">
+        Try again
+      </button>
+    </Notice>
+  );
+  if (!feed || !list) return failed ? problem : <FeedSkeleton />;
   if (!feed.total) {
     return (
       <Notice title="Nothing here yet">
@@ -369,22 +412,29 @@ function Cards({
       </Notice>
     );
   }
-  const { cards, total, now } = feed;
+  const { fresh, old, reached, missing, more } = list;
+  const { now } = feed;
   return (
     <>
-      {cards.slice(0, limit).map((s, i) =>
+      {fresh.map((s, i) =>
         i === 0 ? <HeroCard key={s.id} story={s} now={now} /> : <SmallCard key={s.id} story={s} now={now} />,
       )}
-      {total > cards.length ? (
-        <button
-          type="button"
-          onClick={() => onMore?.(Math.min(cards.length + PAGE, 300))}
-          className="btn btn-ghost self-center"
-        >
+      {reached && <SeenBreak all={!fresh.length} filtered={filtered} />}
+      {old.map((s) => (
+        <SmallCard key={s.id} story={s} now={now} />
+      ))}
+      {missing.length > 0 ? (
+        failed ? (
+          problem
+        ) : (
+          <FeedSkeleton />
+        )
+      ) : more ? (
+        <button type="button" onClick={onMore} className="btn btn-ghost self-center">
           Show more stories
         </button>
       ) : (
-        <p className="py-2 text-center text-sm text-muted">You&apos;re all caught up.</p>
+        <p className="py-2 text-center text-sm text-muted">That&apos;s every story for now.</p>
       )}
     </>
   );

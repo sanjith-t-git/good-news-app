@@ -1,48 +1,111 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { useFollows } from "@/lib/follows";
-import { pictureFor, timeAgo } from "@/lib/present";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { dropFollow, putBackFollow, useFollows } from "@/lib/follows";
+import { timeAgo } from "@/lib/present";
+import { followFeedback } from "@/lib/sound";
 import type { Card } from "@/lib/stories";
 import { Art } from "./art";
 import { FollowButton } from "./follow-button";
 import { FeedSkeleton, Meta, Notice, Track } from "./story-bits";
 
-type Loaded = { cards: Card[]; now: number };
+type Loaded = { cards: Card[]; now: number; asked: string };
+
+const UNDO_MS = 6000;
+type Gone = { id: number; at: number };
+
+/** Lets the pressed button spring, then folds the card away. */
+async function foldAway(card: HTMLElement | undefined) {
+  if (!card || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const gap = -parseFloat(getComputedStyle(card.parentElement!).rowGap || "0");
+  await card
+    .animate(
+      [
+        { opacity: 1, height: `${card.offsetHeight}px`, marginBottom: "0px" },
+        { opacity: 0, height: `${card.offsetHeight}px`, marginBottom: "0px", offset: 0.45 },
+        { opacity: 0, height: "0px", paddingBlock: "0px", borderWidth: "0px", marginBottom: `${gap}px` },
+      ],
+      { duration: 420, delay: 260, easing: "ease-in-out", fill: "forwards" },
+    )
+    .finished.catch(() => {});
+}
 
 export function FollowingList() {
   const follows = useFollows();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
-  const missing = follows?.some((id) => !loaded?.cards.some((s) => s.id === id)) ?? false;
+  const [gone, setGone] = useState<Gone | null>(null);
+  const cardsOf = useRef(new Map<number, HTMLElement>());
+  const leaving = useRef(new Set<number>());
   const key = follows?.join(",") ?? "";
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/stories?ids=${key}`);
       if (!res.ok) throw new Error(String(res.status));
-      setLoaded((await res.json()) as Loaded);
+      setLoaded({ ...((await res.json()) as Omit<Loaded, "asked">), asked: key });
       setFailed(false);
     } catch {
       setFailed(true);
     }
   }, [key]);
 
-  const asked = loaded !== null;
+  // Unfollowing and undoing need no new data, so this only runs for stories not asked for yet.
+  const asked = loaded?.asked.split(",") ?? [];
+  const wanted = follows?.some((id) => !asked.includes(String(id))) ?? false;
   useEffect(() => {
-    // Unfollowing needs no new data, so this only runs for the first list or an added story.
-    if (key && missing && !asked) void Promise.resolve().then(load);
-  }, [key, missing, asked, load]);
+    if (wanted) void Promise.resolve().then(load);
+  }, [wanted, load]);
+
+  useEffect(() => {
+    if (!gone) return;
+    const timer = setTimeout(() => setGone(null), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [gone]);
+  // Leaving the page takes the undo with it.
+  useEffect(() => () => setGone(null), []);
+
+  const unfollow = async (id: number) => {
+    if (leaving.current.has(id)) return;
+    leaving.current.add(id);
+    followFeedback(false);
+    await foldAway(cardsOf.current.get(id));
+    leaving.current.delete(id);
+    setGone({ id, at: dropFollow(id) });
+  };
+
+  const undo = (
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabs)+12px)] z-[9] mx-auto max-w-[480px] px-4">
+      {gone && (
+        <div key={gone.id} className="undo pointer-events-auto flex items-center justify-between gap-3 rounded-[14px] border-[1.5px] border-[#8fa598] bg-head py-1.5 pr-1.5 pl-4 text-head-ink">
+          <p className="text-[15px]">Story unfollowed</p>
+          <button
+            type="button"
+            className="btn btn-sun"
+            onClick={() => {
+              putBackFollow(gone.id, gone.at);
+              setGone(null);
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      )}
+    </div>
+  );
 
   if (follows?.length === 0) {
     return (
-      <Notice title="You aren't following any stories yet">
-        <p className="text-sm leading-[1.45]">Tap Follow on a story and it will wait for you here.</p>
-        <Link href="/" className="btn btn-sun">
-          Find a story
-        </Link>
-      </Notice>
+      <>
+        <Notice title="You aren't following any stories yet">
+          <p className="text-sm leading-[1.45]">Tap Follow on a story and it will wait for you here.</p>
+          <Link href="/" className="btn btn-sun">
+            Find a story
+          </Link>
+        </Notice>
+        {undo}
+      </>
     );
   }
   if (failed) {
@@ -62,9 +125,15 @@ export function FollowingList() {
   return (
     <>
       {shown.map((s) => (
-        <article key={s.id} className="card relative flex flex-col gap-[13px] p-3.5">
+        <article
+          key={s.id}
+          ref={(el) => {
+            if (el) cardsOf.current.set(s.id, el);
+            else cardsOf.current.delete(s.id);
+          }}
+          className="card relative flex flex-col gap-[13px] p-3.5">
           <div className="flex gap-[13px]">
-            <Art name={pictureFor(s)} className="art-thumb size-[84px] flex-none" />
+            <Art name={s.picture} className="art-thumb size-[84px] flex-none" />
             <div className="flex min-w-0 flex-1 flex-col gap-[7px]">
               <h2 className="text-[17px] leading-[1.25] [overflow-wrap:anywhere]">
                 <Link href={`/story/${s.id}`} className="after:absolute after:inset-0">
@@ -76,7 +145,7 @@ export function FollowingList() {
           </div>
           <Track status={s.status} />
           <div className="flex justify-end">
-            <FollowButton id={s.id} title={s.title} kind="ghost" />
+            <FollowButton id={s.id} title={s.title} kind="ghost" onUnfollow={() => void unfollow(s.id)} />
           </div>
         </article>
       ))}
@@ -84,6 +153,7 @@ export function FollowingList() {
         <p className="text-sm text-muted">Some stories you followed are no longer here.</p>
       )}
       <p className="text-[13px] text-muted">Saved on this device only.</p>
+      {undo}
     </>
   );
 }

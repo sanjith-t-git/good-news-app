@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import { Suspense } from "react";
+import { HomeLogo } from "@/components/home-logo";
 import { PageSlide } from "@/components/page-slide";
+import { PullRefresh } from "@/components/pull-refresh";
 import { Reels } from "@/components/reels";
+import { ViewSwitch } from "@/components/view-switch";
 import { getCards } from "@/lib/stories";
 
 export const metadata: Metadata = { title: "Reels" };
@@ -30,8 +33,12 @@ async function FirstReels() {
 export default function ReelsPage() {
   return (
     <PageSlide>
-      <main className="h-[calc(100dvh-var(--tabs))] overflow-hidden">
+      <main className="relative h-[calc(100dvh-var(--tabs))] overflow-hidden">
       <h1 className="sr-only">Stories, one at a time</h1>
+      <div className="pointer-events-none absolute inset-x-4 top-[13px] z-[3] flex items-center justify-between *:pointer-events-auto">
+        <HomeLogo small />
+        <ViewSwitch view="/reels" />
+      </div>
       <Suspense
         fallback={
           <div role="status" className="flex h-full flex-col">
@@ -45,7 +52,9 @@ export default function ReelsPage() {
           </div>
         }
       >
-        <FirstReels />
+        <PullRefresh className="h-full">
+          <FirstReels />
+        </PullRefresh>
       </Suspense>
     </main>
     </PageSlide>

@@ -6,10 +6,12 @@ import { Art } from "@/components/art";
 import { BackButton } from "@/components/back-button";
 import { FollowButton } from "@/components/follow-button";
 import { Icon } from "@/components/icons";
+import { HomeLogo } from "@/components/home-logo";
+import { Opened } from "@/components/opened";
 import { PageSlide } from "@/components/page-slide";
 import { ShareButton } from "@/components/share-button";
 import { Meta, Track } from "@/components/story-bits";
-import { blurb, clock, followers, outletName, paragraphs, pictureFor, safeUrl, STANDING, timeAgo } from "@/lib/present";
+import { blurb, clock, followers, outletName, paragraphs, safeUrl, STANDING, timeAgo } from "@/lib/present";
 import { getStory, type Article, type StoryPage } from "@/lib/stories";
 
 type Props = PageProps<"/story/[id]">;
@@ -22,7 +24,7 @@ async function storyFrom(params: Props["params"]) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const story = await storyFrom(params).catch(() => null);
   if (!story) return { title: "Story" };
-  const description = blurb(story.description ?? story.articles[0].description) ?? undefined;
+  const description = blurb(story.description ?? story.articles[0].description, story.title) ?? undefined;
   return { title: story.title, description, openGraph: { title: story.title, description } };
 }
 
@@ -41,7 +43,7 @@ function stepsOf(story: StoryPage): Step[] {
         key: `u${u.id}`,
         when: u.created_at,
         title: u.update_text,
-        text: blurb(sources[0]?.description ?? null),
+        text: blurb(sources[0]?.description ?? null, sources[0]?.title ?? ""),
         sources,
       };
     });
@@ -51,7 +53,7 @@ function stepsOf(story: StoryPage): Step[] {
       key: "first",
       when: first.published_at ?? story.first_seen_at,
       title: updates.length ? first.title : "The first report",
-      text: updates.length ? blurb(first.description) : null,
+      text: updates.length ? blurb(first.description, first.title) : null,
       sources: [first],
     },
   ];
@@ -89,7 +91,7 @@ async function Body({ story }: { story: StoryPage }) {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const now = clock();
-  const text = blurb(story.description ?? story.articles.find((a) => a.description)?.description ?? null, 320);
+  const text = blurb(story.description ?? story.articles.find((a) => a.description)?.description ?? null, story.title, 320);
   const more = paragraphs(story.context);
   const count = followers(story.follower_count);
   const standing = STANDING[story.status];
@@ -98,7 +100,7 @@ async function Body({ story }: { story: StoryPage }) {
   return (
     <>
       <div className="relative">
-        <Art name={pictureFor(story)} className="art-top h-[300px]" eager />
+        <Art name={story.picture} className="art-top h-[300px]" eager />
         <div className="absolute inset-x-4 top-4 z-[1] flex justify-end">
           <ShareButton title={story.title} />
         </div>
@@ -171,7 +173,12 @@ async function Body({ story }: { story: StoryPage }) {
 async function Live({ params }: Pick<Props, "params">) {
   const story = await storyFrom(params);
   if (!story) notFound();
-  return <Body story={story} />;
+  return (
+    <>
+      <Opened id={story.id} />
+      <Body story={story} />
+    </>
+  );
 }
 
 function Loading() {
@@ -194,6 +201,9 @@ export default function StoryRoute({ params }: Props) {
     <PageSlide>
     <div className="relative">
       <BackButton />
+      <div className="absolute top-4 left-[72px] z-[2]">
+        <HomeLogo small />
+      </div>
       <Suspense fallback={<Loading />}>
         <Live params={params} />
       </Suspense>

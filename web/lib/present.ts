@@ -54,54 +54,119 @@ export const PICTURES = [
   "turtle", "chimp", "dish", "gifts", "bee", "calf", "clinic", "telescope", "bird", "dog",
   "forest", "turbines", "school", "books", "bulb", "temple", "guitar", "dove", "boat", "houses",
   "basket", "garden", "heart", "farm", "pets", "street", "cottage", "teddy", "stockings",
+  "train", "toybox", "rockinghorse", "motorbike", "sleigh", "wagon", "snowman", "ornaments",
+  "wreath", "kettle", "snowglobe", "cocoa", "mittens", "lights", "cans", "soup", "bread", "table",
+  "crate", "van", "jar", "piggybank", "sprout", "letter", "ribbon", "firetruck", "helmet",
+  "lighthouse", "lifebuoy", "stethoscope", "bandage", "tooth", "hospital", "flowers", "microscope",
+  "medicine", "bicycle", "playground", "backpack", "pencils", "schoolbus", "coat", "balloons",
+  "cat", "rabbit", "guineapigs", "swan", "bearcub", "whale", "fox", "elephants", "woodland",
+  "smallpets", "teddies", "mountains", "sunflowers", "sapling", "reef", "rainbow", "rocket", "planet",
+  "flasks", "robot", "palette", "drums", "market", "quilt", "park", "lantern",
 ] as const;
 export type Picture = (typeof PICTURES)[number];
 
+const TOYS: Picture[] = ["toybox", "train", "teddy", "rockinghorse", "wagon", "teddies"];
+const CHRISTMAS: Picture[] = [
+  "gifts", "stockings", "snowman", "ornaments", "sleigh", "wreath", "snowglobe", "cocoa", "lights", "mittens",
+];
+const FOOD: Picture[] = ["basket", "cans", "soup", "bread", "crate", "table", "van"];
+const GIVING: Picture[] = ["jar", "piggybank", "sprout", "letter", "ribbon"];
+const SCHOOL: Picture[] = ["school", "backpack", "pencils", "schoolbus"];
+
 /** A picture that matches the subject wins over the topic's own, so a turtle story gets a turtle
  * and never a bee. An animal gets its own picture only when the headline names it. First match
- * wins. Subjects that come up often have several pictures, so add to these lists as new ones are
- * drawn. */
+ * wins, so the exact subjects come first and the broad ones last. Subjects that come up often
+ * have several pictures, so add to these lists as new ones are drawn. */
 const SUBJECTS: [RegExp, Picture[]][] = [
   [/\b(turtles?|tortoises?)\b/i, ["turtle"]],
   [/\b(chimps?|chimpanzees?|monkeys?|apes?|gorillas?|orangutans?)\b/i, ["chimp"]],
+  [/\b(guinea pigs?|hamsters?|gerbils?)\b/i, ["guineapigs"]],
+  [/\b((bear|grizzly) cubs?|(black|brown|grizzly|wild) bears?)\b/i, ["bearcub"]],
+  [/\b(elephants?)\b/i, ["elephants"]],
+  [/\b(fox(es)?)\b/i, ["fox"]],
+  [/\b(whales?|dolphins?|orcas?)\b/i, ["whale"]],
+  [/\b(coral|reefs?|fish(es)?|marine life|sea life)\b/i, ["reef"]],
+  [/\b(swans?|geese|goose|ducks?|ducklings?)\b/i, ["swan"]],
   [/\b(bees?|butterfl(y|ies)|pollinators?|insects?)\b/i, ["bee"]],
   [/\b(cal(f|ves)|cows?|cattle|farm animals?)\b/i, ["calf"]],
+  [/\b(cats?|kittens?)\b/i, ["cat"]],
+  [/\b(rabbits?|bunn(y|ies)|hares?)\b/i, ["rabbit"]],
   [/\b(dogs?|pupp(y|ies)|canine)\b/i, ["dog"]],
   [/\b(birds?|eagles?|owls?|penguins?|curlews?|cranes? chicks?)\b/i, ["bird"]],
-  [/\b(teddy|stuffed animals?|toys?) ?(bears?)?\b/i, ["teddy", "gifts"]],
-  [/\b(pets?|cats?|kittens?|rabbits?|humane society|spca|animal (shelter|rescue|welfare)s?)\b/i, ["pets"]],
+  [/\b(motorcycles?|motorbikes?|bikers?)\b/i, ["motorbike"]],
+  [/\b(bicycles?|bikes?|cyclists?)\b/i, ["bicycle"]],
+  [/\b(bandages?|first[- ]aid)\b/i, ["bandage"]],
+  [/\b(dentures?|dental|dentists?|teeth)\b/i, ["tooth"]],
+  [/\b(playgrounds?)\b/i, ["playground"]],
+  [/\b(coats?|jackets?|warm clothes|winter clothing)\b/i, ["coat", "mittens"]],
+  [/\b(firefighters?|fire (departments?|crews?|brigades?|stations?|trucks?|engines?))\b/i, ["firetruck", "helmet"]],
+  [/\b(teddy|stuffed animals?|christmas bears?)\b/i, ["teddy", "teddies"]],
+  [/\b(toys?)\b/i, TOYS],
+  [/\b(kettles?)\b/i, ["kettle"]],
+  [/\b(pets?|humane society|spca|animal (shelter|rescue|welfare)s?)\b/i, ["pets", "smallpets"]],
+  [/\b(wildlife|wild animals?|zoos?|endangered species)\b/i, ["woodland"]],
   [/\b(animals?|farm(s|ers?|ing)?|livestock|sheep|goats?|pigs?|hens?|chickens?)\b/i, ["farm"]],
-  [/\b(gifts? (to|for)|christmas|santa|presents|holiday (gift|drive|meal)s?)\b/i, ["gifts", "stockings"]],
-  [/\b(food (bank|pantry|drive|items|insecurity|rescue)|foodbank|pantry|meals?|hunger|groceries)\b/i, ["basket"]],
-  [/\b(garden(s|ing)?|fresh produce|plant(s|ing)? trees|orchard)\b/i, ["garden"]],
-  [/\b(librar(y|ies)|books?|literacy|reading)\b/i, ["books"]],
-  [/\b(concert|orchestra|band|music(al|ians?)?|choir|guitar)\b/i, ["guitar"]],
+  [/\b(food ?(banks?|pantr(y|ies)|drives?|items|insecurity|rescue|partners|donations?)|pantry|meals?|hunger|groceries)\b/i, FOOD],
+  [/\b(christmas|santa|xmas|festive|angel tree|winterfest|holiday (gifts?|drive|season|train|giving|spirit|cheer))\b/i, CHRISTMAS],
+  [/\b(salvation army)\b/i, ["kettle", "soup", "jar"]],
+  [/\b(gifts? (to|for)|\d gifts|presents)\b/i, ["wagon", "balloons", "letter"]],
+  [/\b(plant(s|ing|ed)? trees|tree planting|saplings?|reforest\w*)\b/i, ["sapling"]],
+  [/\b(garden(s|ing|ers?)?|fresh produce|orchard|flowers?)\b/i, ["garden", "sunflowers"]],
+  [/\b(librar(y|ies)|books?|literacy|reading (program|club|skills)\w*)\b/i, ["books"]],
+  [/\b(concert|orchestra|band|music(al|ians?)?|choir|guitar|drum(s|mers?)?)\b/i, ["guitar", "drums"]],
+  [/\b(paint(ers?|ings?)|artists?|artworks?|murals?|art (show|class|exhibit)\w*)\b/i, ["palette"]],
   [/\b(solar|wind (farm|power|turbines?)|renewable|clean energy)\b/i, ["turbines"]],
+  [/\b(hospitals?|nicu|hospice|medical cent(er|re)s?)\b/i, ["hospital", "flowers"]],
+  [/\b(clinics?)\b/i, ["clinic", "stethoscope"]],
+  [/\b(cancer)\b/i, ["flowers", "heart", "ribbon"]],
+  [/\b(medicines?|medications?|vaccin\w+|drugs?|treatments?)\b/i, ["medicine", "stethoscope"]],
+  [/\b(rockets?|astronauts?|spacecraft|moon|mars|nasa)\b/i, ["rocket", "planet"]],
+  [/\b(robots?|robotic|artificial intelligence|ai)\b/i, ["robot"]],
   [/\b(shelter|affordable homes?|housing|homeless)\b/i, ["houses", "street", "cottage"]],
+  [/\b(schools?|students?|pupils?|classrooms?|teachers?|preschoolers?|graders?)\b/i, SCHOOL],
+  [/\b(small business(es)?|shops?(?! with)|stores?|farmers market)\b/i, ["market"]],
+  [/(\b(donat\w+|grants?|fundrais\w+|rais(es|ed)|funding|donors?|charit(y|ies))\b|[$£€]\d)/i, GIVING],
 ];
 
 const TOPIC_PICTURES: Record<StoryCategory, Picture[]> = {
-  animals_wildlife: ["farm", "pets"],
-  environment_climate: ["forest", "turbines"],
-  health_medicine: ["heart", "clinic"],
-  science_space: ["telescope", "dish"],
-  community: ["houses", "garden", "street", "cottage"],
-  education: ["school", "books"],
-  innovation_technology: ["bulb"],
-  rescue_recovery: ["boat"],
-  culture_heritage: ["temple", "guitar"],
-  human_rights_peace: ["dove"],
+  animals_wildlife: ["farm", "woodland", "pets", "smallpets"],
+  environment_climate: ["forest", "mountains", "sapling", "sunflowers"],
+  health_medicine: ["heart", "stethoscope", "clinic", "flowers"],
+  science_space: ["telescope", "flasks", "microscope", "planet", "dish", "rocket"],
+  community: ["houses", "park", "market", "quilt", "balloons", "street", "garden", "rainbow", "cottage"],
+  education: [...SCHOOL, "books"],
+  innovation_technology: ["bulb", "robot"],
+  rescue_recovery: ["lifebuoy", "lighthouse", "boat"],
+  culture_heritage: ["temple", "palette", "drums", "guitar"],
+  human_rights_peace: ["dove", "lantern"],
 };
 
-/** The same story always gets the same picture. */
-export function pictureFor(s: {
-  id: number;
-  title: string;
-  category: StoryCategory | null;
-}): Picture {
+export type Pictured = { id: number; title: string; category: StoryCategory | null };
+
+/** Every picture that suits a story. */
+export function picturesFor(s: Omit<Pictured, "id">): Picture[] {
   const match = SUBJECTS.find(([re]) => re.test(s.title));
-  const options: Picture[] = match?.[1] ?? (s.category ? TOPIC_PICTURES[s.category] : ["forest"]);
-  return options[s.id % options.length];
+  return match?.[1] ?? (s.category ? TOPIC_PICTURES[s.category] : ["rainbow", "mountains", "forest"]);
+}
+
+/** Gives each story the suitable picture that was used longest ago, so the same one comes back as
+ * late as it can. Goes from the oldest story to the newest: a new story never changes the picture
+ * of an earlier one. */
+export function dealPictures(stories: Pictured[]): Map<number, Picture> {
+  const dealt = new Map<number, Picture>();
+  const last = new Map<Picture, number>();
+  [...stories]
+    .sort((a, b) => a.id - b.id)
+    .forEach((s, turn) => {
+      const options = picturesFor(s);
+      const from = s.id % options.length;
+      const inTurn = [...options.slice(from), ...options.slice(0, from)];
+      const used = (p: Picture) => last.get(p) ?? -1;
+      const pick = inTurn.reduce((best, p) => (used(p) < used(best) ? p : best));
+      last.set(pick, turn);
+      dealt.set(s.id, pick);
+    });
+  return dealt;
 }
 
 /** Longer text, as paragraphs. */
@@ -111,10 +176,22 @@ export const paragraphs = (text: string | null): string[] =>
     .map((p) => p.trim())
     .filter(Boolean);
 
+const words = (s: string) => (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ");
+
+/** Some sites open their summary with a few words copied from the headline, without its signs:
+ * "10 bandage helped: A mother..." under "$10 bandage helped save...". Those words say nothing
+ * new, so they go. Such summaries are put together by a program, so one with a hole in it ("The
+ * report was .") is dropped whole. */
+function withoutEcho(text: string, title: string): string {
+  const [, label, rest] = text.match(/^([^:.!?]{4,80}): +(?=\S)([^]*)$/) ?? [];
+  if (!label || !` ${words(title)} `.includes(` ${words(label)} `)) return text;
+  return / \.( |$)/.test(rest) ? "" : rest;
+}
+
 /** The opening of the article's own preview text, ended at a sentence when one fits. */
-export function blurb(text: string | null, max = 160): string | null {
+export function blurb(text: string | null, title: string, max = 160): string | null {
   if (!text) return null;
-  const t = text
+  const t = withoutEcho(text.trim(), title)
     .replace(/\s+/g, " ")
     .replace(/^[A-Z][\w .,'’]{1,40}(\([A-Z0-9 ./-]{2,20}\))? ?[–—-]{1,2} (?=[A-Z])/, "")
     .trim();

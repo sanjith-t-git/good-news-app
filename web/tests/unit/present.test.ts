@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   asPlace,
@@ -6,12 +6,14 @@ import {
   blurb,
   feedHref,
   followers,
-  pictureFor,
+  dealPictures,
+  picturesFor,
   PICTURES,
   placeName,
   safeUrl,
   timeAgo,
   TOPIC_CHIPS,
+  type Pictured,
 } from "@/lib/present";
 import { STORY_CATEGORIES, WORLD_REGIONS } from "@/lib/taxonomy";
 
@@ -47,51 +49,78 @@ describe("pictures", () => {
     );
   });
 
-  const pick = (title: string, category: Parameters<typeof pictureFor>[0]["category"] = null, id = 4) =>
-    pictureFor({ id, title, category });
+  const all = (title: string, category: Pictured["category"] = null) => picturesFor({ title, category });
 
   it("has one file for every picture and no spare files", () => {
     expect(readdirSync("public/art").sort()).toEqual(PICTURES.map((p) => `${p}.svg`).sort());
     expect(existsSync("public/art/turtle.svg")).toBe(true);
   });
   it("matches the subject before the topic", () => {
-    expect(pick("Sea turtles return", "animals_wildlife")).toBe("turtle");
-    expect(pick("Shelter dog finds a home", "animals_wildlife")).toBe("dog");
-    expect(pick("Volunteers hand out 600 gifts to children", "education")).toBe("gifts");
-    expect(pick("Third graders collect donations for Humane Society")).toBe("pets");
-    expect(pick("Sanctuary gives animals a new start")).toBe("farm");
-    expect(pick("Officers hand out stuffed animals")).toBe("teddy");
+    expect(all("Sea turtles return", "animals_wildlife")).toEqual(["turtle"]);
+    expect(all("Shelter dog finds a home", "animals_wildlife")).toEqual(["dog"]);
+    expect(all("Third graders collect donations for Humane Society")).toContain("pets");
+    expect(all("Sanctuary gives animals a new start")).toEqual(["farm"]);
+    expect(all("Officers hand out stuffed animals")).toContain("teddy");
+    expect(all("Motorcycle club delivers toys to kids in shelter")).toEqual(["motorbike"]);
+    expect(all("$10 bandage helped save four-year-old's life")).toEqual(["bandage"]);
+  });
+  it("keeps holiday pictures for holiday stories", () => {
+    expect(all("Volunteers hand out 600 gifts to children")).not.toContain("gifts");
+    expect(all("Lodge brings Christmas gifts to families")).toContain("gifts");
   });
   it("matches whole words only", () => {
-    expect(pick("Beer festival raises money", "science_space")).not.toBe("bee");
-    expect(pick("School gets grapes", "animals_wildlife")).toBe("farm");
+    expect(all("Beer festival opens", "science_space")).not.toContain("bee");
+    expect(all("Village gets grapes", "animals_wildlife")).toContain("farm");
   });
-  it("varies the picture for common subjects", () => {
-    const seen = new Set([0, 1, 2].map((id) => pick("New housing opens", "community", id)));
-    expect(seen.size).toBe(3);
+  it("always has pictures, and uses every one it has", () => {
+    for (const c of STORY_CATEGORIES) expect(all("x", c.slug).length).toBeGreaterThan(0);
+    expect(all("x").length).toBeGreaterThan(0);
+    const source = readFileSync("lib/present.ts", "utf8").split("const TOYS")[1];
+    expect(PICTURES.filter((p) => !source.includes(`"${p}"`))).toEqual([]);
   });
-  it("always has a picture, and keeps it", () => {
-    for (const c of STORY_CATEGORIES) for (const id of [1, 2]) expect(PICTURES).toContain(pick("x", c.slug, id));
-    expect(pick("x")).toBe("forest");
+
+  const toy = (id: number): Pictured => ({ id, title: `Toy drive number ${id}`, category: "community" });
+  const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => toy(from + i));
+  it("brings the same picture back as late as it can", () => {
+    const dealt = [...dealPictures(range(1, 21)).values()];
+    const choices = all("Toy drive").length;
+    for (let i = 0; i + choices <= dealt.length; i++) {
+      expect(new Set(dealt.slice(i, i + choices)).size).toBe(choices);
+    }
+  });
+  it("never changes an earlier story's picture when new ones arrive", () => {
+    const before = dealPictures(range(1, 9));
+    const after = dealPictures(range(1, 30));
+    for (const [id, p] of before) expect(after.get(id)).toBe(p);
   });
 });
 
 describe("text", () => {
   it("drops the dateline and ends at a sentence", () => {
     const long = "WINONA, Minn. (WXOW) – It has been one week since the shelter opened its doors. " + "More ".repeat(40);
-    expect(blurb(long)).toBe("It has been one week since the shelter opened its doors.");
+    expect(blurb(long, "")).toBe("It has been one week since the shelter opened its doors.");
   });
   it("cuts between words when no sentence fits", () => {
-    const cut = blurb("word ".repeat(60))!;
+    const cut = blurb("word ".repeat(60), "")!;
     expect(cut.endsWith("word…")).toBe(true);
     expect(cut.length).toBeLessThanOrEqual(161);
   });
   it("skips empty or tiny previews", () => {
-    expect(blurb("They brought more than 140 toys to the annual charity drive. They also gave cards to s...")).toBe(
+    expect(blurb("They brought more than 140 toys to the annual charity drive. They also gave cards to s...", "")).toBe(
       "They brought more than 140 toys to the annual charity drive.",
     );
-    expect(blurb(null)).toBeNull();
-    expect(blurb("Read more")).toBeNull();
+    expect(blurb(null, "")).toBeNull();
+    expect(blurb("Read more", "")).toBeNull();
+  });
+  it("drops words copied from the headline without their signs", () => {
+    const title = "$10 bandage helped save four-year-old's life after snake bite";
+    expect(blurb("10 bandage helped: A mother is urging everyone to buy a snake bandage.", title)).toBe(
+      "A mother is urging everyone to buy a snake bandage.",
+    );
+    expect(blurb("10 bandage helped: The initial report was . The report states: The.", title)).toBeNull();
+    expect(blurb("The mother said: buy one for every car and every bag.", title)).toBe(
+      "The mother said: buy one for every car and every bag.",
+    );
   });
   it("says how long ago", () => {
     const now = Date.parse("2026-12-18T12:00:00Z");

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 const EVERY = 3 * 60 * 1000;
 
 /** Checks quietly for stories that arrived after this list was made, and offers to show them. */
-export function NewStories({ query, newest, onShow }: { query: string; newest: number; onShow: () => void }) {
+export function NewStories({ query, newest, onShow }: { query: string; newest: number; onShow: () => unknown }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {

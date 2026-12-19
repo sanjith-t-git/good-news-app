@@ -6,15 +6,18 @@ import { Suspense, useState } from "react";
 import { play } from "@/lib/sound";
 import { Icon } from "./icons";
 import { menuPicked } from "./page-slide";
+import { refreshNow } from "./pull-refresh";
 
 const TABS = [
   { href: "/", label: "Discover", icon: "compass" },
-  { href: "/reels", label: "Reels", icon: "reels" },
   { href: "/following", label: "Following", icon: "mark" },
 ] as const;
 
 function Tabs({ path }: { path: string | null }) {
-  const here = TABS.findIndex((t) => t.href === path);
+  const here = path === "/reels" ? 0 : TABS.findIndex((t) => t.href === path);
+  // Discover opens in the view the reader last used.
+  const [view, setView] = useState("/");
+  if ((path === "/" || path === "/reels") && path !== view) setView(path);
   // The mark moves on the tap itself, without waiting for the next page.
   const [going, setGoing] = useState<{ from: string | null; to: number } | null>(null);
   if (going && going.from !== path) setGoing(null);
@@ -27,7 +30,7 @@ function Tabs({ path }: { path: string | null }) {
     >
       <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-1.5">
         <span
-          className="tab-mark flex w-1/3 justify-center"
+          className="tab-mark flex w-1/2 justify-center"
           style={{ transform: `translateX(${Math.max(marked, 0) * 100}%)`, opacity: marked < 0 ? 0 : 1 }}
         >
           <span className="mt-[3px] h-[30px] w-14 rounded-full bg-soft" />
@@ -38,8 +41,13 @@ function Tabs({ path }: { path: string | null }) {
         return (
           <Link
             key={t.href}
-            href={t.href}
+            href={i === 0 ? view : t.href}
             prefetch
+            onClick={(e) => {
+              if (i !== here || e.metaKey || e.ctrlKey || e.shiftKey) return;
+              e.preventDefault();
+              if (!refreshNow()) window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
             onNavigate={() => {
               if (on) return;
               play("tick");

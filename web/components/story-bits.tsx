@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
-import { followers, pictureFor, placeName, STANDING, timeAgo, topicLabel } from "@/lib/present";
+import { followers, placeName, STANDING, timeAgo, topicLabel } from "@/lib/present";
+import { useSeen } from "@/lib/seen";
 import type { Card, Story } from "@/lib/stories";
 import type { StoryStatus } from "@/lib/taxonomy";
 import { Art } from "./art";
@@ -26,9 +29,10 @@ export function Meta({ story, extra, short = false }: { story: Pick<Story, "coun
 const activity = (s: Card, now: number) => followers(s.follower_count) ?? timeAgo(s.last_update_at, now);
 
 export function HeroCard({ story, now }: { story: Card; now: number }) {
+  const seen = useSeen(story.id);
   return (
-    <article className="card relative">
-      <Art name={pictureFor(story)} className="art-hero h-[212px]" eager />
+    <article ref={seen} className="card relative">
+      <Art name={story.picture} className="art-hero h-[212px]" eager />
       <div className="flex flex-col gap-[11px] p-4">
         <Meta story={story} />
         <h2 className="text-2xl leading-[1.18]">
@@ -47,8 +51,9 @@ export function HeroCard({ story, now }: { story: Card; now: number }) {
 }
 
 export function SmallCard({ story, now }: { story: Card; now: number }) {
+  const seen = useSeen(story.id);
   return (
-    <article className="card relative flex flex-col gap-[11px] p-3.5">
+    <article ref={seen} className="card relative flex flex-col gap-[11px] p-3.5">
       <div className="flex items-start gap-[13px]">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <h2 className="text-[17px] leading-[1.25] [overflow-wrap:anywhere]">
@@ -58,7 +63,7 @@ export function SmallCard({ story, now }: { story: Card; now: number }) {
           </h2>
           <Meta story={story} short />
         </div>
-        <Art name={pictureFor(story)} className="art-thumb size-[104px] flex-none" />
+        <Art name={story.picture} className="art-thumb size-[104px] flex-none" />
       </div>
       {story.text && <p className="text-[15px] leading-[1.45] text-muted">{story.text}</p>}
       <div className="flex items-center justify-between gap-2">

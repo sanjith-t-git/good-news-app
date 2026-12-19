@@ -47,7 +47,25 @@ export function useFollows(): number[] | null {
 export function toggleFollow(id: number) {
   const had = snapshot();
   followFeedback(!had.includes(id));
-  const next = had.includes(id) ? had.filter((n) => n !== id) : [id, ...had].slice(0, 200);
+  save(had.includes(id) ? had.filter((n) => n !== id) : [id, ...had]);
+}
+
+/** Takes a story off the list without a sound, and returns where it was. */
+export function dropFollow(id: number): number {
+  const had = snapshot();
+  save(had.filter((n) => n !== id));
+  return had.indexOf(id);
+}
+
+/** Puts a story back where it was. */
+export function putBackFollow(id: number, at: number) {
+  followFeedback(true);
+  const rest = snapshot().filter((n) => n !== id);
+  save([...rest.slice(0, at), id, ...rest.slice(at)]);
+}
+
+function save(list: number[]) {
+  const next = list.slice(0, 200);
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {

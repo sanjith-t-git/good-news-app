@@ -82,11 +82,11 @@ test("the stories address rejects bad requests", async ({ request }) => {
 });
 
 /** Drags one finger across the page. */
-async function swipe(page: Page, from: [number, number], to: [number, number]) {
+async function swipe(page: Page, from: [number, number], to: [number, number], steps = 8) {
   const touch = await page.context().newCDPSession(page);
-  const at = (i: number) => ({ x: from[0] + ((to[0] - from[0]) * i) / 8, y: from[1] + ((to[1] - from[1]) * i) / 8 });
+  const at = (i: number) => ({ x: from[0] + ((to[0] - from[0]) * i) / steps, y: from[1] + ((to[1] - from[1]) * i) / steps });
   await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(0)] });
-  for (let i = 1; i <= 8; i++) {
+  for (let i = 1; i <= steps; i++) {
     await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(i)] });
     await page.waitForTimeout(16);
   }
@@ -183,13 +183,226 @@ test("the bottom menu eases each page in, first visit or not", async ({ page }) 
   await page.waitForLoadState("networkidle");
   expect(await eased()).toBe(0);
   const menu = page.getByRole("navigation", { name: "Main" });
-  for (const [i, name] of ["Following", "Reels", "Discover", "Reels"].entries()) {
+  for (const [i, name] of ["Following", "Discover", "Following", "Discover"].entries()) {
     await menu.getByRole("link", { name }).click();
     await expect(menu.locator("[aria-current=page]")).toHaveText(name);
     await expect.poll(eased).toBe(i + 1);
   }
+  await page.getByRole("navigation", { name: "View" }).getByRole("link", { name: "Reels" }).click();
   await expect(cards(page).first()).toBeInViewport({ ratio: 0.95 });
+  await expect.poll(eased).toBe(5);
   await cards(page).first().getByRole("link", { name: /^Read:/ }).click();
   await expect(page).toHaveURL(/story/);
-  expect(await eased()).toBe(4);
+  expect(await eased()).toBe(5);
+});
+
+const titleOf = (page: Page, i: number) => cards(page).nth(i).getByRole("heading").innerText();
+const seenIds = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("goody.seen") ?? "[]") as number[]);
+
+test("every refresh puts another unseen story on top", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => localStorage.getItem("goody.led"));
+  const tops = [await titleOf(page, 0)];
+  await page.evaluate(() => window.scrollTo(0, 900));
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await expect(cards(page).first()).not.toContainText(tops.at(-1)!);
+    await expect(page.locator("html[data-sorting]")).toHaveCount(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    tops.push(await titleOf(page, 0));
+  }
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Discover" }).click();
+  await expect(cards(page).first()).not.toContainText(tops.at(-1)!);
+  tops.push(await titleOf(page, 0));
+  expect(new Set(tops).size).toBe(4);
+});
+
+test("a story counts as seen after three seconds, then moves below the break", async ({ page }) => {
+  await page.goto("/");
+  const top = await titleOf(page, 0);
+  await page.waitForTimeout(1200);
+  expect(await seenIds(page)).toEqual([]);
+  await expect.poll(() => seenIds(page), { timeout: 8000 }).toEqual([1]);
+  expect(await titleOf(page, 0)).toBe(top);
+  await page.reload();
+  await expect(cards(page)).toHaveCount(20);
+  await expect(page.getByText("already seen")).toHaveCount(0);
+  await expect(page.getByText(top)).toHaveCount(0);
+  await page.getByRole("button", { name: "Show more stories" }).click();
+  await expect(cards(page)).toHaveCount(28);
+  await expect(page.getByText("Below are older stories")).toBeVisible();
+  await expect(cards(page).last()).toContainText(top);
+  await fitsScreen(page);
+});
+
+test("with everything seen, the message comes first, on Discover and in reels", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("goody.seen", JSON.stringify(Array.from({ length: 200 }, (_, i) => i + 1)));
+  });
+  await page.goto("/");
+  const message = page.getByRole("heading", { name: "You've seen all the stories for today" });
+  await expect(message).toBeInViewport();
+  await expect(cards(page)).toHaveCount(20);
+  expect((await message.boundingBox())!.y).toBeLessThan((await cards(page).first().boundingBox())!.y);
+  await page.goto("/reels");
+  await expect(message).toBeInViewport();
+  await expect(cards(page).first()).not.toBeInViewport();
+  await page.getByRole("region", { name: "Stories" }).focus();
+  await page.keyboard.press("PageDown");
+  await expect(cards(page).first()).toBeInViewport({ ratio: 0.95 });
+});
+
+test("opening a story counts as seeing it", async ({ page }) => {
+  await page.goto("/story/2");
+  await expect.poll(() => seenIds(page)).toEqual([2]);
+});
+
+/** The top story once it is no longer `before`. */
+async function nextTop(page: Page, before: string) {
+  await expect(cards(page).first()).not.toContainText(before);
+  await expect(page.locator("[data-pulled]")).toHaveCount(0);
+  return titleOf(page, 0);
+}
+
+for (const path of ["/", "/reels"]) {
+  test(`pulling down at the top of ${path} brings another story`, async ({ page }) => {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const top = await titleOf(page, 0);
+    // A short pull springs back.
+    await swipe(page, [200, 300], [200, 340]);
+    await expect(page.locator("[data-pulled]")).toHaveCount(0);
+    expect(await titleOf(page, 0)).toBe(top);
+    await swipe(page, [200, 300], [205, 560]);
+    await expect(page.getByText("Getting new stories")).toBeAttached();
+    const second = await nextTop(page, top);
+    await expect(cards(page).first()).toBeInViewport();
+    // The open tab does the same from further down.
+    await page.getByRole("region", { name: "Stories" }).or(page.locator("main")).first().hover();
+    await page.mouse.wheel(0, 1500);
+    await page.waitForTimeout(700);
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Discover" }).click();
+    await nextTop(page, second);
+    await expect(cards(page).first()).toBeInViewport();
+    await fitsScreen(page);
+  });
+}
+
+test("a trackpad pull refreshes, and a refresh without a connection says so", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const top = await titleOf(page, 0);
+  await page.mouse.move(200, 500);
+  for (let i = 0; i < 16; i++) await page.mouse.wheel(0, -60);
+  const second = await nextTop(page, top);
+  await page.route("**/api/stories*", (r) => r.abort());
+  await swipe(page, [200, 300], [200, 560]);
+  await expect(page.getByText("Couldn't refresh")).toBeVisible();
+  await expect(page.locator("[data-pulled]")).toHaveCount(0);
+  expect(await titleOf(page, 0)).toBe(second);
+});
+
+test("pulling works again right after a refresh and a little scrolling", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  let top = await titleOf(page, 0);
+  await swipe(page, [200, 300], [200, 560]);
+  top = await nextTop(page, top);
+  // One touch scrolls back up and, without lifting, pulls.
+  await swipe(page, [200, 600], [200, 480]);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(40);
+  await swipe(page, [200, 250], [200, 760], 30);
+  await nextTop(page, top);
+});
+
+test("a trackpad scrolls down and back up, then pulls, all without a pause", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const top = await titleOf(page, 0);
+  await page.evaluate(() => {
+    const w = window as unknown as { wrong: number };
+    w.wrong = 0;
+    addEventListener("wheel", () => {
+      if (window.scrollY > 1 && document.querySelector("[data-pulled]")) w.wrong++;
+    });
+  });
+  await page.mouse.move(200, 500);
+  for (const d of [80, 120, 120, 80, 30]) await page.mouse.wheel(0, d);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(40);
+  // Up again, coasting to a stop at the top, with the next push before it has ended.
+  for (const d of [-150, -150, -120, -90, -60, -40, -25, -16, -10, -6, -4]) await page.mouse.wheel(0, d);
+  for (let i = 0; i < 16; i++) await page.mouse.wheel(0, -70);
+  await nextTop(page, top);
+  expect(await page.evaluate(() => (window as unknown as { wrong: number }).wrong)).toBe(0);
+});
+
+test("reels open on the first unseen story and never jump ahead while more load", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("goody.seen")) {
+      localStorage.setItem("goody.seen", JSON.stringify(Array.from({ length: 12 }, (_, i) => i + 1)));
+    }
+  });
+  await page.route("**/api/stories?ids=*", async (r) => {
+    await new Promise((done) => setTimeout(done, 400));
+    await r.continue();
+  });
+  const box = page.getByRole("region", { name: "Stories" });
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "View" }).getByRole("link", { name: "Reels" }).click();
+  await expect(cards(page)).toHaveCount(12);
+  await expect(cards(page).first()).toBeInViewport({ ratio: 0.95 });
+  expect(await box.evaluate((el) => el.scrollTop)).toBe(0);
+  // Straight to the end, before the next ones are there.
+  await box.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "instant" }));
+  await expect(cards(page).nth(12)).toBeInViewport({ ratio: 0.95 });
+});
+
+test("an unfollowed story can be brought back for a few seconds", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("goody.following")) localStorage.setItem("goody.following", "[1,2,3]");
+  });
+  await page.goto("/following");
+  await expect(cards(page)).toHaveCount(3);
+  const follow = page.getByRole("button", { name: /^Follow: Village clinic/ });
+  const saved = () => page.evaluate(() => localStorage.getItem("goody.following"));
+  await follow.click();
+  await expect(cards(page)).toHaveCount(2);
+  expect(await saved()).toBe("[1,3]");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(cards(page).nth(1)).toContainText("Village clinic");
+  await expect(cards(page).nth(1)).toBeVisible();
+  expect(await saved()).toBe("[1,2,3]");
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  await follow.click();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await page.waitForTimeout(4500);
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  expect(await saved()).toBe("[1,3]");
+  await fitsScreen(page);
+});
+
+test("the Goody logo goes to Discover, and refreshes only when already there", async ({ page }) => {
+  const logo = page.getByRole("link", { name: "Goody, go to Discover" });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const top = await titleOf(page, 0);
+  for (const name of ["Following", "story"]) {
+    if (name === "story") await cards(page).first().getByRole("heading").getByRole("link").click();
+    else await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
+    await expect(page).not.toHaveURL(/\/$/);
+    await logo.click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.waitForTimeout(900); // longer than a refresh takes to change the top story
+    expect(await titleOf(page, 0)).toBe(top);
+  }
+  await logo.click();
+  const second = await nextTop(page, top);
+  expect(second).not.toBe(top);
+  await page.getByRole("navigation", { name: "View" }).getByRole("link", { name: "Reels" }).click();
+  await expect(page).toHaveURL(/reels/);
+  const reel = await titleOf(page, 0);
+  await logo.click();
+  await nextTop(page, reel);
+  await expect(page).toHaveURL(/reels/);
 });

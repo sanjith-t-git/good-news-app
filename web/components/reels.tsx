@@ -1,30 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { outletName, pictureFor, timeAgo } from "@/lib/present";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { outletName, timeAgo } from "@/lib/present";
+import { fetchCards, freshen, layOut, markLed, setHistory, useHistory, useReveal, useSeen, type Extra } from "@/lib/seen";
 import type { Card, Feed } from "@/lib/stories";
 import { markListSeen } from "@/lib/visit";
 import { Art } from "./art";
 import { FollowButton } from "./follow-button";
+import { useRefresh } from "./pull-refresh";
 import { ShareButton } from "./share-button";
 import { Meta } from "./story-bits";
 
 const MORE = 12;
 
 function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean }) {
+  const seen = useSeen(story.id);
   return (
-    <article className="reel">
+    <article ref={seen} className="reel">
       <div className="relative min-h-0 flex-[1.25] overflow-hidden">
         {/* The same link as "Read story" below, so screen readers and the keyboard skip it. */}
         <Link href={`/story/${story.id}`} tabIndex={-1} aria-hidden="true" className="reel-picture block h-full">
-          <Art name={pictureFor(story)} className="reel-art h-full" eager={lead} />
+          <Art name={story.picture} className="reel-art h-full" eager={lead} />
         </Link>
         <svg viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-x-0 -bottom-px z-[1] h-10 w-full">
           <path d="M0 18Q70-4 160 14T360 8V40H0Z" fill="var(--go)" opacity="0.55" />
           <path d="M0 28Q90 4 190 24T360 16V40H0Z" fill="var(--bg)" />
         </svg>
-        <div className="absolute top-4 right-4 z-[2]">
+        <div className="absolute top-[70px] right-4 z-[2]">
           <ShareButton title={story.title} path={`/story/${story.id}`} />
         </div>
       </div>
@@ -47,62 +50,121 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
   );
 }
 
+/** A full page between stories, with the same height as one. */
+function Pause({ title, line, children }: { title: string; line: string; children?: ReactNode }) {
+  return (
+    <div className="flex h-full snap-start snap-always flex-col items-center justify-center gap-4 px-6 text-center">
+      <Art name="forest" className="art-thumb h-[180px] w-full" />
+      <h2 className="text-[27px] leading-[1.15]">{title}</h2>
+      <p className="text-base text-muted">{line}</p>
+      {children}
+    </div>
+  );
+}
+
 export function Reels({ first }: { first: Feed }) {
   const [feed, setFeed] = useState(first);
+  const [extra, setExtra] = useState<Extra>({});
+  const [shown, setShown] = useState({ version: 0, count: MORE });
+  const [tries, setTries] = useState(0);
+  const history = useHistory("reels");
+  const version = history?.version ?? 0;
+  const box = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const loading = useRef(false);
-  const { cards, total, now } = feed;
+  const list = layOut(feed, extra, history, shown.version === version ? shown.count : MORE);
+  const { fresh, old, reached, more } = list;
+  const { now, total } = feed;
+  const missing = list.missing.join(",");
+  const lead = history && fresh[0]?.id;
 
   useEffect(markListSeen, []);
-
-  // Fetch the next few while the reader is still two stories away from the end.
+  useReveal(history !== null);
   useEffect(() => {
-    if (!end.current || cards.length >= total) return;
+    if (lead) markLed(lead);
+  }, [lead, history]);
+
+  useEffect(() => {
+    if (!missing) return;
+    let timer = 0;
+    fetchCards(missing.split(",").map(Number)).then(
+      (got) => setExtra((x) => ({ ...x, ...got })),
+      // Offline: try again in a while.
+      () => (timer = window.setTimeout(() => setTries((n) => n + 1), 5000)),
+    );
+    return () => clearTimeout(timer);
+  }, [missing, tries]);
+
+  useRefresh(async () => {
+    const got = await freshen("reels", `/api/stories?show=${MORE}`, extra, MORE);
+    return () => {
+      setFeed(got.feed);
+      setExtra((x) => ({ ...x, ...got.extra }));
+      setHistory("reels", got.history);
+    };
+  });
+
+  // New stories go in above the last page. Left alone, the browser would hold on to the page it
+  // was showing and carry the reader past them, so the place is put back by hand.
+  const place = useRef(0);
+  const drawn = `${fresh.map((s) => s.id).join()}|${reached}|${old.map((s) => s.id).join()}`;
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = place.current;
+  }, [drawn, missing]);
+
+  // Show the next few while the reader is still two stories away from the end.
+  const waiting = missing !== "";
+  useEffect(() => {
+    if (!end.current || !more || waiting) return;
     const watch = new IntersectionObserver(
-      async ([e]) => {
-        if (!e.isIntersecting || loading.current) return;
-        loading.current = true;
-        try {
-          const res = await fetch(`/api/stories?show=${Math.min(cards.length + MORE, 300)}`);
-          if (res.ok) {
-            const next = (await res.json()) as Feed;
-            // Keep the order already on screen: only add stories that aren't there yet.
-            setFeed((f) => {
-              const have = new Set(f.cards.map((c) => c.id));
-              const added = next.cards.filter((c) => !have.has(c.id));
-              const all = [...f.cards, ...added];
-              return { ...next, cards: all, total: added.length ? Math.max(next.total, all.length) : all.length };
-            });
-          }
-        } catch {
-          // Offline: scrolling back and down tries again.
-        } finally {
-          loading.current = false;
-        }
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        setShown((s) => ({ version, count: (s.version === version ? s.count : MORE) + MORE }));
       },
-      { root: end.current.parentElement, rootMargin: "0px 0px 200% 0px" },
+      { root: box.current, rootMargin: "0px 0px 200% 0px" },
     );
     watch.observe(end.current);
     return () => watch.disconnect();
-  }, [cards.length, total]);
+  }, [more, waiting, version, shown]);
 
   return (
     <div
+      ref={box}
+      data-scroll=""
+      onScroll={(e) => {
+        place.current = e.currentTarget.scrollTop;
+      }}
       role="region"
       aria-label="Stories"
       tabIndex={0}
-      className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none]"
+      className="sorted h-full snap-y snap-mandatory overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-width:none]"
     >
-      {cards.map((s, i) => (
+      {fresh.map((s, i) => (
         <Reel key={s.id} story={s} now={now} lead={i === 0} />
       ))}
-      <div ref={end} className="flex h-full snap-start snap-always flex-col items-center justify-center gap-4 px-6 text-center">
-        <Art name="forest" className="art-thumb h-[180px] w-full" />
-        <h2 className="text-[27px] leading-[1.15]">{total ? "You're all caught up" : "Nothing here yet"}</h2>
-        <p className="text-base text-muted">New stories arrive through the day.</p>
-        <Link href="/following" className="btn btn-ghost">
-          See your stories
-        </Link>
+      {reached && (
+        <Pause
+          title="You've seen all the stories for today"
+          line="New ones arrive through the day. Keep scrolling for older stories you've already seen."
+        />
+      )}
+      {old.map((s) => (
+        <Reel key={s.id} story={s} now={now} lead={false} />
+      ))}
+      <div ref={end} className="h-full snap-start snap-always">
+        {waiting || more ? (
+          <p role="status" className="flex h-full items-center justify-center text-muted">
+            Loading more stories
+          </p>
+        ) : (
+          <Pause
+            title={!total ? "Nothing here yet" : old.length ? "That's every story" : "You're all caught up"}
+            line="New stories arrive through the day."
+          >
+            <Link href="/following" className="btn btn-ghost">
+              See your stories
+            </Link>
+          </Pause>
+        )}
       </div>
     </div>
   );
