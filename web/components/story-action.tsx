@@ -1,0 +1,51 @@
+"use client";
+
+// What a reader can do with a story. Most stories are one finished report: there is nothing to
+// follow, so instead of Follow they say "Story completed", and can be kept in the treehouse.
+
+import { HOUSE_OPEN } from "@/lib/house-open";
+import { toggleKeep, useKeeps } from "@/lib/keeps";
+import { isCompleted } from "@/lib/present";
+import type { Card } from "@/lib/stories";
+import { meet } from "@/lib/taste";
+import { FollowButton } from "./follow-button";
+import { Icon } from "./icons";
+
+type Acted = Pick<Card, "id" | "title" | "status" | "complete">;
+
+export function Completed({ large = false }: { large?: boolean }) {
+  return (
+    <p className={`flex items-center gap-1.5 font-semibold whitespace-nowrap text-go ${large ? "text-base" : "text-[13px]"}`}>
+      <Icon name="check" size={large ? 20 : 16} weight={2.4} />
+      Story completed
+    </p>
+  );
+}
+
+export function KeepButton({ id, title, lead = false, large = false }: { id: number; title: string; lead?: boolean; large?: boolean }) {
+  const on = useKeeps()?.some((k) => k.id === id) ?? false;
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={`Keep in your treehouse: ${title}`}
+      onClick={() => {
+        toggleKeep(id);
+        meet([id]);
+      }}
+      className={`btn follow relative z-[1] gap-1.5 whitespace-nowrap ${on ? "btn-ghost" : "btn-sun"} ${large ? "min-h-[50px] px-7 text-base" : ""}`}
+    >
+      <span className={on ? "pop" : ""}>
+        <Icon name={on ? "check" : "house"} size={18} weight={2.2} />
+      </span>
+      {on ? "Kept" : lead ? "Keep in treehouse" : "Keep"}
+    </button>
+  );
+}
+
+/** Follow for a story that is going on; Keep (or nothing, while the treehouse is closed) for a
+ * completed one. */
+export function StoryAction({ story, lead = false, large = false }: { story: Acted; lead?: boolean; large?: boolean }) {
+  if (!isCompleted(story)) return <FollowButton id={story.id} title={story.title} lead={lead} large={large} />;
+  return HOUSE_OPEN ? <KeepButton id={story.id} title={story.title} lead={lead} large={large} /> : null;
+}

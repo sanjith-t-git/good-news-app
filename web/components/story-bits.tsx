@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { followers, placeName, STANDING, timeAgo, topicLabel } from "@/lib/present";
+import { followers, isCompleted, placeName, standingOf, timeAgo, topicLabel } from "@/lib/present";
 import { useSeen } from "@/lib/seen";
 import type { Card, Story } from "@/lib/stories";
 import type { StoryStatus } from "@/lib/taxonomy";
 import { Art } from "./art";
-import { FollowButton } from "./follow-button";
 import { Icon } from "./icons";
+import { Completed, StoryAction } from "./story-action";
 
 export function Meta({ story, extra, short = false }: { story: Pick<Story, "country" | "category">; extra?: string | null; short?: boolean }) {
   const { name, flag } = placeName(story.country);
@@ -42,8 +42,8 @@ export function HeroCard({ story, now }: { story: Card; now: number }) {
         </h2>
         {story.text && <p className="text-[15px] leading-[1.45] text-muted">{story.text}</p>}
         <div className="flex items-center justify-between gap-2 pt-0.5">
-          <p className="text-[13px] text-muted">{activity(story, now)}</p>
-          <FollowButton id={story.id} title={story.title} lead />
+          {isCompleted(story) ? <Completed /> : <p className="text-[13px] text-muted">{activity(story, now)}</p>}
+          <StoryAction story={story} lead />
         </div>
       </div>
     </article>
@@ -67,19 +67,22 @@ export function SmallCard({ story, now }: { story: Card; now: number }) {
       </div>
       {story.text && <p className="text-[15px] leading-[1.45] text-muted">{story.text}</p>}
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[13px] text-muted">{activity(story, now)}</p>
-        <FollowButton id={story.id} title={story.title} />
+        {isCompleted(story) ? <Completed /> : <p className="text-[13px] text-muted">{activity(story, now)}</p>}
+        <StoryAction story={story} />
       </div>
     </article>
   );
 }
 
-export function Track({ status }: { status: StoryStatus }) {
-  const { step } = STANDING[status];
+/** The steps a story has been through. A completed story had one step, and it was the whole story. */
+export function Track({ status, complete }: { status: StoryStatus; complete: boolean | null }) {
+  const whole = isCompleted({ status, complete });
+  const step = whole ? 2 : standingOf({ status, complete }).step;
   const last = status === "ended_differently" || status === "closed" ? "Ended" : "Resolved";
+  const labels = whole ? ["Reported", "Completed"] : ["Started", "Developing", last];
   return (
     <ol className="flex items-start gap-1.5">
-      {["Started", "Developing", last].map((label, i) => {
+      {labels.map((label, i) => {
         const done = i < step;
         return (
           <li

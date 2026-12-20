@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { asPlaces, asTopics, feedHref, outletName, timeAgo } from "@/lib/present";
+import { asPlaces, asTopics, feedHref, isCompleted, outletName, timeAgo } from "@/lib/present";
 import { fetchCards, freshen, layOut, learnFrom, markLed, setHistory, useHistory, useReveal, useSeen, type Extra } from "@/lib/seen";
 import type { Card, Feed } from "@/lib/stories";
 import { markListSeen } from "@/lib/visit";
 import { Art } from "./art";
-import { FollowButton } from "./follow-button";
 import { useRefresh } from "./pull-refresh";
 import { ShareButton } from "./share-button";
+import { Completed, StoryAction } from "./story-action";
 import { Meta } from "./story-bits";
 
 const MORE = 12;
@@ -40,8 +40,10 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
           {outletName(story.outlet)}
           {story.sources > 1 && ` and ${story.sources - 1} more`}
         </p>
+        {isCompleted(story) && <Completed />}
         <div className="flex gap-2.5 pt-1">
-          <FollowButton id={story.id} title={story.title} lead large />
+          {/* Keep's long label leaves no room for Read story beside it. */}
+          <StoryAction story={story} lead={!isCompleted(story)} large />
           <Link href={`/story/${story.id}`} aria-label={`Read: ${story.title}`} className="btn btn-ghost min-h-[50px]">
             Read story
           </Link>

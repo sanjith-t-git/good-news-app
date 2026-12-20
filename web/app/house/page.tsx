@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { House } from "@/components/house/house";
+import { ReaderHouse } from "@/components/house/reader-house";
 import { PageSlide } from "@/components/page-slide";
-import { SAMPLE, SAMPLE_TODAY } from "@/lib/house-sample";
 import { HOUSE_OPEN } from "@/lib/house-open";
 
 export const metadata: Metadata = { title: "House" };
@@ -14,7 +13,7 @@ export default function HousePage() {
     <PageSlide>
       <main className="relative h-[calc(100dvh-var(--tabs))] overflow-hidden">
         <Suspense fallback={<div className="house" />}>
-          <House things={SAMPLE} today={SAMPLE_TODAY} />
+          <ReaderHouse />
         </Suspense>
       </main>
     </PageSlide>

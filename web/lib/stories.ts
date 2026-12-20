@@ -31,6 +31,11 @@ export type Story = {
   country: string | null;
   region: WorldRegion | null;
   status: StoryStatus;
+  /** Judged by the reviewer: true when the first report is the whole story and there is nothing
+   * to follow, false when something is still to happen, null until judged. */
+  complete: boolean | null;
+  /** For an open story, what to watch for. */
+  watch_for: string | null;
   follower_count: number;
   first_seen_at: string;
   last_update_at: string;
@@ -44,7 +49,7 @@ export type StoryPage = Story & { context: string | null; story_updates: StoryUp
 /** What a card needs, and nothing more, so lists stay small on a phone. */
 export type Card = Pick<
   Story,
-  "id" | "title" | "category" | "country" | "status" | "follower_count" | "last_update_at"
+  "id" | "title" | "category" | "country" | "status" | "complete" | "follower_count" | "last_update_at"
 > & { text: string | null; outlet: string; sources: number; picture: Picture };
 /** `order` lists every story's id, so a reader's unseen stories can be put first on their device. */
 export type Feed = {
@@ -58,7 +63,7 @@ export type Feed = {
 };
 
 const ARTICLE = "id,url,title,outlet,description,published_at,feel_good_score";
-const STORY = `id,title,description,category,country,region,status,follower_count,first_seen_at,last_update_at,articles(${ARTICLE})`;
+const STORY = `id,title,description,category,country,region,status,complete,watch_for,follower_count,first_seen_at,last_update_at,articles(${ARTICLE})`;
 const LIMIT = 300;
 
 /** From this moment the pipeline saved only feel-good stories and reviewed science and health
@@ -185,6 +190,7 @@ const toCard = (s: Story, picture: Picture): Card => ({
   category: s.category,
   country: s.country,
   status: s.status,
+  complete: s.complete,
   follower_count: s.follower_count,
   last_update_at: s.last_update_at,
   text: blurb(s.description ?? s.articles.find((a) => a.description)?.description ?? null, s.title, 320),

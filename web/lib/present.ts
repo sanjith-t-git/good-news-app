@@ -260,6 +260,19 @@ export const outletName = (outlet: string) => outlet.replace(/^www\./, "");
 /** Article addresses come from outside, so anything that isn't a web link is dropped. */
 export const safeUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : null);
 
+/** Where a story stands, for the reader. A story the reviewer judged complete was never going to
+ * develop: its first report is the whole story. Resolved and other endings come first. */
+export type Standing = { step: 1 | 2 | 3; name: string; note: string };
+export const COMPLETED: Standing = {
+  step: 3,
+  name: "story completed",
+  note: "This report is the whole story. There's nothing more to follow.",
+};
+export const isCompleted = (s: { status: StoryStatus; complete: boolean | null }) =>
+  s.complete === true && (s.status === "new" || s.status === "developing" || s.status === "quiet");
+export const standingOf = (s: { status: StoryStatus; complete: boolean | null }): Standing =>
+  isCompleted(s) ? COMPLETED : STANDING[s.status];
+
 export const STANDING: Record<StoryStatus, { step: 1 | 2 | 3; name: string; note: string }> = {
   new: { step: 1, name: "just started", note: "When something new happens, it will show up here." },
   developing: { step: 2, name: "developing", note: "It's moving. New steps are added as they happen." },

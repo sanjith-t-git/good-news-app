@@ -4,15 +4,15 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Art } from "@/components/art";
 import { BackButton } from "@/components/back-button";
-import { FollowButton } from "@/components/follow-button";
 import { Icon } from "@/components/icons";
 import { HomeLogo } from "@/components/home-logo";
 import { Opened } from "@/components/opened";
 import { PageSlide } from "@/components/page-slide";
 import { ShareButton } from "@/components/share-button";
+import { Completed, StoryAction } from "@/components/story-action";
 import { Meta, Track } from "@/components/story-bits";
 import { kindOf } from "@/lib/mix";
-import { blurb, clock, followers, outletName, paragraphs, safeUrl, STANDING, timeAgo } from "@/lib/present";
+import { blurb, clock, followers, isCompleted, outletName, paragraphs, safeUrl, standingOf, timeAgo } from "@/lib/present";
 import { getStory, type Article, type StoryPage } from "@/lib/stories";
 
 type Props = PageProps<"/story/[id]">;
@@ -95,7 +95,8 @@ async function Body({ story }: { story: StoryPage }) {
   const text = blurb(story.description ?? story.articles.find((a) => a.description)?.description ?? null, story.title, 320);
   const more = paragraphs(story.context);
   const count = followers(story.follower_count);
-  const standing = STANDING[story.status];
+  const standing = standingOf(story);
+  const whole = isCompleted(story);
   const steps = stepsOf(story);
   const sources = [...story.articles].sort((a, b) => published(b) - published(a));
   return (
@@ -111,9 +112,9 @@ async function Body({ story }: { story: StoryPage }) {
           <Meta story={story} />
           <h1 className="text-[30px] leading-[1.14] [overflow-wrap:anywhere]">{story.title}</h1>
           {text && <p className="text-base leading-[1.45] text-muted">{text}</p>}
-          <div className="flex items-center gap-3.5 pt-1">
-            <FollowButton id={story.id} title={story.title} lead large />
-            {count && <p className="text-sm text-muted">{count}</p>}
+          <div className="flex flex-wrap items-center gap-3.5 pt-1">
+            <StoryAction story={story} lead large />
+            {whole ? <Completed large /> : count && <p className="text-sm text-muted">{count}</p>}
           </div>
         </div>
         {more.length > 0 && (
@@ -129,8 +130,14 @@ async function Body({ story }: { story: StoryPage }) {
         )}
         <section className="card flex flex-col gap-4 p-4">
           <h2 className="text-lg leading-[1.25]">Where it stands: {standing.name}</h2>
-          <Track status={story.status} />
+          <Track status={story.status} complete={story.complete} />
           <p className="text-sm leading-[1.45] text-muted">{standing.note}</p>
+          {!whole && story.watch_for && ["new", "developing", "quiet"].includes(story.status) && (
+            <p className="text-[15px] leading-[1.45]">
+              <span className="font-semibold">Watching for: </span>
+              {story.watch_for}
+            </p>
+          )}
         </section>
         <section className="flex flex-col gap-4">
           <h2 className="text-[22px] leading-[1.25]">How it unfolded</h2>

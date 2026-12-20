@@ -4,6 +4,7 @@
 // spent reading is left out on purpose: the order should help readers, not keep them scrolling.
 
 import { followed } from "./follows";
+import { kept } from "./keeps";
 import type { Trait } from "./mix";
 import { settings } from "./settings";
 import type { StoryCategory } from "./taxonomy";
@@ -122,7 +123,7 @@ export function meet(ids: number[]) {
  * new phone, the seen and followed stories arrive with the account. */
 export function learn(traits: Record<number, Trait>, seen: number[]) {
   for (const [id, trait] of Object.entries(traits)) about.set(Number(id), trait);
-  meet([...seen, ...followed()]);
+  meet([...seen, ...followed(), ...kept()]);
 }
 
 export function open(id: number, trait: Trait) {
@@ -154,4 +155,4 @@ export function favorites(): StoryCategory[] {
 
 /** null when the reader turned it off, or there is nothing to go on yet. */
 export const taste = (): Taste | null =>
-  settings().personal ? tasteOf(read(), new Set(followed()), today()) : null;
+  settings().personal ? tasteOf(read(), new Set([...followed(), ...kept()]), today()) : null;

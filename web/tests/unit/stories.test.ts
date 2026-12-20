@@ -9,6 +9,8 @@ const story = (id: number, at: string, score: number | null): Story => ({
   country: null,
   region: null,
   status: "new",
+  complete: null,
+  watch_for: null,
   follower_count: 0,
   first_seen_at: at,
   last_update_at: at,

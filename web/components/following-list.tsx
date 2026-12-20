@@ -206,7 +206,7 @@ export function FollowingList() {
               <Meta story={s} short extra={timeAgo(s.last_update_at, loaded.now)} />
             </div>
           </div>
-          <Track status={s.status} />
+          <Track status={s.status} complete={s.complete} />
           <div className="flex justify-end">
             <FollowButton id={s.id} title={s.title} onUnfollow={() => void unfollow(s.id)} />
           </div>
