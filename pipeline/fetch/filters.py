@@ -94,31 +94,175 @@ _GENERIC_CCTLDS = {
 }
 
 
+# Country names that are also first names, US states, animals or everyday words. "Turkey trot" and
+# "Chad Smith" are far more common in good news than the countries are.
+_AMBIGUOUS_NAMES = {"Chad", "Georgia", "Guinea", "Jersey", "Jordan", "Turkey"}
+_OTHER_NAMES = {
+    "Britain": "GB",
+    "England": "GB",
+    "Northern Ireland": "GB",
+    "Scotland": "GB",
+    "Wales": "GB",
+    "UK": "GB",
+}
+# Adjectives and large cities also say where a story is, but less surely ("Greek life", London in
+# Ontario), so they count only together with clear mentions.
+_HINTS = {
+    "AF": "Afghan|Kabul",
+    "AU": "Australian|Melbourne|Brisbane",
+    "BD": "Bangladeshi|Dhaka",
+    "BR": "Brazilian|Sao Paulo|Rio de Janeiro",
+    "CA": "Canadian|Toronto|Vancouver",
+    "CN": "Chinese|Beijing|Shanghai",
+    "CO": "Colombian|Bogota",
+    "DE": "German|Berlin|Munich",
+    "EG": "Egyptian|Cairo",
+    "ES": "Spanish|Madrid|Barcelona",
+    "ET": "Ethiopian|Addis Ababa",
+    "FR": "French|Paris",
+    "GB": "British|Scottish|Welsh|London|Glasgow|Edinburgh",
+    "GH": "Ghanaian|Accra",
+    "GR": "Greece's|Athenian",
+    "HT": "Haitian|Port-au-Prince",
+    "ID": "Indonesian|Jakarta",
+    "IE": "Irish|Dublin",
+    "IL": "Israeli|Jerusalem|Tel Aviv",
+    "IN": "Indian|Delhi|Mumbai|Bengaluru",
+    "IT": "Italian|Milan",
+    "JP": "Japanese|Tokyo",
+    "KE": "Kenyan|Nairobi",
+    "KR": "South Korean|Seoul",
+    "MX": "Mexican|Mexico City",
+    "NG": "Nigerian|Lagos|Abuja",
+    "NP": "Nepali|Nepalese|Kathmandu",
+    "NZ": "Auckland",
+    "PH": "Filipino|Philippine|Manila",
+    "PK": "Pakistani|Karachi|Lahore",
+    "PS": "Palestinian|Gaza",
+    "TR": "Turkish|Istanbul",
+    "UA": "Ukrainian|Kyiv",
+    "UG": "Ugandan|Kampala",
+    "US": "American|New York|Los Angeles",
+    "ZA": "South African|Cape Town|Johannesburg",
+}
+CLEAR_MENTIONS = 3
+# Enough to outweigh everything else, when the outlet's own country is hardly mentioned.
+OVERWHELMING_MENTIONS = 12
+# Towns here share their names with the rest of the world (Athens, Damascus, Lisbon, Surrey), and
+# GDELT often picks the famous one, so mentions alone never move these outlets' stories abroad.
+_BORROWED_TOWN_NAMES = {"US", "CA"}
+
+
 @lru_cache(maxsize=1)
+def _outlet_map() -> dict:
+    path = Path(__file__).with_name("outlet_countries.json")
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
 def _learned_outlets() -> dict[str, str]:
     """Outlet home countries learned from where their stories happen (build_outlet_countries)."""
-    path = Path(__file__).with_name("outlet_countries.json")
-    return json.loads(path.read_text())["outlets"] if path.exists() else {}
+    return _outlet_map().get("outlets", {})
 
 
-def outlet_country(outlet: str) -> str | None:
-    """The outlet's home country: its country-code domain, else the learned map."""
+def domain_country(outlet: str) -> str | None:
+    """The country of a country-code domain."""
     tld = outlet.rsplit(".", 1)[-1].lower() if "." in outlet else ""
     if tld in _TLD_OVERRIDES:
         return _TLD_OVERRIDES[tld]
     if len(tld) == 2 and tld not in _GENERIC_CCTLDS and tld.upper() in ISO_NAMES:
         return tld.upper()
-    return _learned_outlets().get(outlet.lower())
+    return None
 
 
-def story_country(country_counts: dict[str, int], outlet: str) -> str | None:
-    """Most-mentioned country; ties go to the outlet's own country, then alphabetical."""
-    if country_counts:
-        home = outlet_country(outlet)
-        best = max(country_counts.values())
-        tied = sorted(c for c, n in country_counts.items() if n == best)
-        return home if home in tied else tied[0]
-    return outlet_country(outlet)
+def outlet_country(outlet: str) -> str | None:
+    """The outlet's home country: its country-code domain, else the learned map. None for
+    outlets that mostly report on other countries, such as news agencies."""
+    if outlet.lower() in _outlet_map().get("wide", ()):
+        return None
+    return domain_country(outlet) or _learned_outlets().get(outlet.lower())
+
+
+@lru_cache(maxsize=1)
+def _country_names() -> tuple[re.Pattern[str], dict[str, str]]:
+    names = {n: c for c, n in ISO_NAMES.items() if n not in _AMBIGUOUS_NAMES} | _OTHER_NAMES
+    longest = sorted(names, key=len, reverse=True)
+    return re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, longest)) + r")(?!\w)"), names
+
+
+def named_countries(text: str | None) -> set[str]:
+    """Countries a headline or summary names outright."""
+    pattern, names = _country_names()
+    # "New Mexico" and "New England" are not Mexico and England.
+    text = re.sub(r"\bNew (?:Mexico|England|Jersey|South Wales)\b", " ", text or "")
+    return {names[m] for m in pattern.findall(text)}
+
+
+@lru_cache(maxsize=1)
+def _hint_patterns() -> dict[str, re.Pattern[str]]:
+    return {c: re.compile(rf"\b(?:{words})\b") for c, words in _HINTS.items()}
+
+
+def hinted_countries(text: str) -> set[str]:
+    """Countries a text points to by an adjective or a large city."""
+    return {c for c, pattern in _hint_patterns().items() if pattern.search(text)}
+
+
+def most_mentioned(counts: dict[str, int], home: str | None = None) -> str:
+    best = max(counts.values())
+    tied = sorted(c for c, n in counts.items() if n == best)
+    return home if home in tied else tied[0]
+
+
+_TURKEY_THE_BIRD = re.compile(
+    r"\bturkeys?\b|\bTurkeys\b|\bThanksgiving\b|\bTurkey (?:Day|Drive|Giveaway|Run|Takeaway|Trot)\b"
+)
+
+
+def _without_known_mistakes(counts: dict[str, int], text: str) -> dict[str, int]:
+    """Drop mentions GDELT is known to get wrong: the bird as Turkey, and the Australian city of
+    Bathurst as the Gambian capital, which had that name until 1973."""
+    wrong = set()
+    if _TURKEY_THE_BIRD.search(text) and "TR" not in hinted_countries(text):
+        wrong.add("TR")
+    if "GM" not in named_countries(text):
+        wrong.add("GM")
+    return {c: n for c, n in counts.items() if c not in wrong}
+
+
+def story_country(
+    country_counts: dict[str, int], outlet: str, title: str = "", description: str | None = None
+) -> str | None:
+    """Where the story happens.
+
+    GDELT's place mentions contain mistakes: a turkey trot is filed under Turkey and Damascus,
+    Maryland under Syria. So a country other than the outlet's own needs better evidence. Either
+    the headline names it, or the summary names it and it is mentioned at least twice, or the text
+    points to it and it is mentioned clearly. Otherwise the story is filed under the outlet's home
+    country. Outlets without a known home use the most mentioned country.
+    """
+    home = outlet_country(outlet)
+    text = f"{title} {description or ''}"
+    country_counts = _without_known_mistakes(country_counts, text)
+    if not country_counts:
+        return home
+    top = most_mentioned(country_counts, home)
+    if home is None or top == home:
+        return top
+    for part, needed in ((title, 1), (description, 2)):
+        named = {c: country_counts.get(c, 0) for c in named_countries(part)}
+        named = {c: n for c, n in named.items() if n >= needed}
+        if named:
+            return most_mentioned(named, home)
+    n, own = country_counts[top], country_counts.get(home, 0)
+    if n >= CLEAR_MENTIONS and top in hinted_countries(text):
+        return top
+    if n >= OVERWHELMING_MENTIONS and n >= 3 * own:
+        return top
+    # American places are recognized reliably, so two mentions of them are enough.
+    enough = 2 if top == "US" else CLEAR_MENTIONS
+    if home not in _BORROWED_TOWN_NAMES and own == 0 and n >= enough:
+        return top
+    return home
 
 
 # ---------------------------------------------------------------- stage 1
@@ -219,6 +363,24 @@ BLOCKED_OUTLETS = frozenset(
         "express.co.uk",
     }
 )
+
+
+_AD = (
+    r"(?:sponsored|advertorial|advertisement"
+    r"|(?:paid|partner|promoted|sponsored) (?:content|post|partnership|story|article))"
+)
+_AD_LABEL = re.compile(
+    rf"^\W*{_AD}\s*(?:[:|\])–—]|-\s|$)"  # "SPONSORED: ...", "[Sponsored] ..."
+    rf"|[|(\[–—]\s*{_AD}\W*$"  # "... | Paid content"
+    r"|^\W*(?:paid|partner|promoted|sponsored) (?:content|post)\b",  # "Sponsored content by ..."
+    re.IGNORECASE,
+)
+
+
+def is_sponsored(title: str, description: str | None) -> bool:
+    """Whether the site itself labels the article as an advertisement. A story that only mentions
+    a sponsor ("Local bank sponsors toy drive") is not one."""
+    return any(_AD_LABEL.search(text.strip()) for text in (title, description or ""))
 
 
 def has_blocked_theme(themes: Iterable[str]) -> bool:

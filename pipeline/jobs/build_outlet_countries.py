@@ -4,7 +4,11 @@ About a quarter of GDELT records carry no location, and most outlets use .com, s
 code in the domain often says nothing. But an outlet's located articles show where it reports
 from: wishtv.com writes about Indiana, vicnews.com about British Columbia. For every outlet with
 enough located articles, the country of most of its stories becomes its home country, used as
-the fallback when an article has no location of its own.
+the fallback when an article's own places are missing or weak.
+
+Some outlets mostly report on other countries: news agencies, and sites like finanznachrichten.de
+that carry press releases from everywhere. Their domain says little about a story, so outlets
+whose country-code domain matches under half of their stories are listed as "wide" and get no home.
 
 The map is tested on a time split: learned from the earlier weeks of the sample, then checked
 against GDELT's own country on located articles from the last week.
@@ -21,11 +25,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from pipeline.fetch.filters import story_country
+from pipeline.fetch.filters import domain_country, most_mentioned
 
 OUT = Path(__file__).resolve().parents[1] / "fetch" / "outlet_countries.json"
 MIN_ARTICLES = 8
 MIN_SHARE = 0.7  # 83% agreement on the test week; 0.6 gave 80%, 0.8 gave 87% but filled far fewer
+
+# Learned wrongly: GDELT files Panama City, Florida under Panama.
+CORRECTIONS = {"wjhg.com": "US"}
 
 
 def located(pool: pd.DataFrame) -> pd.DataFrame:
@@ -33,7 +40,7 @@ def located(pool: pd.DataFrame) -> pd.DataFrame:
     counts = pool["country_counts"].map(json.loads)
     df = pool.assign(counts=counts)[counts.map(bool)]
     # Ignore the outlet here, so the map learns from article locations alone.
-    df = df.assign(country=[story_country(c, "") for c in df["counts"]])
+    df = df.assign(country=[most_mentioned(c) for c in df["counts"]])
     return df[["outlet", "published_at", "country"]]
 
 
@@ -43,6 +50,12 @@ def learn(df: pd.DataFrame) -> dict[str, str]:
     top = g.assign(share=g["n"] / tot, total=tot).sort_values("n").groupby("outlet").tail(1)
     keep = top[(top["total"] >= MIN_ARTICLES) & (top["share"] >= MIN_SHARE)]
     return dict(zip(keep["outlet"], keep["country"], strict=True))
+
+
+def learn_wide(df: pd.DataFrame) -> list[str]:
+    home = df["outlet"].map({o: domain_country(o) for o in df["outlet"].unique()})
+    own = (df["country"] == home)[home.notna()].groupby(df["outlet"]).agg(["mean", "size"])
+    return sorted(own[(own["size"] >= MIN_ARTICLES) & (own["mean"] < 0.5)].index)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -60,9 +73,11 @@ def main(argv: list[str] | None = None) -> int:
     agree = (covered["outlet"].map(early) == covered["country"]).mean()
     unlocated = pool[(pool["country_counts"] == "{}") & (pool["published_at"] >= split)]
 
-    full = learn(df)
+    full = learn(df) | CORRECTIONS
+    wide = learn_wide(df)
     report = {
         "outlets": len(full),
+        "wide_outlets": len(wide),
         "min_articles": MIN_ARTICLES,
         "min_share": MIN_SHARE,
         "test_week_located_articles": int(len(test)),
@@ -74,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     OUT.write_text(
         json.dumps(
-            {"report": report, "outlets": dict(sorted(full.items()))}, indent=0, sort_keys=False
+            {"report": report, "wide": wide, "outlets": dict(sorted(full.items()))}, indent=0
         )
     )
     print(json.dumps(report, indent=1))

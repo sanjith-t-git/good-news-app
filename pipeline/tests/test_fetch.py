@@ -109,6 +109,48 @@ def test_story_country_prefers_mentions_then_outlet():
     assert filters.outlet_country("news.co") is None
 
 
+def test_a_stray_mention_does_not_move_a_story_abroad():
+    country = filters.story_country
+    us, gb = "ketv.com", "basingstokegazette.co.uk"
+    assert country({"TD": 3}, us, "How a gift inspired Robin Redfern") == "US"
+    assert country({"TR": 14}, us, "Turkey Trot raises $20,000 for shelter") == "US"
+    assert country({"SY": 3}, us, "Damascus Library reopens after renovations") == "US"
+    assert country({"US": 1}, gb, "Birdworld gives Bordon Men's Shed a defibrillator") == "GB"
+    assert country({"GM": 6}, "westernadvocate.com.au", "Bags for homeless men in Bathurst") == "AU"
+
+
+def test_a_story_from_abroad_keeps_its_country():
+    country = filters.story_country
+    us, gb = "ketv.com", "basingstokegazette.co.uk"
+    assert country({"KE": 2, "US": 1}, us, "Nurses open a clinic in Kenya") == "KE"
+    assert country({"NP": 2}, us, "A new clinic opens", "It serves families in Nepal.") == "NP"
+    assert country({"GB": 5, "US": 1}, us, "Firefighters in London rescue a swan") == "GB"
+    assert country({"GB": 24, "US": 1}, us, "Stonehenge will host weddings") == "GB"
+    assert country({"US": 2}, gb, "First pictures from a new space telescope") == "US"
+    assert country({"TR": 5}, gb, "Turkish rescuers save a family") == "TR"
+
+
+def test_country_names_inside_other_names_are_ignored():
+    assert filters.named_countries("Chad and Jordan raise money in New Mexico") == set()
+    assert filters.named_countries("Northern Ireland and Niger") == {"GB", "NE"}
+
+
+def test_outlets_that_report_on_everywhere_have_no_home():
+    assert filters.outlet_country("finanznachrichten.de") is None
+    assert filters.story_country({"US": 2}, "finanznachrichten.de", "Employees volunteer") == "US"
+
+
+def test_sponsored_posts_are_recognized_by_their_label():
+    ad = filters.is_sponsored
+    assert ad("Pet of the Week: Meet Cocoa!", "SPONSORED: Cocoa, 5, is in foster care.")
+    assert ad("[Sponsored] Five gifts that give back", None)
+    assert ad("Five gifts that give back | Paid Content", None)
+    assert ad("Five gifts", "Sponsored content by Acme. Give back this year.")
+    assert not ad("Local bank sponsors toy drive", "The drive was sponsored by a bank.")
+    assert not ad("Sponsored walk raises £5,000 for hospice", "Sponsored by 40 local shops.")
+    assert not ad("Sponsored swim helps children's ward", None)
+
+
 def test_stage1_rule():
     rule = filters.Stage1Rule(min_tone=2, min_tone_with_positive_theme=1, max_negative=4)
     ok = dict(tone=2.5, negative=1.0, themes=["EDUCATION"], outlet="x.com", rule=rule)

@@ -43,6 +43,7 @@ from pipeline.fetch.filters import (
     DEFAULT_RULE,
     clean_title,
     dedupe,
+    is_sponsored,
     normalize_url,
     passes_stage1,
     story_country,
@@ -247,7 +248,7 @@ class StoryWriter:
 
     def _write_one(self, s: Scored, emb: np.ndarray) -> int:
         r = s.record
-        country = story_country(r.country_counts, r.outlet)
+        country = story_country(r.country_counts, r.outlet, s.title, s.description)
         progress = float(self.progress.predict_proba(s.embedding[None, :])[0])
         resolution = float(self.resolution.predict_proba(s.embedding[None, :])[0])
         row = {
@@ -536,7 +537,9 @@ def run(max_files: int, dry_run: bool, max_minutes: float | None = None) -> dict
                     break
                 continue
             cands = stage1(records, seen_urls, seen_titles)
-            scored = score(cands, model, fetcher)
+            scored = [
+                s for s in score(cands, model, fetcher) if not is_sponsored(s.title, s.description)
+            ]
             good = [s for s in scored if bool(model.is_good(s.embedding[None, :])[0])]
             shown = {id(s) for s in good}
             rest = [s for s in scored if id(s) not in shown]

@@ -181,7 +181,30 @@ hourly sample, tested on the last week):
 | Articles with no location that the map fills | 55% |
 
 A threshold of 60% filled more (69%) but agreed less (80%); 80% agreed more (87%) but filled
-only 30%. The map is used only when an article has no location of its own.
+only 30%.
+
+**Choosing a story's country.** The most mentioned country used to win, so one stray mention was
+enough: a turkey trot was filed under Turkey, and the library of Damascus, Maryland under Syria.
+Now another country replaces the outlet's home country only with better evidence: the headline
+names it, the summary names it and it is mentioned at least twice, or it is mentioned clearly and
+the text points to it. 100 outlets that mostly report on other countries, such as news agencies,
+have no home country and keep using the most mentioned one.
+
+The old and new rules were compared on past articles whose country was decided from the headline,
+summary and outlet before looking at either rule's answer (`data/labels/countries.csv`). The rule
+was adjusted after rounds 1 and 2 and then scored once on round 3, so round 3 is the fair test.
+These are articles where the old rule disagreed with the outlet's home country, the hard cases:
+about 4% of all articles.
+
+| Round 3, 111 articles | Old rule | New rule |
+|---|---|---|
+| Right country | 54 (49%) | 92 (83%) |
+| ...stories from the outlet's own country (67) | 15 | 57 |
+| ...stories from abroad (44) | 39 | 35 |
+
+The cost is a few stories from abroad that are now filed under the outlet's country. On 119
+ordinary articles picked at random in round 1, the old rule was right for 109 and the new one for
+111; most of the rest have no known country.
 
 ## 7. Review step
 
