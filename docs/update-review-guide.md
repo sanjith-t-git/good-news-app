@@ -1,4 +1,4 @@
-# Review guide: grouping, updates, science and health picks, and story texts
+# Review guide: grouping, updates, how stories stand, science and health picks, and story texts
 
 The pipeline proposes a story update when a new article joins a story after a gap and is not
 a near copy of earlier coverage. Each proposal waits in the review queue until a reviewer
@@ -106,6 +106,45 @@ that names what is new or why it is not:
 
 A decision cannot be changed by the queue command. Proposals nobody reviews within 24 hours
 expire and are never shown.
+
+## Then: how each story stands
+
+Most stories are one report of something that has already happened. The site should not ask
+readers to follow those, so each story is judged once when it is new, and again whenever an
+update is approved. `python -m pipeline.jobs.review_queue outlook` lists the stories waiting,
+those with new updates first, each with its title, its approved updates (`updates`) and its
+latest three articles. Decide from the headlines and previews, and open an article only when
+they do not settle it (the same reading rules as for updates).
+
+**Complete**: the good thing has fully happened and nothing more is expected. The site shows
+"Story completed" and no Follow button.
+
+    python -m pipeline.jobs.review_queue complete 140
+
+Examples: a donation or grant handed over, a giveaway or event that took place, an animal
+rescued and rehomed, a prize won, a building opened, a study published, a profile of someone's
+work, a pet of the week.
+
+**Open**: something is still to happen that a reader could wait for. Write one plain line of
+10 to 160 characters, in your own words, on what to watch for. It is shown on the story page.
+
+    python -m pipeline.jobs.review_queue open 92 --watch "Whether the kettles reach $250,000 by Christmas Eve"
+
+Examples: a fundraising goal not yet reached, an appeal (for a donor, fosters, toys), a plan,
+permit, construction, trial or vote still to come, an event announced for a later date, a
+rescued animal waiting to be released, a search still going on. Name the next step, not the
+whole story: "When the bear cub is released back to the wild", not "The bear cub's recovery".
+
+**Resolved**: an open story whose approved update brought the ending it was waiting for (the
+goal was reached, the donor found, the building opened). Followers get a souvenir.
+
+    python -m pipeline.jobs.review_queue resolved 77
+
+A story with an update that did not end it stays open; write the next thing to watch for. A
+story with an approved update cannot be marked complete: if the update ended it, it is resolved.
+
+When unsure, choose open. Wrongly taking away Follow from a story that goes on is worse than
+leaving it on a story that does not. Stories nobody judges keep showing Follow as before.
 
 ## Then: science and health picks
 

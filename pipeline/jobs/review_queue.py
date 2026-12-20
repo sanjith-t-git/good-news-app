@@ -21,6 +21,16 @@ Then recent joins: articles the pipeline added to an existing story, with its he
     python -m pipeline.jobs.review_queue fine ARTICLE_ID
     python -m pipeline.jobs.review_queue split ARTICLE_ID --note "Ocala branch, not Augusta"
 
+How each story stands, after updates: new stories nobody has judged, and stories with an update
+approved since. A single finished report is complete (no Follow button on the site); a story
+with a next step is open, with one line on what to watch for; an open story whose update
+brought the ending is resolved.
+
+    python -m pipeline.jobs.review_queue outlook [--limit 20]
+    python -m pipeline.jobs.review_queue complete STORY_ID
+    python -m pipeline.jobs.review_queue open STORY_ID --watch "Whether the kettles reach $250,000"
+    python -m pipeline.jobs.review_queue resolved STORY_ID
+
 Science and health picks, checked after updates: likely advances, health and medicine first.
 
     python -m pipeline.jobs.review_queue science [--limit 20]
@@ -114,6 +124,15 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("split", help="take a wrongly joined article into a story of its own")
     sp.add_argument("article_id", type=int)
     sp.add_argument("--note", required=True, help="one line: why it is a different story")
+    ol = sub.add_parser("outlook", help="stories to judge as complete or open, as JSON")
+    ol.add_argument("--limit", type=int, default=20)
+    cp = sub.add_parser("complete", help="the report is the whole story: nothing to follow")
+    cp.add_argument("story_id", type=int)
+    op = sub.add_parser("open", help="something is still to happen")
+    op.add_argument("story_id", type=int)
+    op.add_argument("--watch", required=True, help="one line: what to watch for")
+    rs = sub.add_parser("resolved", help="an approved update brought the ending")
+    rs.add_argument("story_id", type=int)
     sc = sub.add_parser("science", help="science and health picks to check, as JSON")
     sc.add_argument("--limit", type=int, default=20)
     ad = sub.add_parser("advance", help="show a science or health pick in the app")
@@ -167,6 +186,14 @@ def main(argv: list[str] | None = None) -> int:
         r = q.call("split_article", p_article_id=args.article_id, p_note=note)
         print(json.dumps(r))
         return 0 if r.get("split") else 1
+    if args.command == "outlook":
+        print(json.dumps(q.call("outlook_queue", p_limit=args.limit), indent=1, ensure_ascii=False))
+        return 0
+    if args.command in ("complete", "open", "resolved"):
+        watch = " ".join(args.watch.split()) if args.command == "open" else None
+        ok = q.call("set_outlook", p_story_id=args.story_id, p_outlook=args.command, p_note=watch)
+        print(f"story {args.story_id} {args.command if ok else 'is not waiting to be judged'}")
+        return 0 if ok else 1
     if args.command == "science":
         rows = q.call("science_queue", p_limit=args.limit)
         print(json.dumps(rows, indent=1, ensure_ascii=False))
