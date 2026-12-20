@@ -215,20 +215,26 @@ test("the privacy page says how to reach us", async ({ page }) => {
   await expect(page.getByRole("link", { name: "hello@example.com" })).toHaveAttribute("href", "mailto:hello@example.com");
 });
 
-test("the account opens from the top right, and the bottom menu has two tabs", async ({ page }) => {
-  for (const path of ["/", "/reels", "/following"]) {
+test("the account opens from the top right of Discover only", async ({ page }) => {
+  const button = page.getByRole("link", { name: "Account", exact: true });
+  for (const path of ["/following", "/house"]) {
     await page.goto(path);
-    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Discover", "Following"]);
-    await page.getByRole("link", { name: "Account", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(button).toHaveCount(0);
+  }
+  for (const path of ["/", "/reels"]) {
+    await page.goto(path);
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Discover", "Following", "House"]);
+    await button.click();
     await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
   }
   // It sits just left of the view switch, also on a narrow phone, and nothing is squeezed out.
   await page.setViewportSize({ width: 360, height: 740 });
   for (const path of ["/", "/reels?topic=health_medicine&place=KE"]) {
     await page.goto(path);
-    const button = (await page.getByRole("link", { name: "Account", exact: true }).boundingBox())!;
+    const box = (await button.boundingBox())!;
     const views = (await page.getByRole("navigation", { name: "View" }).boundingBox())!;
-    expect(views.x - (button.x + button.width)).toBe(8);
+    expect(views.x - (box.x + box.width)).toBe(8);
     expect(views.x + views.width).toBeLessThanOrEqual(344);
   }
 });

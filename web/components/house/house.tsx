@@ -1,0 +1,263 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { dayName, monthName, roomsOf, tally, timeOfDay, type Thing, type TimeOfDay } from "@/lib/house";
+import { placeName } from "@/lib/present";
+import { play } from "@/lib/sound";
+import { markListSeen } from "@/lib/visit";
+import { Icon } from "../icons";
+import { Sheet } from "../sheet";
+import { Climb, forgetSpot, leftRoom } from "./climb";
+import { LOOKS } from "./looks";
+import { MonthRoom } from "./month-room";
+import { pictureOf, ThingPicture } from "./thing";
+
+// Where the reader is, kept in the address: "" is in front of the whole tree, "tree" is close up, and
+// 2027-06 is that month's room. So the phone's own back button walks out of the house, and coming
+// back from a story ends in the same room.
+const TREE = "tree";
+const addressOf = (at: string) => (at ? `/house?in=${at}` : "/house");
+
+/** How the next place appears: closer, further away, or beside this one. */
+type Way = "in" | "out" | "next" | "before";
+type Step = { to: string; way: Way; origin: string };
+
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The middle of something on screen, as a spot in the house to zoom in on. */
+function middleOf(el: Element, house: Element) {
+  const a = el.getBoundingClientRect();
+  const b = house.getBoundingClientRect();
+  const x = ((a.left + a.width / 2 - b.left) / b.width) * 100;
+  const y = ((a.top + a.height / 2 - b.top) / b.height) * 100;
+  return `${x.toFixed(1)}% ${y.toFixed(1)}%`;
+}
+
+// The reader's clock. It is looked at again each minute, and when Goody comes back on screen.
+const clock = {
+  watch(changed: () => void) {
+    const timer = setInterval(changed, 60_000);
+    document.addEventListener("visibilitychange", changed);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", changed);
+    };
+  },
+  now: () => timeOfDay(new Date().getHours()),
+};
+
+const LINES: Record<Thing["kind"], { name: string; line: (day: string) => string }> = {
+  souvenir: { name: "Souvenir", line: (day) => `You followed this story until it was finished on ${day}.` },
+  keepsake: { name: "Keepsake", line: (day) => `You kept this story on ${day}.` },
+  parcel: {
+    name: "Still going",
+    line: (day) => `You've followed this story since ${day}. It unwraps when the story is finished.`,
+  },
+};
+
+function Plaque({ thing, close }: { thing: Thing; close: () => void }) {
+  const { name, flag } = placeName(thing.country);
+  return (
+    <div className="flex flex-col gap-4 px-1 pt-1">
+      <div className="plaque-picture">
+        <ThingPicture thing={thing} />
+      </div>
+      <div className="flex flex-col gap-2">
+        <h3 className="text-[20px] leading-[1.25] [overflow-wrap:anywhere]">{thing.title}</h3>
+        <p className="text-[14px] text-muted">
+          {flag && <span aria-hidden="true">{flag} </span>}
+          {name}
+        </p>
+        <p className="text-[15px] leading-[1.45]">{LINES[thing.kind].line(dayName(thing.day))}</p>
+      </div>
+      <Link href={`/story/${thing.story}`} onClick={close} className="btn btn-sun min-h-[50px]">
+        Read the story
+      </Link>
+    </div>
+  );
+}
+
+const ROUND = "house-round";
+
+export function House({ things, today }: { things: Thing[]; today: string }) {
+  const rooms = roomsOf(things, today);
+  const params = useSearchParams();
+  const asked = params.get("in") ?? "";
+  const room = rooms.some((r) => r.key === asked) ? asked : null;
+  const at = room ?? (asked === TREE ? TREE : "");
+  const where = room ?? TREE; // both views of the tree are one place
+
+  const [step, setStep] = useState<Step | null>(null);
+  // The place being left stays on screen until it has moved out of the way.
+  const [shown, setShown] = useState<{ where: string; leaving: string | null }>({ where, leaving: null });
+  if (shown.where !== where) setShown({ where, leaving: step?.to === at ? shown.where : null });
+
+  // /house?look=night shows another time of the day, to check the drawing.
+  const [chosen] = useState(() => (Object.keys(LOOKS) as TimeOfDay[]).find((name) => name === params.get("look")));
+  const now = useSyncExternalStore(clock.watch, clock.now, () => null);
+  const look = chosen ?? now;
+
+  const house = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDialogElement>(null);
+  const opening = useRef(false); // a door is swinging, so a second tap has nothing to add
+  const [picked, setPicked] = useState<Thing | null>(null);
+  // The spot each place was entered at, to step back out of the same one.
+  const [entered, setEntered] = useState<Record<string, string>>({});
+
+  // Coming out of a room ends at that month's house. Coming from anywhere else starts afresh.
+  useEffect(() => {
+    if (room) leftRoom(room);
+  }, [room]);
+  useEffect(
+    () => () => {
+      if (!new URLSearchParams(location.search).has("in")) forgetSpot();
+    },
+    [],
+  );
+
+  // The rooms are one tap away, so what is in them is fetched before that tap.
+  useEffect(() => {
+    for (const t of things) if (t.kind !== "parcel") new Image().src = pictureOf(t).src;
+  }, [things]);
+
+  const move = (to: string, way: Way, from = "50% 60%") => {
+    // A tap during a move ends that move and starts the next one.
+    if (shown.leaving !== null) setShown({ where, leaving: null });
+    const spot = way === "in" ? from : entered[at];
+    if (way !== "out") setEntered({ ...entered, [to]: spot ?? from });
+    setStep(calm() ? null : { to, way, origin: spot ?? from });
+    if (way === "in") history.pushState(null, "", addressOf(to));
+    // Going out is the same as the phone's back button, unless the visit began inside.
+    else if (way === "out" && spot) history.back();
+    else history.replaceState(null, "", addressOf(to));
+  };
+
+  // The two views of the tree share one step of the phone's history. With a step for each, pinching
+  // a few times left a pile of them, and the back button had to be tapped once for every one.
+  const zoomTo = (closer: boolean) => {
+    const address = addressOf(closer ? TREE : "");
+    if (location.pathname + location.search !== address) history.replaceState(null, "", address);
+  };
+
+  const enter = async (to: string, el: Element) => {
+    if (!house.current || opening.current) return;
+    opening.current = true;
+    play("tick");
+    const spot = middleOf(el, house.current);
+    const door = el.querySelector("[data-door]");
+    if (door && !calm()) {
+      const swing = door.animate([{ transform: "none" }, { transform: "scaleX(0.12)" }], {
+        duration: 360,
+        easing: "ease-in-out",
+        fill: "forwards",
+      });
+      await swing.finished.catch(() => {});
+      // The tree is kept while the reader is inside, so the door has to be shut again.
+      setTimeout(() => swing.cancel(), 800);
+    }
+    opening.current = false;
+    move(to, "in", spot);
+  };
+
+  const place = (here: string) => {
+    if (!look) return null; // the reader's clock isn't known yet
+    if (here === TREE) {
+      return (
+        <Climb
+          rooms={rooms}
+          look={look}
+          closer={at !== ""}
+          onZoom={zoomTo}
+          onEnter={(key, el) => void enter(key, el)}
+        />
+      );
+    }
+    const month = rooms.find((r) => r.key === here);
+    return (
+      month && (
+        <MonthRoom
+          room={month}
+          onPick={(thing) => {
+            play("tick");
+            setPicked(thing);
+            markListSeen();
+            sheet.current?.showModal();
+          }}
+        />
+      )
+    );
+  };
+
+  const index = rooms.findIndex((r) => r.key === room);
+  const title = room ? monthName(room) : "Your treehouse";
+  const line = room ? tally(rooms[index].weeks.flat()) : at ? "Tap a month to go in" : "Tap or pinch to look closer";
+
+  return (
+    <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.leaving !== null || undefined} style={{ "--origin": step?.origin ?? "50% 60%" } as CSSProperties}>
+      {[shown.leaving, shown.where].map(
+        (here, i) =>
+          here !== null && (
+            <div
+              key={here}
+              inert={i === 0}
+              className="place"
+              data-move={shown.leaving !== null ? `${i ? "to" : "from"}-${step?.way}` : undefined}
+              onAnimationEnd={(e) => {
+                if (i === 0 && e.target === e.currentTarget) setShown({ where, leaving: null });
+              }}
+            >
+              {place(here)}
+            </div>
+          ),
+      )}
+
+      <div className="house-bar">
+        {at && (
+          <button
+            type="button"
+            aria-label={room ? "Back to the tree" : "See the whole tree"}
+            className={ROUND}
+            onClick={() => {
+              play("tick");
+              if (room) move(TREE, "out");
+              else zoomTo(false);
+            }}
+          >
+            <Icon name="back" weight={2.2} />
+          </button>
+        )}
+        <div className="house-sign" role="status">
+          <h1 className="text-[17px] leading-[1.2] font-semibold">{title}</h1>
+          <p className="text-[13px] leading-[1.25]">{line}</p>
+        </div>
+        {index >= 0 &&
+          ([-1, 1] as const).map((d) => {
+            const to = rooms[index + d]?.key;
+            return (
+              <button
+                key={d}
+                type="button"
+                disabled={!to}
+                aria-label={d < 0 ? "Month before" : "Next month"}
+                className={ROUND}
+                onClick={() => {
+                  if (!to) return;
+                  play("tick");
+                  move(to, d < 0 ? "before" : "next");
+                }}
+              >
+                <span className={d > 0 ? "rotate-180" : ""}>
+                  <Icon name="back" weight={2.2} />
+                </span>
+              </button>
+            );
+          })}
+      </div>
+      <Sheet sheet={sheet} id="plaque" title={picked ? LINES[picked.kind].name : ""}>
+        {picked && <Plaque thing={picked} close={() => sheet.current?.close()} />}
+      </Sheet>
+    </div>
+  );
+}

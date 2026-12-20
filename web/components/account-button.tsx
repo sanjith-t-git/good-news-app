@@ -5,7 +5,7 @@ import { play } from "@/lib/sound";
 import { Icon } from "./icons";
 import { menuPicked } from "./page-slide";
 
-/** The way to the account and settings, at the top right. */
+/** The way to the account and settings, at the top right of Discover. */
 export function AccountButton() {
   return (
     <Link

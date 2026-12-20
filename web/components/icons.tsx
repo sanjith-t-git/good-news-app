@@ -24,6 +24,7 @@ const PATHS = {
       <path d="M15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5Z" />
     </>
   ),
+  house: <path d="M4 11.5 12 4.5l8 7M6 10v9.5h12V10M10 19.5v-5h4v5" />,
   mark: <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />,
   back: <path d="M15 5l-7 7 7 7" />,
   share: <path d="M12 15V4M8 7.5 12 4l4 3.5M6 12v7h12v-7" />,

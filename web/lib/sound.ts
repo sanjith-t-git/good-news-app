@@ -16,16 +16,29 @@ const SOUNDS = {
   unfollow: [{ at: 0, from: 170, to: 95, length: 0.13, level: 0.12 }],
   /** A faint tick for moving between pages, topics and places. */
   tick: [{ at: 0, from: 620, to: 430, length: 0.05, level: 0.06 }],
+  /** Coming closer with a pinch: a soft swell upwards that lands on felt. */
+  closer: [
+    { at: 0, from: 250, to: 470, length: 0.17, level: 0.095 },
+    { at: 0.11, from: 420, to: 290, length: 0.15, level: 0.09 },
+  ],
+  /** Going back out: the same, downwards. */
+  away: [
+    { at: 0, from: 470, to: 250, length: 0.17, level: 0.095 },
+    { at: 0.11, from: 300, to: 190, length: 0.17, level: 0.09 },
+  ],
 } satisfies Record<string, Knock[]>;
 export type Sound = keyof typeof SOUNDS;
 
-const BRIGHT = 3; // the higher part, in times the low one
-const SHARE = 0.4; // how much of the level it takes
+/** `bright` is the higher part, in times the low one, and `share` is how much of the level it takes.
+ * Nothing above `top` Hz gets through, and `rise` is how many seconds a knock takes to sound. */
+const WOOD = { bright: 3, share: 0.4, top: 2400, rise: 0.004 };
+const FELT = { bright: 2, share: 0.5, top: 1000, rise: 0.016 };
 
 export function schedule(ctx: BaseAudioContext, sound: Sound, start: number) {
+  const { bright, share, top, rise } = sound === "closer" || sound === "away" ? FELT : WOOD;
   const damp = ctx.createBiquadFilter();
   damp.type = "lowpass";
-  damp.frequency.value = 2400;
+  damp.frequency.value = top;
   damp.connect(ctx.destination);
   const note = (t: number, from: number, to: number, length: number, level: number) => {
     const tone = ctx.createOscillator();
@@ -33,15 +46,15 @@ export function schedule(ctx: BaseAudioContext, sound: Sound, start: number) {
     tone.frequency.setValueAtTime(from, t);
     tone.frequency.exponentialRampToValueAtTime(to, t + length * 0.6);
     volume.gain.setValueAtTime(0.0001, t);
-    volume.gain.exponentialRampToValueAtTime(level, t + 0.004);
+    volume.gain.exponentialRampToValueAtTime(level, t + rise);
     volume.gain.exponentialRampToValueAtTime(0.0001, t + length);
     tone.connect(volume).connect(damp);
     tone.start(t);
     tone.stop(t + length + 0.02);
   };
   for (const k of SOUNDS[sound]) {
-    note(start + k.at, k.from, k.to, k.length, k.level * (1 - SHARE));
-    note(start + k.at, k.from * BRIGHT, k.to * BRIGHT, k.length * 0.8, k.level * SHARE);
+    note(start + k.at, k.from, k.to, k.length, k.level * (1 - share));
+    note(start + k.at, k.from * bright, k.to * bright, k.length * 0.8, k.level * share);
   }
 }
 
@@ -69,7 +82,7 @@ if (typeof document !== "undefined") {
   document.addEventListener(
     "pointerdown",
     (e) => {
-      if (!allowed() || !(e.target instanceof Element) || !e.target.closest("a, button")) return;
+      if (!allowed() || !(e.target instanceof Element) || !e.target.closest("a, button, [data-sound]")) return;
       try {
         ctx ??= new AudioContext();
         void ctx.resume().catch(() => {});

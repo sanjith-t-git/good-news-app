@@ -1,0 +1,84 @@
+// Cuts the main subject out of every paper-cut picture, so it can stand on a shelf in the house.
+// The pictures are made of named parts, so the sky, hills and other surroundings are left out.
+// Run it after drawing a new picture: E2E_CHANNEL=chrome node scripts/cut-souvenirs.mjs
+
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chromium } from "@playwright/test";
+
+const FROM = new URL("../public/art/", import.meta.url);
+const TO = new URL("../public/souvenirs/", import.meta.url);
+
+const SURROUNDINGS = [
+  "sun", "cloud", "hills", "snowflakes", "stars", "star", "rays", "lake", "sea", "sand", "waves", "soil",
+  "grass", "leaves", "tracks", "window", "trees", "curtain", "carrot", "path", "doves", "floor", "far",
+];
+/** Pictures where the subject is only some of the parts. */
+const ONLY = {
+  bee: ["bee", "wings"],
+  books: ["book", "openbook", "apple"],
+  calf: ["body", "ears", "head", "eyes", "tuft", "bell"],
+  clinic: ["clinic"],
+  cottage: ["smoke", "chimney", "cottage", "door", "window"],
+  drums: ["drum"],
+  garden: ["wateringcan"],
+  gifts: ["christmastree", "star", "baubles", "gift"],
+  guitar: ["guitar"],
+  houses: ["house", "bunting"],
+  jar: ["jar", "coins", "label"],
+  letter: ["envelope", "letter"],
+  lighthouse: ["lighthouse", "rocks"],
+  planet: ["planet", "ring"],
+  sapling: ["sapling"],
+  swan: ["swan", "head"],
+  teddy: ["feet", "body", "arm", "ears", "head", "eyes", "nose", "bow"],
+  telescope: ["telescope"],
+  temple: ["steps", "roof", "columns"],
+  toybox: ["ball", "robot", "kite", "box"],
+  turbines: ["tower", "blades"],
+  turtle: ["turtle"],
+};
+/** Pictures that show the subject several times, where one is enough. */
+const ONE = ["turtle"];
+/** Scenes with no single thing to pick up. They are shown as framed pictures instead. */
+const SCENES = ["farm", "forest", "lights", "ornaments", "reef", "stockings", "table"];
+
+const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL });
+const page = await browser.newPage();
+rmSync(TO, { recursive: true, force: true });
+mkdirSync(TO, { recursive: true });
+const shapes = {};
+for (const file of readdirSync(FROM).filter((f) => f.endsWith(".svg")).sort()) {
+  const name = file.replace(".svg", "");
+  if (SCENES.includes(name)) continue;
+  await page.setContent(`<body style="margin:0">${readFileSync(new URL(file, FROM), "utf8")}</body>`);
+  const cut = await page.evaluate(
+    ({ surroundings, only, one }) => {
+      const svg = document.querySelector("svg");
+      for (const el of [...svg.children]) {
+        if (el.tagName === "defs") continue;
+        const part = el.getAttribute("data-part");
+        if (only ? !only.includes(part) : !part || surroundings.includes(part)) el.remove();
+      }
+      if (one) svg.querySelectorAll(":scope > g ~ g").forEach((el) => el.remove());
+      const { x, y, width, height } = svg.getBBox();
+      const edge = 5; // room for the shadow
+      const left = Math.max(0, x - edge);
+      const top = Math.max(0, y - edge);
+      const w = Math.round(Math.min(360, x + width + edge) - left);
+      const h = Math.round(Math.min(220, y + height + edge) - top);
+      svg.setAttribute("viewBox", `${left.toFixed(1)} ${top.toFixed(1)} ${w} ${h}`);
+      svg.setAttribute("width", w);
+      svg.setAttribute("height", h);
+      svg.removeAttribute("preserveAspectRatio");
+      return { w, h, text: new XMLSerializer().serializeToString(svg) };
+    },
+    { surroundings: SURROUNDINGS, only: ONLY[name], one: ONE.includes(name) },
+  );
+  if (!(cut.w > 10)) throw new Error(`Nothing left of ${name}`);
+  writeFileSync(new URL(file, TO), `${cut.text}\n`);
+  shapes[name] = [cut.w, cut.h];
+}
+await browser.close();
+const rows = Object.entries(shapes).map(([name, size]) => `  "${name}": [${size.join(", ")}]`);
+writeFileSync(new URL("../lib/souvenirs.json", import.meta.url), `{\n${rows.join(",\n")}\n}\n`);
+console.log(`${rows.length} souvenirs`);

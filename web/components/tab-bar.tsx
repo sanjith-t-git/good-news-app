@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useState, type ComponentProps } from "react";
+import { HOUSE_OPEN } from "@/lib/house-open";
 import { play } from "@/lib/sound";
 import { Icon } from "./icons";
 import { menuPicked } from "./page-slide";
 import { refreshNow } from "./pull-refresh";
 
-const TABS = [
+const TABS: { href: string; label: string; icon: ComponentProps<typeof Icon>["name"] }[] = [
   { href: "/", label: "Discover", icon: "compass" },
   { href: "/following", label: "Following", icon: "mark" },
-] as const;
+  ...(HOUSE_OPEN ? [{ href: "/house", label: "House", icon: "house" } as const] : []),
+];
 
 function Tabs({ path }: { path: string | null }) {
   const here = path === "/reels" ? 0 : TABS.findIndex((t) => t.href === path);
@@ -30,8 +32,8 @@ function Tabs({ path }: { path: string | null }) {
     >
       <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-1.5">
         <span
-          className="tab-mark flex w-1/2 justify-center"
-          style={{ transform: `translateX(${Math.max(marked, 0) * 100}%)`, opacity: marked < 0 ? 0 : 1 }}
+          className="tab-mark flex justify-center"
+          style={{ width: `${100 / TABS.length}%`, transform: `translateX(${Math.max(marked, 0) * 100}%)`, opacity: marked < 0 ? 0 : 1 }}
         >
           <span className="mt-[3px] h-[30px] w-14 rounded-full bg-(--menu-mark)" />
         </span>
