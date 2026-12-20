@@ -15,6 +15,12 @@ Grouping, checked before updates: recent one-article stories with their nearest 
     python -m pipeline.jobs.review_queue move ARTICLE_ID STORY_ID --note "Same clinic project"
     python -m pipeline.jobs.review_queue keep STORY_ID
 
+Then recent joins: articles the pipeline added to an existing story, with its headlines.
+
+    python -m pipeline.jobs.review_queue joins [--limit 20]
+    python -m pipeline.jobs.review_queue fine ARTICLE_ID
+    python -m pipeline.jobs.review_queue split ARTICLE_ID --note "Ocala branch, not Augusta"
+
 Science and health picks, checked after updates: likely advances, health and medicine first.
 
     python -m pipeline.jobs.review_queue science [--limit 20]
@@ -101,6 +107,13 @@ def main(argv: list[str] | None = None) -> int:
     mv.add_argument("--note", required=True, help="one line: why it is the same story")
     kp = sub.add_parser("keep", help="leave a one-article story as its own story")
     kp.add_argument("story_id", type=int)
+    jn = sub.add_parser("joins", help="recent joins to existing stories to check, as JSON")
+    jn.add_argument("--limit", type=int, default=20)
+    fn = sub.add_parser("fine", help="the article belongs in its story")
+    fn.add_argument("article_id", type=int)
+    sp = sub.add_parser("split", help="take a wrongly joined article into a story of its own")
+    sp.add_argument("article_id", type=int)
+    sp.add_argument("--note", required=True, help="one line: why it is a different story")
     sc = sub.add_parser("science", help="science and health picks to check, as JSON")
     sc.add_argument("--limit", type=int, default=20)
     ad = sub.add_parser("advance", help="show a science or health pick in the app")
@@ -141,6 +154,19 @@ def main(argv: list[str] | None = None) -> int:
         ok = q.call("keep_story", p_story_id=args.story_id)
         print(f"story {args.story_id} kept" if ok else f"story {args.story_id} was already checked")
         return 0
+    if args.command == "joins":
+        rows = q.call("join_queue", p_hours=36, p_limit=args.limit)
+        print(json.dumps(rows, indent=1, ensure_ascii=False))
+        return 0
+    if args.command == "fine":
+        ok = q.call("confirm_join", p_article_id=args.article_id)
+        print(f"article {args.article_id} {'confirmed' if ok else 'was already checked'}")
+        return 0
+    if args.command == "split":
+        note = " ".join(args.note.split())[:NOTE_MAX]
+        r = q.call("split_article", p_article_id=args.article_id, p_note=note)
+        print(json.dumps(r))
+        return 0 if r.get("split") else 1
     if args.command == "science":
         rows = q.call("science_queue", p_limit=args.limit)
         print(json.dumps(rows, indent=1, ensure_ascii=False))

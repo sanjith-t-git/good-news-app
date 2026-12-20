@@ -109,6 +109,42 @@ def test_guard_needs_shared_country_or_specific_name():
     assert not grouping.guard_passes("FR", [], [], grouping.StoryCandidate(2, 0.9, "US"))
 
 
+def test_national_charities_without_a_branch_prove_nothing():
+    assert grouping._specific({"salvation army", "salvation army angel tree", "food bank"}) == set()
+    assert grouping._specific({"salvation army of racine"}) == {"salvation army of racine"}
+    assert grouping._branch("regina salvation army") == "regina"
+    assert grouping._branch("salvation army in jefferson city") == "jefferson"
+    assert grouping._branch("nancy ball of the salvation army") is None  # a person
+    assert grouping._branch("humane society of the united states") is None
+
+
+def test_headline_names_the_branch():
+    assert grouping.headline_branch("Racine Salvation Army seeks $70,000") == (
+        "racine salvation army"
+    )
+    assert grouping.headline_branch("Salvation Army of Augusta hands out gifts") == (
+        "salvation army of augusta"
+    )
+    assert grouping.headline_branch("Volunteers at Salvation Army hand out gifts") is None
+    assert grouping.headline_branch("Finding Solutions: Angel Tree brings gifts") is None
+    assert grouping.headline_branch("Massive red kettle donation helps Salvation Army") is None
+
+
+def test_branches_in_different_towns_never_merge():
+    regina = grouping.StoryCandidate(1, 0.93, "CA", set(), {"regina salvation army"})
+    racine = ["salvation army", "salvation army of racine"]
+    assert grouping.different_branches([], racine, regina)
+    assert grouping.choose_story("US", [], racine, [regina], 0.85, 0.82) is None
+    # a shared town, or no town on one side, is no conflict
+    racine_story = grouping.StoryCandidate(2, 0.9, "US", {"racine"}, {"salvation army"})
+    assert not grouping.different_branches([], racine, racine_story)
+    unknown = grouping.StoryCandidate(3, 0.9, "US", set(), {"salvation army angel tree"})
+    assert not grouping.different_branches([], racine, unknown)
+    # sharing only the national name no longer lowers the bar to the entity threshold
+    near = grouping.StoryCandidate(4, 0.83, "US", set(), {"salvation army"})
+    assert grouping.choose_story("US", [], ["salvation army"], [near], 0.85, 0.82) is None
+
+
 def test_choose_story_respects_threshold_and_guard():
     cands = [
         grouping.StoryCandidate(1, 0.95, "FR"),

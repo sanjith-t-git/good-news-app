@@ -51,7 +51,7 @@ from pipeline.fetch.filters import (
 from pipeline.fetch.previews import PreviewFetcher
 from pipeline.models.embed import GROUPING, article_text, embed
 from pipeline.models.good_news import ARTIFACT_DIR, GoodNewsModel, active_model
-from pipeline.models.grouping import StoryCandidate, choose_story, choose_title
+from pipeline.models.grouping import StoryCandidate, choose_story, choose_title, headline_branch
 from pipeline.models.science import (
     ScienceModel,
     active_science_model,
@@ -251,6 +251,12 @@ class StoryWriter:
         country = story_country(r.country_counts, r.outlet, s.title, s.description)
         progress = float(self.progress.predict_proba(s.embedding[None, :])[0])
         resolution = float(self.resolution.predict_proba(s.embedding[None, :])[0])
+        # GDELT often misses a charity's branch that the headline names ("Racine Salvation
+        # Army"); without it, branches in different towns can merge (grouping.different_branches).
+        orgs = r.organizations[:20]
+        branch = headline_branch(s.title)
+        if branch and branch not in orgs:
+            orgs = [*orgs[:19], branch]
         row = {
             "url": normalize_url(r.url),
             "outlet": r.outlet,
@@ -265,7 +271,7 @@ class StoryWriter:
             "gdelt_polarity": r.polarity,
             "themes": r.themes[:60],
             "places": r.places[:20],
-            "organizations": r.organizations[:20],
+            "organizations": orgs,
             "good_news_score": round(s.probability, 4),
             "is_good_news": True,
             "model_version": self.model.version,
@@ -287,7 +293,7 @@ class StoryWriter:
         if category is None and self.topics is not None:
             category = self.topics.topics_for(s.embedding[None, :])[0]
         story_id, is_new = self._group(
-            article_id, s.title, emb, country, r.places, r.organizations, resolution, category
+            article_id, s.title, emb, country, r.places, orgs, resolution, category
         )
         self.db.update("articles", {"story_id": story_id}, id=f"eq.{article_id}")
         if not is_new:

@@ -21,6 +21,7 @@ blocked above the tuned threshold was one of these (docs/model-report.md).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
@@ -92,10 +93,139 @@ ADMIN_REGIONS = frozenset(
 )
 
 
+# Yearly drives that each town's branch runs on its own: two towns' drives are two stories
+# (docs/update-review-guide.md). On the live check of 2026-12-20 these merged Angel Tree stories
+# from Augusta and Ocala, and kettle drives from Regina and Racine.
+_DRIVE_NAMES = "|".join(
+    (
+        r"salvation army",
+        r"angel trees?",
+        r"red kettles?",
+        r"christmas kettles?",
+        r"toys for tots",
+        r"shop with a (?:cop|hero)",
+    )
+)
+_DRIVES = re.compile(rf"\b(?:{_DRIVE_NAMES})\b")
+# These and other charities, programmes and chains with a branch in almost every town: the name
+# alone says nothing about which town a story is in. A named branch ("Salvation Army of Racine",
+# "Regina Salvation Army") still counts. Food banks and the like are not treated as drives:
+# one national gift shared out to many food banks stays one story.
+_NATIONAL_NAMES = "|".join(
+    (
+        _DRIVE_NAMES,
+        r"united way",
+        r"(?:american |canadian |british )?red cross",
+        r"habitat for humanity",
+        r"ronald mcdonald house(?: charities)?",
+        r"boys (?:&|and) girls clubs?",
+        r"feeding america",
+        r"goodwill",
+        r"meals on wheels",
+        r"make-a-wish",
+        r"big brothers big sisters",
+        r"(?:girl|boy) scouts",
+        r"ymca",
+        r"rotary(?: club)?",
+        r"lions clubs?",
+        r"kiwanis(?: club)?",
+        r"knights of columbus",
+        r"food bank",
+        r"humane society",
+        r"marine corps(?: reserve)?",
+        r"walmart(?: supercentre| supercenter)?",
+        r"petsmart",
+        r"sam club",
+    )
+)
+_NATIONAL = re.compile(rf"\b(?:{_NATIONAL_NAMES})\b")
+# Words around a national name that are not a place: "Salvation Army Red Kettle campaign".
+# fmt: off
+_FILLER = frozenset({
+    "the", "a", "an", "of", "in", "at", "for", "and", "annual", "local", "area", "regional",
+    "community", "national", "international", "greater", "county", "city", "program",
+    "programme", "campaign", "center", "centre", "chapter", "family", "thrift", "store", "drive",
+    "appeal", "maj", "major", "capt", "captain", "inc", "corps", "branch", "office",
+})
+# fmt: on
+
+
+def _branch(name: str) -> str | None:
+    """The town of a national charity's branch, if the name gives one: "salvation army of
+    racine" and "regina salvation army" give racine and regina; "salvation army angel tree"
+    gives none. Names of the form "x of the salvation army" are people, not branches."""
+    m = _NATIONAL.search(name)
+    if not m:
+        return None
+    after = _NATIONAL.sub(" ", name[m.end() :])
+    before = name[: m.start()].strip()
+    words: list[str] = []
+    of = re.match(r"\s*(?:of|in)\s+(.+)", after)
+    if of:
+        words = of.group(1).split()
+    elif before and not re.search(r"\b(?:of|the|for|from|with|by|and|to)$", before):
+        words = before.split()
+    branch = " ".join(w for w in words if w not in _FILLER and len(w) > 2)
+    return branch if branch and branch not in GENERIC_NAMES else None
+
+
+# A branch named in a headline: up to two capitalized words right before the name, or "of" or
+# "in" and a capitalized place right after it.
+_TITLE_BEFORE = re.compile(rf"(?:^|[^\w'’])((?:[A-Z][\w'’.-]*\s){{1,2}})((?i:{_NATIONAL_NAMES}))\b")
+_TITLE_AFTER = re.compile(
+    rf"\b((?i:{_NATIONAL_NAMES}))\s+(?:of|in)\s+([A-Z][\w.-]*(?:\s[A-Z][\w.-]*)?)"
+)
+
+
+def headline_branch(title: str) -> str | None:
+    """A branch the headline names when GDELT's organizations do not: "Guilford Salvation Army
+    Angel Tree program photos" gives "guilford salvation army". Only capitalized words count,
+    and the name itself must be capitalized, so "Volunteers at Salvation Army", "Finding
+    Solutions: Angel Tree" and "Massive red kettle donation" give none."""
+    for m in _TITLE_BEFORE.finditer(title):
+        if m.group(2)[0].isupper():
+            name = f"{m.group(1)}{m.group(2)}".lower()
+            if _branch(name):
+                return name
+    m = _TITLE_AFTER.search(title)
+    if m and m.group(1)[0].isupper() and _branch(m.group(0).lower()):
+        return m.group(0).lower()
+    return None
+
+
+def is_national(name: str) -> bool:
+    """A national charity or chain named without a branch."""
+    return bool(_NATIONAL.search(name)) and _branch(name) is None
+
+
 def _specific(names: Iterable[str]) -> set[str]:
     return {
-        n for n in names if n and n not in GENERIC_NAMES and n not in ADMIN_REGIONS and len(n) > 2
+        n
+        for n in names
+        if n
+        and n not in GENERIC_NAMES
+        and n not in ADMIN_REGIONS
+        and len(n) > 2
+        and not is_national(n)
     }
+
+
+def different_branches(places: Iterable[str], orgs: Iterable[str], cand: StoryCandidate) -> bool:
+    """Both sides are about the same yearly drive, both say where, and the places differ: two
+    towns' drives, however alike they read."""
+    orgs, cand_orgs = list(orgs), list(cand.organizations)
+    found = {m.group(0) for o in orgs for m in [_DRIVES.search(o)] if m}
+    if not found & {m.group(0) for o in cand_orgs for m in [_DRIVES.search(o)] if m}:
+        return False
+    here = {b for o in orgs if (b := _branch(o))} | _specific(
+        p for p in places if not _NATIONAL.search(p)
+    )
+    there = {b for o in cand_orgs if (b := _branch(o))} | _specific(
+        p for p in cand.places if not _NATIONAL.search(p)
+    )
+    # Compared word by word, so "jefferson" and "jefferson city" count as the same place.
+    words = lambda names: {w for n in names for w in n.split() if w not in _FILLER}  # noqa: E731
+    return bool(here) and bool(there) and not words(here) & words(there)
 
 
 def guard_passes(
@@ -129,6 +259,8 @@ def choose_story(
     for cand in sorted(candidates, key=lambda c: -c.similarity):
         if cand.similarity < low:
             break
+        if different_branches(places, orgs, cand):
+            continue
         if cand.similarity >= threshold and guard_passes(country, places, orgs, cand):
             return cand.story_id
         if entity_threshold is not None and shares_entity(places, orgs, cand):

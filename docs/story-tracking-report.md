@@ -82,6 +82,28 @@ Two details matter:
 In the live pipeline the stored story vector is now the first article's embedding and is no
 longer updated. The story headline is still chosen against the average of all its articles.
 
+**Branches of nationwide charities (2026-12-20).** The live check of the first two days found
+four stories that merged different towns' Salvation Army drives: Angel Trees in Augusta and
+Ocala, kettle drives in Regina and Racine. "Salvation Army" or "Angel Tree" counted as a shared
+specific organization, which let articles join at the lower 0.82 bar, and it also let a
+Canadian story pass the different-country check. Now:
+- nationwide charities, programmes and chains named without a branch (Salvation Army, Angel
+  Tree, Toys for Tots, United Way, food bank, Walmart and others) are not specific names;
+- a named branch ("Salvation Army of Racine", "Regina Salvation Army"), from GDELT's
+  organizations or from the headline, still is;
+- for yearly drives that each town runs on its own (Salvation Army, Angel Tree, kettle drives,
+  Toys for Tots, Shop with a Cop), two sides whose branches or places share no word never join,
+  however alike they read. Food banks are left out of this on purpose: one national gift shared
+  out to many food banks stays one story.
+
+Replayed on all 328 live articles with their stored vectors (the old rule reproduces 270 of the
+271 live groups), the new rule splits 5 mixed groups and makes no other change: the four above,
+and a Buffalo toy shop and a San Diego workshop that had joined Pottstown's toy giveaway. Every
+split is right on reading, and MacKenzie Scott's food bank gift stays one story. Two mixes
+remain because one side names no town (a Manatee County handout with a Palm Beach Angel Tree
+story, Morgantown with Pottstown); the reviewer now checks recent joins for those (section 7).
+On the labeled follow-ups nothing changes: 146 joins at 0.89 precision before and after.
+
 ## 3. Update and resolution signals
 
 **Progress and resolution classifiers** (`pipeline/models/train_stages.py`): logistic
@@ -342,6 +364,11 @@ day that have only one article, compares each with its nearest earlier stories, 
 article into the right story when it is clearly the same effort (`review_queue groups` and
 `move`). A moved article that comes 12 hours or more after the story's previous article becomes
 a proposed update, which the same run then reviews.
+
+**Joins too (2026-12-20).** The reviewer first saw only one-article stories, so an article the
+pipeline joined wrongly stayed in its story. It now also checks articles that joined an existing
+story in the last 36 hours (`review_queue joins`), confirms them (`fine`) or splits a wrong one
+into a story of its own (`split`), which is logged with the moves.
 
 ## 8. Reproducing
 

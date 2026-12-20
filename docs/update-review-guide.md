@@ -25,12 +25,34 @@ drive, another company's donation), the same place or organisation but a differe
 an unrelated programme with a similar name. Topic and wording are not enough. When unsure,
 leave it: a wrong grouping is worse than a missed one.
 
+**A yearly drive that every town runs on its own is a story per town.** The Salvation Army's
+Angel Tree and kettle campaigns, Toys for Tots, Shop with a Cop, food bank and toy drives: each
+town's branch is a separate story, even when the headlines read alike. This differs from one
+gift shared out: a single national grant and one food bank's part of it stay together.
+
     python -m pipeline.jobs.review_queue move 456 78 --note "Same rural health fund, Wyoming share"
     python -m pipeline.jobs.review_queue keep 91
 
 A move is refused if the one-article story already has followers or the target is closed.
 A moved article that arrives 12 hours or more after the story's previous article becomes a
 proposed update, so list the update queue after grouping.
+
+## Then: recent joins
+
+The pipeline also adds articles to existing stories by itself, and sometimes wrongly.
+`python -m pipeline.jobs.review_queue joins` lists articles from the last 36 hours that joined
+an existing story, each with the story's first headline and its latest four. For each one,
+decide whether it is the same story, by the rules above.
+
+    python -m pipeline.jobs.review_queue fine 512
+    python -m pipeline.jobs.review_queue split 513 --note "Ocala branch, not Augusta"
+
+`split` gives the article a new story of its own, rejects any pending update that included
+it, and clears the old story's text so it is written again from the right articles. It is
+refused for the story's first article (it anchors the story; split the others instead), for a
+finished or closed story, and for an article in an approved update. Most joins are right: when
+the headlines and previews agree on the place and the event, mark it `fine` without opening
+the article.
 
 ## The question
 
