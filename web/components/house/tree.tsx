@@ -6,7 +6,7 @@ import { heightOf, place, type View } from "./parts";
 
 type Enter = (key: string, from: Element) => void;
 
-function Houses({ rooms, ground, onEnter }: View & { onEnter?: Enter }) {
+function Houses({ rooms, ground, onEnter }: View & { onEnter: Enter }) {
   const [nextX, nextY] = place(rooms.length, ground);
   return (
     <>
@@ -20,7 +20,6 @@ function Houses({ rooms, ground, onEnter }: View & { onEnter?: Enter }) {
       {rooms.map((room, i) => {
         const [x, y] = place(i, ground);
         const cabin = <Cabin room={room} x={x} y={y} i={i} />;
-        if (!onEnter) return <g key={room.key}>{cabin}</g>;
         return (
           <g
             key={room.key}
@@ -54,15 +53,15 @@ function Houses({ rooms, ground, onEnter }: View & { onEnter?: Enter }) {
   );
 }
 
-/** The tree as one drawing. With `onEnter` it is the close one, as wide as the screen and much
- * taller, and its houses can be tapped. Without, all of it fits on the screen. */
-export function Tree({ rooms, look, onEnter }: { rooms: Room[]; look: TimeOfDay; onEnter?: Enter }) {
+/** The tree as one drawing. The far one fits on the screen as a whole. The near one is as wide as the
+ * screen and much taller. In both, a tap on a month's house goes in. */
+export function Tree({ rooms, look, near = false, onEnter }: { rooms: Room[]; look: TimeOfDay; near?: boolean; onEnter: Enter }) {
   const { Sky: InSky, SkyLive, Back, Front, Live } = LOOKS[look];
   const height = heightOf(rooms.length);
   const view = { rooms, height, ground: height - 210 };
   const box = `0 0 390 ${height}`;
   return (
-    <div className={onEnter ? "tree tree-near" : "tree tree-far"} style={{ "--tall": height } as React.CSSProperties}>
+    <div className={near ? "tree tree-near" : "tree tree-far"} style={{ "--tall": height } as React.CSSProperties}>
       <div className="tree-in">
         <svg viewBox={box} aria-hidden="true">
           <Sky ground={view.ground} height={height} />
@@ -71,7 +70,7 @@ export function Tree({ rooms, look, onEnter }: { rooms: Room[]; look: TimeOfDay;
         <div aria-hidden="true" className="tree-live">
           <SkyLive {...view} />
         </div>
-        <svg viewBox={box} role={onEnter && "group"} aria-label={onEnter && "Rooms by month"} aria-hidden={!onEnter || undefined}>
+        <svg viewBox={box} role="group" aria-label="Rooms by month">
           <Back {...view} />
           <Houses {...view} onEnter={onEnter} />
           <Front {...view} />

@@ -150,6 +150,22 @@ test("reels show one story at a time, load more, and open from the picture", asy
   await expect(page).toHaveURL(new RegExp(`${address}$`));
 });
 
+test("completed stories wait at the end of Following, with Keep on the left", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("goody.following", "[124,2,1]"));
+  await page.goto("/following");
+  const cards = page.getByRole("article");
+  await expect(cards.getByRole("heading")).toHaveText([/^Village clinic/, /^Sea turtle/, /^Town library.* 25$/]);
+  const keep = page.getByRole("button", { name: /^Keep in your treehouse/ });
+  await expect(keep).toHaveCount(1);
+  const [left, right] = [(await keep.boundingBox())!, (await cards.last().getByRole("button", { name: /^Follow: / }).boundingBox())!];
+  expect(left.x + left.width).toBeLessThan(right.x);
+  expect(left.x - (await cards.last().boundingBox())!.x).toBeLessThan(20);
+  await keep.click();
+  await expect(keep).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => localStorage.getItem("goody.kept"))).toContain('"id":124');
+  await expect(cards).toHaveCount(3);
+});
+
 test("following makes a sound, and so does changing page or topic", async ({ page }) => {
   await page.addInitScript(() => {
     const start = OscillatorNode.prototype.start;

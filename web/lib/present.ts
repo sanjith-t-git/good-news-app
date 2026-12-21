@@ -273,6 +273,9 @@ export const isCompleted = (s: { status: StoryStatus; complete: boolean | null }
 export const standingOf = (s: { status: StoryStatus; complete: boolean | null }): Standing =>
   isCompleted(s) ? COMPLETED : STANDING[s.status];
 
+/** Nothing more will happen in it, whichever way it ended. */
+export const isOver = (s: { status: StoryStatus; complete: boolean | null }) => standingOf(s).step === 3;
+
 export const STANDING: Record<StoryStatus, { step: 1 | 2 | 3; name: string; note: string }> = {
   new: { step: 1, name: "just started", note: "When something new happens, it will show up here." },
   developing: { step: 2, name: "developing", note: "It's moving. New steps are added as they happen." },

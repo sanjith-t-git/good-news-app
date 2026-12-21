@@ -4,28 +4,26 @@ import { play } from "@/lib/sound";
 import { Tree } from "./tree";
 import { makeZoom, watchPinch, type Zoom } from "./zoom";
 
-// Where the reader was, for when they come out of a room.
+// Where the reader was, for when they come back from a story.
 let spot: number | null = null;
-let lastRoom: string | null = null;
-
-export const leftRoom = (key: string) => {
-  lastRoom = key;
-};
 export const forgetSpot = () => {
-  spot = lastRoom = null;
+  spot = null;
 };
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** The tree from its two distances: the whole of it, and close up, where it scrolls. */
+/** The tree from its two distances: the whole of it, and close up, where it scrolls. It stays where it
+ * is while the reader is in a room, which lies on top. */
 export function Climb(p: {
   rooms: Room[];
   look: TimeOfDay;
   closer: boolean;
+  /** The month whose room lies on top of the tree. */
+  room: string | null;
   onZoom: (closer: boolean) => void;
   onEnter: (key: string, from: Element) => void;
 }) {
-  const { rooms, look, closer } = p;
+  const { rooms, look, closer, room } = p;
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const zoom = useRef<Zoom | null>(null);
@@ -38,13 +36,7 @@ export function Climb(p: {
   const start = useEffectEvent(() => {
     const el = scroller.current!;
     zoom.current = makeZoom(box.current!, closer);
-    if (!closer) return;
-    el.scrollTop = spot ?? el.scrollHeight;
-    const house = lastRoom && el.querySelector(`[data-room="${lastRoom}"]`);
-    if (!house) return;
-    const [a, b] = [house.getBoundingClientRect(), el.getBoundingClientRect()];
-    const size = b.height / el.clientHeight; // the view may still be moving, and bigger than it will be
-    if (a.top < b.top || a.bottom > b.bottom) el.scrollTop += (a.top + a.bottom - b.top - b.bottom) / 2 / size;
+    if (closer) el.scrollTop = spot ?? el.scrollHeight;
   });
 
   useLayoutEffect(() => {
@@ -55,6 +47,20 @@ export function Climb(p: {
       zoom.current?.hold();
     };
   }, []);
+
+  // Behind the room, the tree moves along to that month's house, so that coming out ends there. A
+  // house that was tapped is in view already, and the tree must not move while it can still be seen.
+  const covered = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    const before = covered.current;
+    covered.current = room;
+    const el = scroller.current!;
+    const house = room && room !== before && before !== null && el.querySelector(`[data-room="${room}"]`);
+    if (!house) return;
+    const [a, b] = [house.getBoundingClientRect(), el.getBoundingClientRect()];
+    if (a.top < b.top || a.bottom > b.bottom) el.scrollTop += (a.top + a.bottom - b.top - b.bottom) / 2;
+  }, [room]);
+
   // The button changes the address first, and the view follows. After a quick pinch in and out, an
   // older address can still arrive here late, so it only counts while it is the current one.
   useEffect(() => {
@@ -63,21 +69,22 @@ export function Climb(p: {
 
   return (
     <div ref={box} data-sound className="climb">
-      <button
-        type="button"
-        inert={closer}
-        className="absolute inset-0 block size-full"
-        onClick={(e) => {
-          const { top, height } = e.currentTarget.getBoundingClientRect();
-          zoom.current?.aim(e.detail ? e.clientY - top : height / 2);
-          play("tick");
-          zoom.current?.go(1, calm());
-          p.onZoom(true);
-        }}
-      >
-        <span className="sr-only">Look closer at your rooms</span>
-        <Tree rooms={rooms} look={look} />
-      </button>
+      <div inert={closer} className="absolute inset-0">
+        {/* Behind the houses. The drawing lets every tap beside them through to it. */}
+        <button
+          type="button"
+          aria-label="Look closer at your rooms"
+          className="absolute inset-0 block size-full"
+          onClick={(e) => {
+            const { top, height } = e.currentTarget.getBoundingClientRect();
+            zoom.current?.aim(e.detail ? e.clientY - top : height / 2);
+            play("tick");
+            zoom.current?.go(1, calm());
+            p.onZoom(true);
+          }}
+        />
+        <Tree rooms={rooms} look={look} onEnter={p.onEnter} />
+      </div>
       <div
         ref={scroller}
         inert={!closer}
@@ -87,7 +94,7 @@ export function Climb(p: {
         }}
         className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none]"
       >
-        <Tree rooms={rooms} look={look} onEnter={p.onEnter} />
+        <Tree rooms={rooms} look={look} near onEnter={p.onEnter} />
       </div>
     </div>
   );

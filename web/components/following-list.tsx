@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAccount } from "@/lib/account";
 import { dropFollow, putBackFollow, useFollows } from "@/lib/follows";
-import { timeAgo } from "@/lib/present";
+import { HOUSE_OPEN } from "@/lib/house-open";
+import { isCompleted, isOver, timeAgo } from "@/lib/present";
 import { followFeedback } from "@/lib/sound";
 import type { Card } from "@/lib/stories";
 import { Art } from "./art";
 import { BellButton } from "./notify";
 import { FollowButton } from "./follow-button";
+import { KeepButton } from "./story-action";
 import { FeedSkeleton, Meta, Notice, Track } from "./story-bits";
 
 type Loaded = { cards: Card[]; now: number; asked: string };
@@ -185,7 +187,9 @@ export function FollowingList() {
   if (!follows || !loaded) return <FeedSkeleton />;
 
   const byId = new Map(loaded.cards.map((s) => [s.id, s]));
-  const shown = follows.flatMap((id) => byId.get(id) ?? []);
+  const found = follows.flatMap((id) => byId.get(id) ?? []);
+  // What can still move comes first. Within both halves the newest follow is on top.
+  const shown = [...found.filter((s) => !isOver(s)), ...found.filter(isOver)];
   return (
     <>
       {shown.map((s) => (
@@ -209,7 +213,12 @@ export function FollowingList() {
           </div>
           <Track status={s.status} complete={s.complete} />
           <div className="flex items-center justify-end gap-2.5">
-            <BellButton id={s.id} title={s.title} />
+            {HOUSE_OPEN && (isCompleted(s) || s.status === "resolved") && (
+              <span className="mr-auto">
+                <KeepButton id={s.id} title={s.title} />
+              </span>
+            )}
+            {!isOver(s) && <BellButton id={s.id} title={s.title} />}
             <FollowButton id={s.id} title={s.title} onUnfollow={() => void unfollow(s.id)} />
           </div>
         </article>

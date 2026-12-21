@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const view = (page: Page, zoom: "whole" | "close") => expect(page.locator(".climb")).toHaveAttribute("data-zoom", zoom);
+/** A month's house, in the one of the two drawings that is in use. */
+const month = (page: Page, name: RegExp) => page.locator(".climb > :not([inert])").getByRole("button", { name });
 async function closer(page: Page) {
-  await page.getByRole("button", { name: "Look closer at your rooms" }).click();
+  await page.getByRole("button", { name: "Look closer at your rooms" }).click({ position: { x: 8, y: 300 } });
   await view(page, "close");
 }
 
@@ -23,7 +25,7 @@ test("walking into the house, finding a souvenir and reading its story", async (
   await page.goto("/house");
   await expect(page.getByRole("heading", { level: 1, name: "Your treehouse" })).toBeVisible();
   await closer(page);
-  await page.getByRole("button", { name: /^June: / }).click();
+  await month(page, /^June: /).click();
   await expect(page.getByRole("heading", { level: 1, name: "June" })).toBeVisible();
 
   const shelf = page.getByRole("region", { name: "Jun 8–14" });
@@ -40,13 +42,13 @@ test("walking into the house, finding a souvenir and reading its story", async (
 test("other months, the way out, and the phone's back button", async ({ page }) => {
   await page.goto("/house");
   await closer(page);
-  await page.getByRole("button", { name: /^June: / }).click();
+  await month(page, /^June: /).click();
   const title = (name: string) => expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await title("June");
   await expect(page.getByRole("button", { name: "Next month" })).toBeDisabled();
   await page.getByRole("button", { name: "Month before" }).click();
   await title("May");
-  await expect(page.locator(".place")).toHaveCount(1);
+  await expect(page.locator(".month")).toHaveCount(1);
 
   // A busy week slides sideways inside its shelf and never widens the page.
   const last = page.getByRole("region", { name: "May 8–14" }).getByRole("button").last();
@@ -56,10 +58,10 @@ test("other months, the way out, and the phone's back button", async ({ page }) 
 
   await page.getByRole("button", { name: "Back to the tree" }).click();
   await title("Your treehouse");
-  await expect(page.locator(".place")).toHaveCount(1);
+  await expect(page.locator(".month")).toHaveCount(0);
   // The house that was just left is the one in view.
-  await expect(page.getByRole("button", { name: /^May: / })).toBeInViewport();
-  await page.getByRole("button", { name: /^April: / }).click();
+  await expect(month(page, /^May: /)).toBeInViewport();
+  await month(page, /^April: /).click();
   await title("April");
   await page.goBack();
   await title("Your treehouse");
@@ -70,22 +72,20 @@ test("a room opened by its address leads back out", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "March" })).toBeVisible();
   await page.getByRole("button", { name: "Back to the tree" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your treehouse" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^March: / })).toBeInViewport();
+  await expect(month(page, /^March: /)).toBeInViewport();
 });
 
-test("the whole tree is in view, and a tap goes to the close view at that spot", async ({ page }) => {
+test("the whole tree is in view, and a tap beside the houses goes to the close view at that spot", async ({ page }) => {
   await page.goto("/house");
   await view(page, "whole");
   const box = (await page.locator(".climb").boundingBox())!;
   const tree = (await page.locator(".tree-far").boundingBox())!;
   expect(tree.height).toBeCloseTo(box.height, 0);
 
-  // A tap anywhere only comes closer. It never opens a door or a room.
-  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.36);
-  expect(await page.evaluate(() => document.getAnimations().some((a) => (a.effect as KeyframeEffect).target?.hasAttribute("data-door")))).toBe(false);
+  await page.mouse.click(box.x + 8, box.y + box.height * 0.36);
   await view(page, "close");
-  await expect(page.getByRole("button", { name: /^June: / })).toBeInViewport();
-  await expect(page.getByRole("button", { name: /^January: / })).not.toBeInViewport();
+  await expect(month(page, /^June: /)).toBeInViewport();
+  await expect(month(page, /^January: /)).not.toBeInViewport();
 
   await page.getByRole("button", { name: "See the whole tree" }).click();
   await view(page, "whole");
@@ -190,31 +190,55 @@ test("a pinch has its own damp sound, one for each way, and a tap ticks", async 
   expect(await heard()).toEqual([2400, 1000, 1000]);
 });
 
-test("the tree doesn't come back for a moment once the reader is in a room", async ({ page }) => {
+test("a month opens straight from the whole tree, and closes back onto it", async ({ page }) => {
+  await page.goto("/house");
+  await view(page, "whole");
+  for (const leave of [() => page.getByRole("button", { name: "Back to the tree" }).click(), () => page.goBack()]) {
+    await month(page, /^March: /).click();
+    await expect(page.getByRole("heading", { level: 1, name: "March" })).toBeVisible();
+    await view(page, "whole");
+    await leave();
+    await expect(page.getByRole("heading", { level: 1, name: "Your treehouse" })).toBeVisible();
+    await expect(page).toHaveURL(/\/house$/);
+    await expect(page.locator(".month")).toHaveCount(0);
+    await view(page, "whole");
+  }
+});
+
+test("a room opens and closes over a tree that stays exactly where it is", async ({ page }) => {
   await page.goto("/house");
   await closer(page);
+  await page.evaluate(() => Object.assign(document.querySelector(".tree-near")!, { same: true }));
   const watch = () =>
     page.evaluate(
       () =>
-        new Promise<{ name: string; seen: number[] }>((done) => {
-          const seen: number[] = [];
+        new Promise<{ name: string; seen: number[]; tops: number[]; most: number; same: boolean }>((done) => {
+          const [seen, tops]: number[][] = [[], []];
           let name = "";
+          let most = 0;
+          const tree = () => document.querySelector<HTMLElement & { same?: boolean }>(".tree-near")!;
           const look = () => {
-            const leaving = document.querySelector<HTMLElement>('.place[data-move^="from-"]');
-            if (leaving) {
-              name = getComputedStyle(leaving).animationName;
-              seen.push(Number(getComputedStyle(leaving).opacity));
-            } else if (seen.length) return done({ name, seen });
+            const room = document.querySelector<HTMLElement>(".month[data-move]");
+            if (room) {
+              const now = getComputedStyle(room);
+              name = now.animationName;
+              seen.push(Number(now.opacity));
+              tops.push(tree().getBoundingClientRect().top);
+              most = Math.max(most, new DOMMatrix(now.transform).a);
+            } else if (seen.length) return done({ name, seen, tops, most, same: tree().same === true });
             requestAnimationFrame(look);
           };
           look();
         }),
     );
-  for (const [button, animation] of [[/^June: /, "walk-up"], ["Back to the tree", "shrink-away"]] as const) {
-    const [move] = await Promise.all([watch(), page.getByRole("button", { name: button }).click()]);
+  for (const [button, animation, way] of [[/^June: /, "room-open", 1], ["Back to the tree", "room-close", -1]] as const) {
+    const [move] = await Promise.all([watch(), (typeof button === "string" ? page.getByRole("button", { name: button }) : month(page, button)).click()]);
     expect(move.name).toBe(animation);
     expect(move.seen.length).toBeGreaterThan(5);
-    for (let i = 1; i < move.seen.length; i++) expect(move.seen[i]).toBeLessThanOrEqual(move.seen[i - 1]);
+    for (let i = 1; i < move.seen.length; i++) expect((move.seen[i] - move.seen[i - 1]) * way).toBeGreaterThanOrEqual(0);
+    expect(new Set(move.tops).size).toBe(1);
+    expect(move.most).toBeLessThanOrEqual(1);
+    expect(move.same).toBe(true);
   }
 });
 
@@ -225,8 +249,7 @@ test("a completed story can be kept, and then stands in this month's room", asyn
   await keep.click();
   await expect(keep).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "House" }).click();
-  await closer(page);
-  await page.getByRole("button", { name: /: 1 kept$/ }).click();
+  await month(page, /: 1 kept$/).click();
   await page.getByRole("button", { name: /Town library opens reading room number 25/ }).click();
   await expect(page.getByRole("dialog").getByRole("link", { name: "Read the story" })).toHaveAttribute("href", "/story/124");
 });

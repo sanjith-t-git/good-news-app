@@ -9,7 +9,7 @@ import { play } from "@/lib/sound";
 import { markListSeen } from "@/lib/visit";
 import { Icon } from "../icons";
 import { Sheet } from "../sheet";
-import { Climb, forgetSpot, leftRoom } from "./climb";
+import { Climb, forgetSpot } from "./climb";
 import { LOOKS } from "./looks";
 import { MonthRoom } from "./month-room";
 import { pictureOf, ThingPicture } from "./thing";
@@ -20,7 +20,7 @@ import { pictureOf, ThingPicture } from "./thing";
 const TREE = "tree";
 const addressOf = (at: string) => (at ? `/house?in=${at}` : "/house");
 
-/** How the next place appears: closer, further away, or beside this one. */
+/** How a room comes or goes: it opens over the tree, closes again, or slides in beside another one. */
 type Way = "in" | "out" | "next" | "before";
 type Step = { to: string; way: Way; origin: string };
 
@@ -87,12 +87,23 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
   const asked = params.get("in") ?? "";
   const room = rooms.some((r) => r.key === asked) ? asked : null;
   const at = room ?? (asked === TREE ? TREE : "");
-  const where = room ?? TREE; // both views of the tree are one place
+  // Which of the two views of the tree is behind the room, and is there again on the way out.
+  const [closer, setCloser] = useState(at !== "");
+  if (!room && closer !== (at === TREE)) setCloser(at === TREE);
 
   const [step, setStep] = useState<Step | null>(null);
-  // The place being left stays on screen until it has moved out of the way.
-  const [shown, setShown] = useState<{ where: string; leaving: string | null }>({ where, leaving: null });
-  if (shown.where !== where) setShown({ where, leaving: step?.to === at ? shown.where : null });
+  // The tree is always there, and rooms open on top of it. Nothing big has to be drawn while something
+  // moves, which is what made phones flicker. A room being left stays until it has gone.
+  const [shown, setShown] = useState<{ room: string | null; leaving: string | null; moving: boolean }>({
+    room,
+    leaving: null,
+    moving: false,
+  });
+  if (shown.room !== room) {
+    const moving = step?.to === at;
+    setShown({ room, leaving: moving ? shown.room : null, moving });
+  }
+  const still = { room, leaving: null, moving: false };
 
   // /house?look=night shows another time of the day, to check the drawing.
   const [chosen] = useState(() => (Object.keys(LOOKS) as TimeOfDay[]).find((name) => name === params.get("look")));
@@ -101,15 +112,11 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
 
   const house = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDialogElement>(null);
-  const opening = useRef(false); // a door is swinging, so a second tap has nothing to add
   const [picked, setPicked] = useState<Thing | null>(null);
   // The spot each place was entered at, to step back out of the same one.
   const [entered, setEntered] = useState<Record<string, string>>({});
 
-  // Coming out of a room ends at that month's house. Coming from anywhere else starts afresh.
-  useEffect(() => {
-    if (room) leftRoom(room);
-  }, [room]);
+  // Coming back from another page starts afresh.
   useEffect(
     () => () => {
       if (!new URLSearchParams(location.search).has("in")) forgetSpot();
@@ -124,7 +131,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
 
   const move = (to: string, way: Way, from = "50% 60%") => {
     // A tap during a move ends that move and starts the next one.
-    if (shown.leaving !== null) setShown({ where, leaving: null });
+    if (shown.moving) setShown(still);
     const spot = way === "in" ? from : entered[at];
     if (way !== "out") setEntered({ ...entered, [to]: spot ?? from });
     setStep(calm() ? null : { to, way, origin: spot ?? from });
@@ -141,40 +148,14 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
     if (location.pathname + location.search !== address) history.replaceState(null, "", address);
   };
 
-  const enter = async (to: string, el: Element) => {
-    if (!house.current || opening.current) return;
-    opening.current = true;
+  const enter = (to: string, el: Element) => {
+    if (!house.current || room) return;
     play("tick");
-    const spot = middleOf(el, house.current);
-    const door = el.querySelector("[data-door]");
-    if (door && !calm()) {
-      const swing = door.animate([{ transform: "none" }, { transform: "scaleX(0.12)" }], {
-        duration: 360,
-        easing: "ease-in-out",
-        fill: "forwards",
-      });
-      await swing.finished.catch(() => {});
-      // The tree is kept while the reader is inside, so the door has to be shut again.
-      setTimeout(() => swing.cancel(), 800);
-    }
-    opening.current = false;
-    move(to, "in", spot);
+    move(to, "in", middleOf(el, house.current));
   };
 
-  const place = (here: string) => {
-    if (!look) return null; // the reader's clock isn't known yet
-    if (here === TREE) {
-      return (
-        <Climb
-          rooms={rooms}
-          look={look}
-          closer={at !== ""}
-          onZoom={zoomTo}
-          onEnter={(key, el) => void enter(key, el)}
-        />
-      );
-    }
-    const month = rooms.find((r) => r.key === here);
+  const inside = (key: string) => {
+    const month = rooms.find((r) => r.key === key);
     return (
       month && (
         <MonthRoom
@@ -192,23 +173,28 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
 
   const index = rooms.findIndex((r) => r.key === room);
   const title = room ? monthName(room) : "Your treehouse";
-  const line = hint && (room || !at) ? hint : room ? tally(rooms[index].weeks.flat()) : at ? "Tap a month to go in" : "Tap or pinch to look closer";
+  const line = hint && (room || !at) ? hint : room ? tally(rooms[index].weeks.flat()) : at ? "Tap a month to go in" : "Tap a month, or pinch closer";
 
   return (
-    <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.leaving !== null || undefined} style={{ "--origin": step?.origin ?? "50% 60%" } as CSSProperties}>
-      {[shown.leaving, shown.where].map(
-        (here, i) =>
-          here !== null && (
+    <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.moving || undefined} style={{ "--origin": step?.origin ?? "50% 60%" } as CSSProperties}>
+      {look && (
+        <div inert={room !== null} className="place" data-behind={(room !== null && !shown.moving) || undefined}>
+          <Climb rooms={rooms} look={look} closer={closer} room={room} onZoom={zoomTo} onEnter={enter} />
+        </div>
+      )}
+      {[shown.leaving, shown.room].map(
+        (key, i) =>
+          key !== null && (
             <div
-              key={here}
+              key={key}
               inert={i === 0}
-              className="place"
-              data-move={shown.leaving !== null ? `${i ? "to" : "from"}-${step?.way}` : undefined}
+              className="place month"
+              data-move={shown.moving ? `${i ? "to" : "from"}-${step?.way}` : undefined}
               onAnimationEnd={(e) => {
-                if (i === 0 && e.target === e.currentTarget) setShown({ where, leaving: null });
+                if (e.target === e.currentTarget) setShown(still);
               }}
             >
-              {place(here)}
+              {inside(key)}
             </div>
           ),
       )}
@@ -221,7 +207,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
             className={ROUND}
             onClick={() => {
               play("tick");
-              if (room) move(TREE, "out");
+              if (room) move(closer ? TREE : "", "out");
               else zoomTo(false);
             }}
           >

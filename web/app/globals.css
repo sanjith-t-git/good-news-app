@@ -459,46 +459,39 @@
     inset: 0;
     overflow: hidden;
   }
-  .place[data-move] {
-    /* Written out, because the build turns a short form without a name into "none". */
-    animation-duration: 560ms;
-    animation-timing-function: cubic-bezier(0.45, 0.05, 0.25, 1);
-    animation-fill-mode: both;
-    transform-origin: var(--origin);
+  /* A room keeps its own layer for as long as it is there. Making and dropping one shows on a phone as
+     a blink. It also never gets bigger than it is drawn, so it needs no second drawing. */
+  .month {
     will-change: transform, opacity;
   }
-  .place[data-move="from-in"] {
-    z-index: 1;
-    animation-name: walk-up;
+  .month[data-move] {
+    /* Written out, because the build turns a short form without a name into "none". */
+    animation-duration: 280ms;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+    animation-fill-mode: both;
+    transform-origin: var(--origin);
   }
-  .place[data-move="to-in"] {
-    transform-origin: 50% 60%;
-    animation-name: walk-in;
+  .month[data-move="to-in"] {
+    animation-name: room-open;
   }
-  .place[data-move="from-out"] {
-    z-index: 1;
-    animation-name: shrink-away;
+  .month[data-move="from-out"] {
+    animation-name: room-close;
   }
-  .place[data-move="to-out"] {
-    animation-name: step-back;
-  }
-  .place[data-move$="-in"] {
-    animation-duration: 672ms;
-  }
-  .place[data-move$="-next"],
-  .place[data-move$="-before"] {
+  .month[data-move$="-next"],
+  .month[data-move$="-before"] {
     animation-duration: 320ms;
+    animation-timing-function: cubic-bezier(0.45, 0.05, 0.25, 1);
   }
-  .place[data-move="from-next"] {
+  .month[data-move="from-next"] {
     animation-name: leave-left;
   }
-  .place[data-move="to-next"] {
+  .month[data-move="to-next"] {
     animation-name: come-right;
   }
-  .place[data-move="from-before"] {
+  .month[data-move="from-before"] {
     animation-name: leave-right;
   }
-  .place[data-move="to-before"] {
+  .month[data-move="to-before"] {
     animation-name: come-left;
   }
   .house-bar {
@@ -563,8 +556,13 @@
     transform-origin: 50% 0;
     will-change: transform;
   }
+  /* Only its houses can be tapped. Everything beside them brings the view closer. */
   .tree-far {
     --u: calc(100cqh / var(--tall));
+    pointer-events: none;
+  }
+  .tree-far [data-room] {
+    pointer-events: auto;
   }
   .tree-near {
     --u: calc(100cqw / 390);
@@ -597,6 +595,7 @@
   }
   /* Only the drawing that is being looked at moves, and neither does while the view does. */
   [data-moving] .live,
+  [data-behind] .live,
   [data-zoom="moving"] .live,
   [data-zoom="whole"] .tree-near .live,
   [data-zoom="close"] .tree-far .live {
@@ -867,29 +866,16 @@ html:has(dialog[open]) {
     transform: scale(0);
   }
 }
-@keyframes walk-up {
-  45% {
-    opacity: 1;
+@keyframes room-open {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
   }
+}
+@keyframes room-close {
   to {
     opacity: 0;
-    transform: scale(4.2);
-  }
-}
-@keyframes walk-in {
-  from {
-    transform: scale(0.82);
-  }
-}
-@keyframes shrink-away {
-  to {
-    opacity: 0;
-    transform: scale(0.24);
-  }
-}
-@keyframes step-back {
-  from {
-    transform: scale(2.4);
+    transform: scale(0.88);
   }
 }
 @keyframes leave-left {
