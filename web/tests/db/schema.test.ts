@@ -73,9 +73,9 @@ describe("schema", () => {
       { role: "authenticated", fn: "is_admin" },
       { role: "authenticated", fn: "merge_follows" },
       { role: "authenticated", fn: "merge_seen" },
+      { role: "authenticated", fn: "merge_stamps" },
       { role: "authenticated", fn: "prediction_brier" },
       { role: "authenticated", fn: "push_key" },
-      { role: "authenticated", fn: "record_story_read" },
       { role: "authenticated", fn: "remove_push_device" },
       { role: "authenticated", fn: "save_push_device" },
     ]);

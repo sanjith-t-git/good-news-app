@@ -263,30 +263,16 @@ describe("passport", () => {
     ).rejects.toThrow(PERMISSION);
   });
 
-  it("stamps the story's country once per country and logs the stamp", async () => {
-    const first = await as(db, "authenticated", alice, async () =>
-      (await db.query<{ ok: boolean }>(`select public.record_story_read($1) as ok`, [openStory])).rows[0].ok,
-    );
-    const again = await as(db, "authenticated", alice, async () =>
-      (await db.query<{ ok: boolean }>(`select public.record_story_read($1) as ok`, [openStory])).rows[0].ok,
-    );
-    expect([first, again]).toEqual([true, false]);
-    const stamps = await as(db, "authenticated", alice, async () =>
-      (await db.query<{ country: string }>(`select country from public.passport_stamps`)).rows,
-    );
-    expect(stamps).toEqual([{ country: "KE" }]);
-    const events = await count(`select * from public.events where user_id = $1 and type = 'stamp_earned'`, [alice]);
-    expect(events).toBe(1);
-  });
-
-  it("gives no stamp for closed stories or visitors without a session", async () => {
-    const closed = await as(db, "authenticated", bob, async () =>
-      (await db.query<{ ok: boolean }>(`select public.record_story_read($1) as ok`, [closedStory])).rows[0].ok,
-    );
-    expect(closed).toBe(false);
-    await expect(
-      as(db, "anon", null, () => db.query(`select public.record_story_read($1)`, [openStory])),
-    ).rejects.toThrow(PERMISSION);
+  it("takes the country from the story, and gives no stamp for closed stories", async () => {
+    const merge = (user: string, story: number) =>
+      as(db, "authenticated", user, () => db.query(`select public.merge_stamps(array[$1]::bigint[], array[now()])`, [story]));
+    await merge(alice, openStory);
+    await merge(alice, openStory);
+    await merge(bob, closedStory);
+    const mine = (user: string) =>
+      as(db, "authenticated", user, async () => (await db.query<{ country: string }>(`select country from public.passport_stamps`)).rows);
+    expect(await mine(alice)).toEqual([{ country: "KE" }]);
+    expect(await mine(bob)).toEqual([]);
   });
 });
 
@@ -363,7 +349,7 @@ describe("account deletion", () => {
     await as(db, "authenticated", carol, async () => {
       await db.query(`insert into public.follows (story_id) values ($1)`, [openStory]);
       await db.query(`insert into public.events (type) values ('app_open')`);
-      await db.query(`select public.record_story_read($1)`, [openStory]);
+      await db.query(`select public.merge_stamps(array[$1]::bigint[], array[now()])`, [openStory]);
     });
     await db.query(`delete from auth.users where id = $1`, [carol]);
     for (const table of ["profiles", "follows", "events", "passport_stamps"]) {

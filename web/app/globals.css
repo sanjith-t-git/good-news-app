@@ -264,24 +264,22 @@
     border-radius: 22px 22px 0 0;
     background: var(--card);
     color: var(--ink);
-    transform: translateY(100%);
-    transition:
-      transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
-      overlay 320ms allow-discrete,
-      display 320ms allow-discrete;
+    touch-action: manipulation;
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .sheet[open] {
     transform: none;
   }
   .sheet::backdrop {
-    background: rgb(12 18 14 / 0);
-    transition:
-      background 320ms,
-      overlay 320ms allow-discrete,
-      display 320ms allow-discrete;
+    transition: background 320ms;
   }
   .sheet[open]::backdrop {
     background: rgb(12 18 14 / 0.55);
+  }
+  /* On its way out, just before it closes. */
+  .sheet[data-leaving]::backdrop {
+    background: rgb(12 18 14 / 0);
+    transition-duration: 200ms;
   }
   @starting-style {
     .sheet[open] {
@@ -556,7 +554,7 @@
     transform-origin: 50% 0;
     will-change: transform;
   }
-  /* Only its houses can be tapped. Everything beside them brings the view closer. */
+  /* Only its houses can be tapped. A pinch anywhere brings the view closer. */
   .tree-far {
     --u: calc(100cqh / var(--tall));
     pointer-events: none;
@@ -784,6 +782,164 @@
   .plaque-picture > .thing-framed,
   .plaque-picture > .thing-parcel {
     height: 92%;
+  }
+  /* The passport. Like the house, it is the same paper in light and dark. */
+  .book {
+    position: relative;
+    min-height: 0;
+    flex: 1;
+    border-radius: 8px 22px 22px 8px;
+    background: #5f221f;
+    box-shadow: 0 14px 26px rgb(12 24 17 / 0.34);
+    perspective: 1500px;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .book-leaf {
+    position: absolute;
+    inset: 4px 7px 7px 0;
+    overflow: hidden;
+    border-radius: 8px 20px 20px 8px;
+    background: #f8eed7;
+    box-shadow: 1px 1px 0 1px #e0cfa9;
+    color: #3b2b21;
+    transform-origin: 0 50%;
+    backface-visibility: hidden;
+    transition:
+      transform 460ms cubic-bezier(0.35, 0.05, 0.25, 1),
+      visibility 0s;
+    will-change: transform;
+  }
+  .book-leaf[data-side="turned"] {
+    visibility: hidden;
+    transform: rotateY(-104deg);
+    transition:
+      transform 460ms cubic-bezier(0.35, 0.05, 0.25, 1),
+      visibility 0s 460ms;
+  }
+  .book-leaf[data-still="true"],
+  .book-leaf[data-held] {
+    transition: none;
+  }
+  .book-leaf[data-held] {
+    visibility: visible;
+  }
+  .book-cover {
+    position: relative;
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: clamp(30px, 9%, 58px) 30px clamp(28px, 7%, 44px);
+    border-radius: inherit;
+    background: #7c2f2a;
+    color: #f2be3a;
+    text-align: center;
+  }
+  .book-cover::before {
+    position: absolute;
+    inset: 14px;
+    border: 2px solid #f2be3a;
+    border-radius: 4px 12px 12px 4px;
+    content: "";
+  }
+  .book-seal {
+    display: flex;
+    width: 176px;
+    min-height: 0;
+    max-height: 176px;
+    flex: 0 1 176px;
+    aspect-ratio: 1;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #f2be3a;
+    color: #13241b;
+  }
+  .book-page {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    gap: clamp(12px, 3cqh, 24px);
+    padding-top: clamp(16px, 4cqh, 26px);
+    container-type: size;
+    background: linear-gradient(90deg, rgb(74 48 20 / 0.26), transparent 26px);
+  }
+  .book-page > header {
+    padding: 0 16px 0 22px;
+  }
+  .book-stamps {
+    display: grid;
+    padding: 0 10px 0 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(8px, 2.6cqh, 24px) 6px;
+  }
+  .book-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    color: #5b4a38;
+    text-align: center;
+  }
+  .book-stamp {
+    display: block;
+    width: min(43cqw, 29cqh, 170px);
+    aspect-ratio: 4 / 3;
+  }
+  .book-slot {
+    display: flex;
+    width: min(39cqw, 26cqh, 154px);
+    align-items: center;
+    justify-content: center;
+    padding: 0 14px;
+    border: 2px dashed #b9a582;
+    border-radius: 14px;
+    color: #6f5c44;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .book-scene {
+    min-height: 0;
+    max-height: 150px;
+    flex: 1;
+    margin-top: auto;
+    border-top: 2px solid #3b2b21;
+  }
+  .book-scene img {
+    object-position: 50% 62%;
+  }
+  /* A small screen has no room left for more than a strip of the picture. */
+  @container (max-height: 470px) {
+    .book-scene {
+      display: none;
+    }
+    .book-stamp:not(.book-slot) {
+      width: min(43cqw, 32cqh);
+    }
+  }
+  .book-turn {
+    display: flex;
+    width: 48px;
+    height: 48px;
+    align-items: center;
+    justify-content: center;
+    border: var(--sun-border);
+    border-radius: 50%;
+    background: var(--sun);
+    color: var(--on-sun);
+    transition: opacity 160ms;
+  }
+  .book-turn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .stamp-lands {
+    animation: stamp-lands 420ms cubic-bezier(0.5, 0, 0.7, 1) both;
   }
   .bone {
     border-radius: 8px;
@@ -1123,6 +1279,19 @@ html:has(dialog[open]) {
   50% {
     opacity: 1;
     transform: translate(120%, -140%);
+  }
+}
+@keyframes stamp-lands {
+  from {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+  75% {
+    transform: scale(1.03);
   }
 }
 @keyframes breathe {

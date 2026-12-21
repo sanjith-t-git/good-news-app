@@ -8,7 +8,7 @@ import { placeName } from "@/lib/present";
 import { play } from "@/lib/sound";
 import { markListSeen } from "@/lib/visit";
 import { Icon } from "../icons";
-import { Sheet } from "../sheet";
+import { closeSheet, Sheet } from "../sheet";
 import { Climb, forgetSpot } from "./climb";
 import { LOOKS } from "./looks";
 import { MonthRoom } from "./month-room";
@@ -242,7 +242,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
           })}
       </div>
       <Sheet sheet={sheet} id="plaque" title={picked ? LINES[picked.kind].name : ""}>
-        {picked && <Plaque thing={picked} close={() => sheet.current?.close()} />}
+        {picked && <Plaque thing={picked} close={() => closeSheet(sheet.current)} />}
       </Sheet>
     </div>
   );

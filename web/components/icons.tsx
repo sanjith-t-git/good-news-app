@@ -26,6 +26,13 @@ const PATHS = {
   ),
   house: <path d="M4 11.5 12 4.5l8 7M6 10v9.5h12V10M10 19.5v-5h4v5" />,
   mark: <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />,
+  passport: (
+    <>
+      <rect x="5" y="2.5" width="14" height="19" rx="2.5" />
+      <circle cx="12" cy="10" r="3.4" />
+      <path d="M9 17.5h6" />
+    </>
+  ),
   back: <path d="M15 5l-7 7 7 7" />,
   share: <path d="M12 15V4M8 7.5 12 4l4 3.5M6 12v7h12v-7" />,
   down: <path d="M7 10l5 5 5-5" />,

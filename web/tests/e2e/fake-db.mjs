@@ -21,7 +21,7 @@ const keys = new Map(); // access token -> email
 function person(email, name) {
   if (!people.has(email)) {
     const profile = { sounds: true, theme: "system", settings_at: null };
-    people.set(email, { id: randomUUID(), email, name, profile, follows: [], seen: [] });
+    people.set(email, { id: randomUUID(), email, name, profile, follows: [], seen: [], stamps: [] });
   }
   return people.get(email);
 }
@@ -104,7 +104,7 @@ async function accounts(req, res, pathname, query) {
     keys.delete(key);
     return answer(204);
   }
-  const name = pathname.match(/^\/rest\/v1\/(follows|seen_stories|profiles|rpc\/merge_follows|rpc\/merge_seen|rpc\/delete_my_account)$/)?.[1];
+  const name = pathname.match(/^\/rest\/v1\/(follows|seen_stories|passport_stamps|profiles|rpc\/merge_follows|rpc\/merge_seen|rpc\/merge_stamps|rpc\/delete_my_account)$/)?.[1];
   if (pathname === "/rest/v1/rpc/save_push_device") {
     devices.set(body.p_endpoint, { ...body, email: me?.email ?? null });
     return answer(204);
@@ -114,6 +114,14 @@ async function accounts(req, res, pathname, query) {
   const add = (list, ids) => [...ids.filter((id) => !list.includes(id) && stories.some((s) => s.id === id)), ...list];
   if (name === "rpc/merge_follows") me.follows = add(me.follows, body.p_ids);
   else if (name === "rpc/merge_seen") me.seen = add(me.seen, [...body.p_ids].reverse());
+  else if (name === "rpc/merge_stamps") {
+    body.p_ids.forEach((id, i) => {
+      const country = stories.find((s) => s.id === id)?.country;
+      const had = me.stamps.find((s) => s.country === country);
+      if (!country || (had && had.stamped_at <= body.p_times[i])) return;
+      me.stamps = [...me.stamps.filter((s) => s !== had), { country, first_story_id: id, stamped_at: body.p_times[i] }];
+    });
+  } else if (name === "passport_stamps") return answer(200, me.stamps);
   else if (name === "rpc/delete_my_account") people.delete(me.email);
   else if (name === "follows" && req.method === "DELETE") {
     const gone = query.get("story_id").slice(4, -1).split(",").map(Number);

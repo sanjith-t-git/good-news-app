@@ -41,7 +41,7 @@ beforeAll(async () => {
   await as(db, "authenticated", ada, async () => {
     await db.query(`select public.merge_follows(array[${two}, ${one}]::bigint[])`);
     await db.query(`select public.merge_seen(array[${one}]::bigint[])`);
-    await db.query(`select public.record_story_read(${one})`);
+    await db.query(`select public.merge_stamps(array[${one}]::bigint[], array[now()])`);
     await db.query(`update public.profiles set theme = 'dark', sounds = false, settings_at = now()`);
     await db.query(`insert into public.push_subscriptions (endpoint, keys) values ('https://push.example/a', '{"p256dh":"k","auth":"s"}')`);
   });

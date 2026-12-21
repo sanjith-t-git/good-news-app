@@ -13,6 +13,7 @@ const TABS: { href: string; label: string; icon: ComponentProps<typeof Icon>["na
   { href: "/", label: "Discover", icon: "compass" },
   { href: "/following", label: "Following", icon: "mark" },
   ...(HOUSE_OPEN ? [{ href: "/house", label: "House", icon: "house" } as const] : []),
+  { href: "/passport", label: "Passport", icon: "passport" },
 ];
 
 function Tabs({ path }: { path: string | null }) {
@@ -27,10 +28,10 @@ function Tabs({ path }: { path: string | null }) {
   return (
     <nav
       aria-label="Main"
-      className="sticky bottom-0 z-10 flex h-(--tabs) bg-(--menu) px-6 pt-1.5 pb-[max(10px,env(safe-area-inset-bottom))]"
+      className="sticky bottom-0 z-10 flex h-(--tabs) bg-(--menu) px-3 pt-1.5 pb-[max(10px,env(safe-area-inset-bottom))]"
       style={{ borderTop: "var(--card-border)" }}
     >
-      <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-1.5">
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-3 top-1.5">
         <span
           className="tab-mark flex justify-center"
           style={{ width: `${100 / TABS.length}%`, transform: `translateX(${Math.max(marked, 0) * 100}%)`, opacity: marked < 0 ? 0 : 1 }}
@@ -52,7 +53,7 @@ function Tabs({ path }: { path: string | null }) {
             }}
             onNavigate={() => {
               if (on) return;
-              play("tick");
+              play(t.href === "/passport" ? "page" : "tick");
               menuPicked();
               setGoing({ from: path, to: i });
             }}

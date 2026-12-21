@@ -4,6 +4,27 @@ import { useRef, type ReactNode, type RefObject } from "react";
 import { Icon } from "./icons";
 
 const CLOSE_AFTER = 90; // pixels pulled down
+const LEAVE_MS = 200;
+
+/** Slide a panel away from where it is, and only then close it. The other way round, a phone that
+ * can't keep a closed panel in front (an iPhone) loses it behind the page in the middle of the move. */
+export function closeSheet(sheet: HTMLDialogElement | null) {
+  if (!sheet?.open || sheet.dataset.leaving) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return sheet.close();
+  const from = getComputedStyle(sheet).transform;
+  sheet.dataset.leaving = "true";
+  const slide = sheet.animate([{ transform: from }, { transform: "translateY(100%)" }], {
+    duration: LEAVE_MS,
+    easing: "cubic-bezier(0.3, 0.2, 0.6, 1)", // away at once, so that the tap is felt
+    fill: "forwards",
+  });
+  slide.onfinish = () => {
+    sheet.close();
+    sheet.style.translate = "";
+    delete sheet.dataset.leaving;
+    slide.cancel();
+  };
+}
 
 /** A panel that comes up from the bottom. It closes with its cross, a tap beside it, or a pull on
  * its top. */
@@ -22,12 +43,18 @@ export function Sheet({
   children: ReactNode;
 }) {
   const pull = useRef<number | null>(null);
-  const close = () => sheet.current?.close();
+  const close = () => closeSheet(sheet.current);
   return (
     <dialog
       ref={sheet}
       aria-labelledby={id}
       className="sheet"
+      onCancel={(e) => {
+        // The Escape key, or the back button on Android.
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        close();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
       }}
@@ -48,8 +75,9 @@ export function Sheet({
             if (pull.current === null) return;
             const far = e.clientY - pull.current > CLOSE_AFTER;
             pull.current = null;
-            e.currentTarget.closest("dialog")!.style.translate = "";
+            // It goes on from where the finger let go.
             if (far) close();
+            if (!e.currentTarget.closest("dialog")!.dataset.leaving) e.currentTarget.closest("dialog")!.style.translate = "";
           }}
           onPointerCancel={(e) => {
             pull.current = null;

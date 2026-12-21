@@ -11,7 +11,9 @@ import { useSyncExternalStore } from "react";
 import { followed, write as writeFollows } from "./follows";
 import { crossOff, isEmpty, onNote, outbox, owner, setOwner, withChanges, type Outbox } from "./outbox";
 import { addSeen, forgetSeen, seenIds } from "./seen";
+import type { Stamp } from "./passport";
 import { settings, writeSettings, type Theme } from "./settings";
+import { addStamps, forgetStamps, stamps } from "./stamps";
 
 const BASE = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -99,6 +101,7 @@ function left() {
     setOwner(null);
     writeFollows([]);
     forgetSeen();
+    forgetStamps();
   }
   show({ state: "out" });
 }
@@ -150,6 +153,13 @@ export async function callOpen<T = unknown>(name: string, body: object = {}): Pr
 const call = (name: string, p_ids: number[]) =>
   ask(`rpc/${name}`, { method: "POST", body: JSON.stringify({ p_ids }), keepalive: p_ids.length < 2000 });
 
+const callStamps = (some: Stamp[]) => {
+  const own = some.filter((s) => s.story !== null);
+  const p_times = own.map((s) => new Date(s.at).toISOString());
+  const body = JSON.stringify({ p_ids: own.map((s) => s.story), p_times });
+  return ask("rpc/merge_stamps", { method: "POST", body, keepalive: own.length < 300 });
+};
+
 async function send(o: Outbox) {
   const ids = Object.keys(o.follow).map(Number);
   const on = ids.filter((id) => o.follow[id]).reverse();
@@ -157,6 +167,7 @@ async function send(o: Outbox) {
   if (off.length) await ask(`follows?story_id=in.(${off})`, { method: "DELETE", keepalive: true });
   if (on.length) await call("merge_follows", on);
   if (o.seen.length) await call("merge_seen", o.seen);
+  if (o.stamps.length) await callStamps(o.stamps);
   if (o.settings) {
     const { sounds, theme } = settings();
     const body = JSON.stringify({ sounds, theme, settings_at: new Date().toISOString() });
@@ -166,6 +177,8 @@ async function send(o: Outbox) {
 }
 
 type Profile = { sounds: boolean; theme: Theme; settings_at: string | null };
+
+type StampRow = { country: string; first_story_id: number | null; stamped_at: string };
 
 async function exchange() {
   const me = who;
@@ -177,27 +190,31 @@ async function exchange() {
       setOwner(null);
       writeFollows([]);
       forgetSeen();
+      forgetStamps();
     }
     // The first time here: what this device already has moves into the account.
-    const [mine, seen] = [followed(), seenIds()];
+    const [mine, seen, passport] = [followed(), seenIds(), stamps()];
     if (mine.length) await call("merge_follows", mine);
     if (seen.length) await call("merge_seen", seen);
+    if (passport.length) await callStamps(passport);
     if (who !== me) return;
     setOwner(me);
     const [profile] = await ask<Profile[]>("profiles?select=settings_at");
-    if (!profile?.settings_at) await send({ follow: {}, seen: [], settings: true });
+    if (!profile?.settings_at) await send({ follow: {}, seen: [], stamps: [], settings: true });
   }
   const waiting = outbox();
   if (!isEmpty(waiting)) await send(waiting);
-  const [follows, seen, [profile]] = await Promise.all([
+  const [follows, seen, passport, [profile]] = await Promise.all([
     ask<{ story_id: number }[]>("follows?select=story_id&order=followed_at.desc&limit=200"),
     ask<{ story_id: number }[]>("seen_stories?select=story_id&order=seen_at.desc&limit=1000"),
+    ask<StampRow[]>("passport_stamps?select=country,first_story_id,stamped_at"),
     ask<Profile[]>("profiles?select=sounds,theme,settings_at"),
   ]);
   if (who !== me || owner() !== me) return;
   const now = outbox(); // what changed while we were asking
   writeFollows(withChanges(follows.map((r) => r.story_id), now.follow));
   addSeen(seen.map((r) => r.story_id).reverse());
+  addStamps(passport.map((r) => ({ country: r.country, story: r.first_story_id, at: Date.parse(r.stamped_at) })));
   if (profile && !now.settings) writeSettings({ ...settings(), sounds: profile.sounds, theme: profile.theme });
 }
 

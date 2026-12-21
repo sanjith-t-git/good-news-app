@@ -5,7 +5,7 @@ import { placeName, regionLabel, togglePlace } from "@/lib/present";
 import { play } from "@/lib/sound";
 import { WORLD_REGIONS, type WorldRegion } from "@/lib/taxonomy";
 import { Icon } from "./icons";
-import { Sheet } from "./sheet";
+import { closeSheet, Sheet } from "./sheet";
 
 type Places = Partial<Record<WorldRegion, string[]>>;
 
@@ -143,7 +143,7 @@ export function PlacePicker({ picked, onPick }: { picked: string[]; onPick: (pic
         foot={
           <SheetFoot
             onClear={picked.length ? () => pick([]) : undefined}
-            onDone={() => sheet.current?.close()}
+            onDone={() => closeSheet(sheet.current)}
           />
         }
       >

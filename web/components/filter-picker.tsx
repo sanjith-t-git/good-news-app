@@ -6,7 +6,7 @@ import { asPlaces, asTopics, feedHref, toggleTopic, TOPIC_CHIPS, topicLabel, typ
 import { play } from "@/lib/sound";
 import { Icon } from "./icons";
 import { nameOfPlace, PlaceRows, SheetFoot, usePlaces } from "./place-picker";
-import { Sheet } from "./sheet";
+import { closeSheet, Sheet } from "./sheet";
 
 function Picker({ topics, places }: Picks) {
   const sheet = useRef<HTMLDialogElement>(null);
@@ -61,7 +61,7 @@ function Picker({ topics, places }: Picks) {
         foot={
           <SheetFoot
             onClear={on ? () => choose({ topics: [], places: [] }) : undefined}
-            onDone={() => sheet.current?.close()}
+            onDone={() => closeSheet(sheet.current)}
           />
         }
       >

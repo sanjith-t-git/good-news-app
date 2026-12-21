@@ -25,8 +25,8 @@ export default function Privacy() {
         <p className="text-sm text-muted">Last changed December 21, 2026</p>
         <Part title="Without an account">
           <p>
-            The stories you follow, keep in your treehouse and have seen, and your settings, stay in your browser on this
-            device. We don&apos;t know who you are.
+            The stories you follow, keep in your treehouse and have seen, your passport stamps and your settings stay in
+            your browser on this device. We don&apos;t know who you are.
           </p>
         </Part>
         <Part title="Stories picked for you">
@@ -46,6 +46,7 @@ export default function Privacy() {
             <li>your name, email address and the web address of your Google picture, which Google sends with the sign-in. We don&apos;t show the picture.</li>
             <li>when you signed in, with the internet address and browser you used, to protect your account</li>
             <li>the stories you follow and have seen</li>
+            <li>your passport stamps: the country, the story that brought it, and when you read it</li>
             <li>your settings</li>
           </ul>
           <p>The stories in your treehouse are not saved to your account yet. They stay on the device where you kept them.</p>

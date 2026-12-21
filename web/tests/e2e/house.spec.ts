@@ -3,11 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 const view = (page: Page, zoom: "whole" | "close") => expect(page.locator(".climb")).toHaveAttribute("data-zoom", zoom);
 /** A month's house, in the one of the two drawings that is in use. */
 const month = (page: Page, name: RegExp) => page.locator(".climb > :not([inert])").getByRole("button", { name });
-async function closer(page: Page) {
-  await page.getByRole("button", { name: "Look closer at your rooms" }).click({ position: { x: 8, y: 300 } });
-  await view(page, "close");
-}
-
 /** Two fingers that move from one distance apart to another. */
 async function pinch(page: Page, from: number, to: number, lift = true) {
   const touch = await page.context().newCDPSession(page);
@@ -19,6 +14,11 @@ async function pinch(page: Page, from: number, to: number, lift = true) {
     await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(from + ((to - from) * i) / 8) });
   }
   if (lift) await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+async function closer(page: Page) {
+  await view(page, "whole");
+  await pinch(page, 100, 170);
+  await view(page, "close");
 }
 
 test("walking into the house, finding a souvenir and reading its story", async ({ page }) => {
@@ -75,18 +75,22 @@ test("a room opened by its address leads back out", async ({ page }) => {
   await expect(month(page, /^March: /)).toBeInViewport();
 });
 
-test("the whole tree is in view, and a tap beside the houses goes to the close view at that spot", async ({ page }) => {
+test("the whole tree is in view, and only a pinch comes closer", async ({ page }) => {
   await page.goto("/house");
   await view(page, "whole");
   const box = (await page.locator(".climb").boundingBox())!;
   const tree = (await page.locator(".tree-far").boundingBox())!;
   expect(tree.height).toBeCloseTo(box.height, 0);
 
-  await page.mouse.click(box.x + 8, box.y + box.height * 0.36);
-  await view(page, "close");
-  await expect(month(page, /^June: /)).toBeInViewport();
-  await expect(month(page, /^January: /)).not.toBeInViewport();
+  for (const [x, y] of [[8, 0.36], [box.width - 8, 0.6], [box.width / 2, 0.02], [box.width / 2, 0.97]]) {
+    await page.mouse.click(box.x + x, box.y + box.height * y);
+    await page.mouse.dblclick(box.x + x, box.y + box.height * y);
+  }
+  await page.waitForTimeout(400);
+  await view(page, "whole");
+  await expect(page).toHaveURL(/\/house$/);
 
+  await closer(page);
   await page.getByRole("button", { name: "See the whole tree" }).click();
   await view(page, "whole");
   await expect(page).toHaveURL(/\/house$/);
@@ -161,7 +165,7 @@ test("one tap on the back button is enough, however often the reader has pinched
   await expect(page).toHaveURL(/\/house$/);
 });
 
-test("a pinch has its own damp sound, one for each way, and a tap ticks", async ({ page }) => {
+test("a pinch has its own damp sound, one for each way", async ({ page }) => {
   await page.addInitScript(() => {
     const make = BaseAudioContext.prototype.createBiquadFilter;
     const heard: BiquadFilterNode[] = [];
@@ -176,18 +180,18 @@ test("a pinch has its own damp sound, one for each way, and a tap ticks", async 
   await page.goto("/house");
   await view(page, "whole");
   await closer(page);
-  await expect.poll(heard).toEqual([2400]);
+  await expect.poll(heard).toEqual([1000]);
   await pinch(page, 220, 110);
   await view(page, "whole");
-  await expect.poll(heard).toEqual([2400, 1000]);
+  await expect.poll(heard).toEqual([1000, 1000]);
   await pinch(page, 100, 170);
   await view(page, "close");
-  await expect.poll(heard).toEqual([2400, 1000, 1000]);
+  await expect.poll(heard).toEqual([1000, 1000, 1000]);
   // A pinch that changes nothing makes no sound.
   await pinch(page, 100, 170);
   await pinch(page, 110, 106);
   await view(page, "close");
-  expect(await heard()).toEqual([2400, 1000, 1000]);
+  expect(await heard()).toEqual([1000, 1000, 1000]);
 });
 
 test("a month opens straight from the whole tree, and closes back onto it", async ({ page }) => {
@@ -240,6 +244,52 @@ test("a room opens and closes over a tree that stays exactly where it is", async
     expect(move.most).toBeLessThanOrEqual(1);
     expect(move.same).toBe(true);
   }
+});
+
+test("a keepsake stays in front of the room until it has slid away", async ({ page }) => {
+  await page.goto("/house?in=2027-06");
+  const panel = page.getByRole("dialog");
+  const top = () => panel.evaluate((e) => e.getBoundingClientRect().top);
+  const thing = page.locator(".month .thing").first();
+  // Where the panel is in every frame, and whether it is still in front of everything.
+  const leave = async (how: () => Promise<unknown>) => {
+    await thing.click();
+    await expect(panel).toBeVisible();
+    await page.waitForTimeout(500);
+    const start = await top();
+    await page.evaluate(() => {
+      const d = document.querySelector("dialog[open]")!;
+      const seen: number[] = [];
+      Object.assign(window, { seen });
+      const look = () => {
+        if (!d.matches(":modal")) return;
+        seen.push(d.getBoundingClientRect().top);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await how();
+    await expect(panel).toBeHidden();
+    const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1] - 0.5);
+    expect(seen.at(-1)! - start).toBeGreaterThan(150);
+  };
+  await leave(() => panel.getByRole("button", { name: "Close" }).click());
+  await leave(() => page.mouse.click(200, 40));
+  await leave(() => page.keyboard.press("Escape"));
+  await leave(async () => {
+    const y = (await top()) + 14;
+    await page.mouse.move(100, y);
+    await page.mouse.down();
+    await page.mouse.move(100, y + 60, { steps: 4 });
+    await page.mouse.move(100, y + 130, { steps: 4 });
+    await page.mouse.up();
+  });
+  // And it opens again in its place.
+  await thing.click();
+  await page.waitForTimeout(500);
+  expect(await top()).toBeGreaterThan(0);
+  await expect(panel.getByRole("link", { name: "Read the story" })).toBeInViewport();
 });
 
 test("a completed story can be kept, and then stands in this month's room", async ({ page }) => {

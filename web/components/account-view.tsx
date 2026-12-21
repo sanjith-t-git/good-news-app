@@ -11,7 +11,7 @@ import { favorites, forgetTaste } from "@/lib/taste";
 import { Icon } from "./icons";
 import { InstallRow } from "./install";
 import { NotifyRow } from "./notify";
-import { Sheet } from "./sheet";
+import { closeSheet, Sheet } from "./sheet";
 
 const PROBLEMS: Record<Problem, string> = {
   offline: "We couldn't reach the sign-in. Check your connection, then try again.",
@@ -248,7 +248,7 @@ function DeleteAccount() {
         title="Delete your account?"
         foot={
           <>
-            <button type="button" onClick={() => sheet.current?.close()} className="btn btn-sun flex-1">
+            <button type="button" onClick={() => closeSheet(sheet.current)} className="btn btn-sun flex-1">
               Keep it
             </button>
             <button
@@ -263,7 +263,7 @@ function DeleteAccount() {
         }
       >
         <div className="flex flex-col gap-2.5 px-1 pb-3 text-[15px] leading-[1.5]">
-          <p>This erases your email, the stories you follow and have seen, and your settings. It can&apos;t be undone.</p>
+          <p>This erases your email, the stories you follow and have seen, your passport stamps and your settings. It can&apos;t be undone.</p>
           {state === "failed" && <p role="alert">That didn&apos;t work, and nothing was deleted. Check your connection, then try again.</p>}
         </div>
       </Sheet>

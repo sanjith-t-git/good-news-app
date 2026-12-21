@@ -55,7 +55,7 @@ describe("moving what a device has into an account", () => {
   });
 
   it("refuses visitors, long lists, and rows written around the functions", async () => {
-    for (const call of ["merge_follows('{1}')", "merge_seen('{1}')", "delete_my_account()"]) {
+    for (const call of ["merge_follows('{1}')", "merge_seen('{1}')", "merge_stamps('{1}', '{2026-12-21}')", "delete_my_account()"]) {
       await expect(as(db, "anon", null, () => db.query(`select public.${call}`)), call).rejects.toThrow(PERMISSION);
       await expect(as(db, "authenticated", null, () => db.query(`select public.${call}`)), call).rejects.toThrow(PERMISSION);
     }
@@ -86,6 +86,54 @@ describe("moving what a device has into an account", () => {
     await asUser(carol, `select public.merge_seen(${ids(many.slice(1500))})`);
     expect(await seen(carol)).toEqual(many.slice(100));
     expect(await seen(alice)).toHaveLength(2);
+  });
+});
+
+describe("passport stamps", () => {
+  const merge = (user: string, list: [story: number, at: string][]) =>
+    asUser(user, `select public.merge_stamps(${ids(list.map(([s]) => s))}, array[${list.map(([, at]) => `'${at}'`).join()}]::timestamptz[])`);
+  const passport = async (user: string) =>
+    (await asUser(user, `select country, first_story_id, stamped_at from public.passport_stamps order by country`)).rows as {
+      country: string;
+      first_story_id: number;
+      stamped_at: Date;
+    }[];
+  let dana: string;
+  let kenya: number[];
+  let japan: number;
+  let nowhere: number;
+  beforeAll(async () => {
+    dana = await createUser(db, { anonymous: false });
+    kenya = [await createStory(db, { country: "KE" }), await createStory(db, { country: "KE" })];
+    japan = await createStory(db, { country: "JP" });
+    nowhere = await createStory(db);
+    await db.query(`update public.stories set country = null where id = $1`, [nowhere]);
+    await db.query(`update public.stories set first_seen_at = '2026-12-01' where id = any($1)`, [[...kenya, japan, nowhere]]);
+  });
+
+  it("keep the earliest story of each country, whichever device reports first", async () => {
+    await merge(dana, [[kenya[0], "2026-12-10"], [japan, "2026-12-12"], [nowhere, "2026-12-12"], [closed, "2026-12-12"], [999999, "2026-12-12"]]);
+    await merge(dana, [[kenya[1], "2026-12-05"], [kenya[0], "2026-12-07"]]);
+    await merge(dana, [[kenya[0], "2026-12-20"]]);
+    const got = await passport(dana);
+    expect(got.map((s) => [s.country, s.first_story_id, s.stamped_at.toISOString().slice(0, 10)])).toEqual([
+      ["JP", japan, "2026-12-12"],
+      ["KE", kenya[1], "2026-12-05"],
+    ]);
+    expect(await passport(bob)).toEqual([]);
+  });
+
+  it("can't be from before the story or from the future", async () => {
+    const eve = await createUser(db, { anonymous: false });
+    await merge(eve, [[kenya[0], "2020-01-01"], [japan, "2099-01-01"]]);
+    const [jp, ke] = await passport(eve);
+    expect(ke.stamped_at.toISOString().slice(0, 10)).toBe("2026-12-01");
+    expect(jp.stamped_at.getTime()).toBeLessThan(new Date("2098-01-01").getTime());
+  });
+
+  it("refuse lists that are too long or don't match", async () => {
+    await expect(asUser(dana, `select public.merge_stamps(array(select generate_series(1, 301))::bigint[], array_fill(now(), array[301]))`)).rejects.toThrow(/too many/);
+    await expect(asUser(dana, `select public.merge_stamps('{1,2}', array[now()])`)).rejects.toThrow(/needs a time/);
   });
 });
 

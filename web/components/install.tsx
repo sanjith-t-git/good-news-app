@@ -4,9 +4,10 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type RefObject } from "react";
 import { answered, askInstall, mayInvite, useInstall, type Install } from "@/lib/install";
 import { usePushOffer } from "@/lib/push";
+import { useArrival } from "@/lib/stamps";
 import { Acorn } from "./acorn";
 import { Icon } from "./icons";
-import { Sheet } from "./sheet";
+import { closeSheet, Sheet } from "./sheet";
 
 const AFTER_MS = 4000; // a look around first
 const BYE_MS = 6000;
@@ -23,7 +24,7 @@ export function Steps({ sheet, how, name = "install" }: { sheet: RefObject<HTMLD
       id={`${name}-steps-${how}`}
       title="Add Goody to your phone"
       foot={
-        <button type="button" onClick={() => sheet.current?.close()} className="btn btn-sun flex-1">
+        <button type="button" onClick={() => closeSheet(sheet.current)} className="btn btn-sun flex-1">
           Got it
         </button>
       }
@@ -45,7 +46,8 @@ export function Steps({ sheet, how, name = "install" }: { sheet: RefObject<HTMLD
 /** Asks on the first couple of visits. After a no it never asks again by itself. */
 function Invite() {
   const how = useInstall();
-  const other = usePushOffer(); // one question at a time
+  const offering = usePushOffer();
+  const other = !!useArrival() || offering; // one thing at a time
   const path = usePathname();
   const sheet = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<"waiting" | "asking" | "bye" | "gone">("waiting");

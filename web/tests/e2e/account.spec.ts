@@ -42,7 +42,7 @@ test("what a device had moves into the account and shows up on another one", asy
   await second.getByRole("button", { name: /^Follow: / }).click();
   await second.goto("/account");
   await expect(saved(second)).toBeVisible();
-  await expect.poll(() => stored(second, "goody.outbox")).toBe('{"follow":{},"seen":[],"settings":false}');
+  await expect.poll(() => stored(second, "goody.outbox")).toBe('{"follow":{},"seen":[],"stamps":[],"settings":false}');
   await page.goto("/following");
   await expect(cards(page)).toHaveCount(1);
   await expect(cards(page)).toContainText("Sea turtle");
@@ -226,7 +226,7 @@ test("the account opens from the top right of Discover only", async ({ page }) =
   }
   for (const path of ["/", "/reels"]) {
     await page.goto(path);
-    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Discover", "Following", "House"]);
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Discover", "Following", "House", "Passport"]);
     await button.click();
     await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
   }
@@ -239,4 +239,30 @@ test("the account opens from the top right of Discover only", async ({ page }) =
     expect(views.x - (box.x + box.width)).toBe(8);
     expect(views.x + views.width).toBeLessThanOrEqual(344);
   }
+});
+
+test("stamps move into the account, reach another phone, and leave with the sign-out", async ({ page, browser }) => {
+  const email = someone();
+  const stamps = async (p: Page) => (JSON.parse((await stored(p, "goody.stamps")) ?? "[]") as { country: string; story: number }[]).map((s) => `${s.country} ${s.story}`).sort();
+  await page.goto("/story/2");
+  await expect(page.getByText("Kenya is in your passport")).toBeVisible({ timeout: 8000 });
+  await signIn(page, email);
+
+  const second = await otherPhone(browser);
+  await signIn(second, email);
+  expect(await stamps(second)).toEqual(["KE 2"]);
+  // One earned while signed in travels too.
+  await second.goto("/story/1");
+  await expect(second.getByText("Your 2nd stamp, and your first from North America.")).toBeVisible({ timeout: 8000 });
+  await expect.poll(() => stored(second, "goody.outbox")).toContain('"stamps":[]');
+  await page.reload();
+  await expect.poll(() => stamps(page)).toEqual(["CR 1", "KE 2"]);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(await stamps(page)).toEqual([]);
+
+  // Someone else on the same phone starts with an empty passport.
+  await signIn(page, someone());
+  expect(await stamps(page)).toEqual([]);
 });

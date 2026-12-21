@@ -70,19 +70,6 @@ export function Climb(p: {
   return (
     <div ref={box} data-sound className="climb">
       <div inert={closer} className="absolute inset-0">
-        {/* Behind the houses. The drawing lets every tap beside them through to it. */}
-        <button
-          type="button"
-          aria-label="Look closer at your rooms"
-          className="absolute inset-0 block size-full"
-          onClick={(e) => {
-            const { top, height } = e.currentTarget.getBoundingClientRect();
-            zoom.current?.aim(e.detail ? e.clientY - top : height / 2);
-            play("tick");
-            zoom.current?.go(1, calm());
-            p.onZoom(true);
-          }}
-        />
         <Tree rooms={rooms} look={look} onEnter={p.onEnter} />
       </div>
       <div
