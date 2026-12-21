@@ -12,8 +12,9 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}`,
     trace: "on-first-retry",
-    // Set to "chrome" to test with the installed Chrome instead of Playwright's own browser.
-    channel: process.env.E2E_CHANNEL,
+    // The full browser: the smaller one Playwright would pick refuses every notification. Set to "chrome"
+    // to test with the installed Chrome instead.
+    channel: process.env.E2E_CHANNEL || "chromium",
   },
   projects: [
     { name: "mobile-chrome", use: { ...devices["Pixel 7"] } },
