@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Lexend } from "next/font/google";
 import { InstallInvite } from "@/components/install";
+import { PushInvite } from "@/components/notify";
 import { Start } from "@/components/start";
 import { TabBar } from "@/components/tab-bar";
 import "./globals.css";
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="flex-1">{children}</div>
           <TabBar />
           <InstallInvite />
+          <PushInvite />
           <Start />
         </div>
       </body>

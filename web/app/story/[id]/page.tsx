@@ -6,6 +6,7 @@ import { Art } from "@/components/art";
 import { BackButton } from "@/components/back-button";
 import { Icon } from "@/components/icons";
 import { HomeLogo } from "@/components/home-logo";
+import { BellButton } from "@/components/notify";
 import { Opened } from "@/components/opened";
 import { PageSlide } from "@/components/page-slide";
 import { ShareButton } from "@/components/share-button";
@@ -114,6 +115,7 @@ async function Body({ story }: { story: StoryPage }) {
           {text && <p className="text-base leading-[1.45] text-muted">{text}</p>}
           <div className="flex flex-wrap items-center gap-3.5 pt-1">
             <StoryAction story={story} lead large />
+            <BellButton id={story.id} title={story.title} />
             {whole ? <Completed large /> : count && <p className="text-sm text-muted">{count}</p>}
           </div>
         </div>

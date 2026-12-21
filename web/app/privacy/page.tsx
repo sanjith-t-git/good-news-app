@@ -51,6 +51,15 @@ export default function Privacy() {
           <p>The stories in your treehouse are not saved to your account yet. They stay on the device where you kept them.</p>
           <p>We use this only to run Goody for you. We can&apos;t see your Gmail, contacts, files or anything else at Google.</p>
         </Part>
+        <Part title="If you turn on notifications">
+          <p>
+            Your browser gives us an address where this device can be reached. We keep it with the stories to tell you
+            about, your quiet hours and daily limit, and your time zone, so nothing arrives at night. This works
+            without an account, and then we still don&apos;t know who you are. Messages travel through the maker of your
+            browser, such as Google, Apple or Mozilla, locked so that only your device can read them. Turning
+            notifications off erases all of this. So does not opening Goody for half a year.
+          </p>
+        </Part>
         <Part title="What we don't do">
           <p>No ads, no selling or sharing your information, and no trackers from other companies.</p>
         </Part>

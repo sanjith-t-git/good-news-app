@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type RefObject } from "react";
 import { answered, askInstall, mayInvite, useInstall, type Install } from "@/lib/install";
+import { usePushOffer } from "@/lib/push";
 import { Acorn } from "./acorn";
 import { Icon } from "./icons";
 import { Sheet } from "./sheet";
@@ -10,7 +11,8 @@ import { Sheet } from "./sheet";
 const AFTER_MS = 4000; // a look around first
 const BYE_MS = 6000;
 
-function Steps({ sheet, how }: { sheet: RefObject<HTMLDialogElement | null>; how: Install }) {
+/** `name` tells several of these on one page apart. */
+export function Steps({ sheet, how, name = "install" }: { sheet: RefObject<HTMLDialogElement | null>; how: Install; name?: string }) {
   const steps =
     how === "ios"
       ? ["Tap the Share button in your browser, the square with an arrow pointing up.", "Scroll down and tap Add to Home Screen.", "Tap Add. Goody is now with your other apps."]
@@ -18,7 +20,7 @@ function Steps({ sheet, how }: { sheet: RefObject<HTMLDialogElement | null>; how
   return (
     <Sheet
       sheet={sheet}
-      id={`install-steps-${how}`}
+      id={`${name}-steps-${how}`}
       title="Add Goody to your phone"
       foot={
         <button type="button" onClick={() => sheet.current?.close()} className="btn btn-sun flex-1">
@@ -43,6 +45,7 @@ function Steps({ sheet, how }: { sheet: RefObject<HTMLDialogElement | null>; how
 /** Asks on the first couple of visits. After a no it never asks again by itself. */
 function Invite() {
   const how = useInstall();
+  const other = usePushOffer(); // one question at a time
   const path = usePathname();
   const sheet = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<"waiting" | "asking" | "bye" | "gone">("waiting");
@@ -79,7 +82,7 @@ function Invite() {
   return (
     <>
       <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabs)+12px)] z-[8] mx-auto max-w-[480px] px-4">
-        {state === "asking" && !quiet && (
+        {state === "asking" && !quiet && !other && (
           <div className="undo pointer-events-auto flex flex-col gap-3 rounded-[14px] border-[1.5px] border-[#8fa598] bg-head p-3.5 text-head-ink">
             <div className="flex items-center gap-3">
               <span className="flex size-11 flex-none items-center justify-center rounded-xl bg-sun text-on-sun">

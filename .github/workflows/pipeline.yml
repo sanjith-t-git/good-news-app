@@ -29,6 +29,7 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
       EMBED_CACHE_DIR: ${{ github.workspace }}/.cache
     steps:
       - uses: actions/checkout@v7
@@ -44,3 +45,6 @@ jobs:
           key: fastembed-${{ hashFiles('pipeline/models/embed.py') }}
       - run: pip install -e .
       - run: python -m pipeline.jobs.run --max-files "${{ inputs.max_files || '48' }}" --max-minutes 10
+      # Also after a failed run: news approved by the reviewer doesn't depend on new files.
+      - if: ${{ !cancelled() }}
+        run: python -m pipeline.jobs.notify

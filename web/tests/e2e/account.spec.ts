@@ -147,14 +147,16 @@ test("settings work without an account, last, and travel with one", async ({ pag
   await second.context().close();
 });
 
-test("readers without an account download no sign-in code and send nothing", async ({ page }) => {
+test("readers without an account download no sign-in code and send nothing about themselves", async ({ page }) => {
   const asked: string[] = [];
   page.on("request", (r) => asked.push(r.url()));
   await follow(page, 2);
   await page.goto("/account");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await page.waitForLoadState("networkidle");
-  expect(asked.filter((u) => u.startsWith(DB))).toEqual([]);
+  // The follow and the settings each ask whether Goody can notify, which says nothing about the reader.
+  const key = `${DB}/rest/v1/rpc/push_key`;
+  expect(asked.filter((u) => u.startsWith(DB))).toEqual([key, key]);
 });
 
 test("pages refuse scripts and connections from elsewhere", async ({ page }) => {

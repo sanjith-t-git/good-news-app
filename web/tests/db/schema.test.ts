@@ -50,6 +50,9 @@ describe("schema", () => {
       { role: "anon", fn: "export_accounts" },
       { role: "anon", fn: "pipeline_health" },
       { role: "anon", fn: "prediction_brier" },
+      // A browser saves its own device, by the secret only it has (notifications migration).
+      { role: "anon", fn: "push_key" },
+      { role: "anon", fn: "remove_push_device" },
       { role: "anon", fn: "reviewer_confirm_join" },
       { role: "anon", fn: "reviewer_context_queue" },
       // Both check a reviewer token before doing anything (reviewer token migration).
@@ -65,12 +68,16 @@ describe("schema", () => {
       { role: "anon", fn: "reviewer_set_context" },
       { role: "anon", fn: "reviewer_set_outlook" },
       { role: "anon", fn: "reviewer_split_article" },
+      { role: "anon", fn: "save_push_device" },
       { role: "authenticated", fn: "delete_my_account" },
       { role: "authenticated", fn: "is_admin" },
       { role: "authenticated", fn: "merge_follows" },
       { role: "authenticated", fn: "merge_seen" },
       { role: "authenticated", fn: "prediction_brier" },
+      { role: "authenticated", fn: "push_key" },
       { role: "authenticated", fn: "record_story_read" },
+      { role: "authenticated", fn: "remove_push_device" },
+      { role: "authenticated", fn: "save_push_device" },
     ]);
   });
 

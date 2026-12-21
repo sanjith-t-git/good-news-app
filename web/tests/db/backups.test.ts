@@ -71,14 +71,15 @@ describe("backing up accounts", () => {
     await db.exec(`update public.backup_tokens set revoked_at = null`);
   });
 
-  it("covers every table with a row per user, except usage events", async () => {
+  it("covers every table with a row per user, except usage events and phones", async () => {
     const tables = (
       await db.query<{ name: string }>(
         `select c.relname as name from pg_class c join pg_attribute a on a.attrelid = c.oid
          where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attname = 'user_id'`,
       )
     ).rows.map((r) => r.name);
-    expect(tables.sort()).toEqual([...TABLES, "events"].sort());
+    // Phones that want notifications sign up again by themselves the next time Goody is opened.
+    expect(tables.sort()).toEqual([...TABLES, "events", "push_devices"].sort());
     for (const t of TABLES) expect(backup[t].length, t).toBeGreaterThan(0);
     expect(backup.stories.map((s) => s.title).sort()).toEqual(["Clinic opens", "Dog adopted"]);
     expect(JSON.stringify(backup)).not.toMatch(/password|_token/);

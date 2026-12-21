@@ -281,3 +281,10 @@ export const STANDING: Record<StoryStatus, { step: 1 | 2 | 3; name: string; note
   ended_differently: { step: 3, name: "ended differently", note: "It didn't end the way people hoped." },
   closed: { step: 3, name: "closed", note: "We stopped following this one." },
 };
+
+/** An hour of the day the way the reader's phone writes it: "10 PM", or "22:00". */
+export function hourName(hour: number, language?: string): string {
+  const day = new Date(2027, 0, 1, hour);
+  const twelve = new Intl.DateTimeFormat(language, { hour: "numeric" }).resolvedOptions().hour12;
+  return new Intl.DateTimeFormat(language, twelve ? { hour: "numeric" } : { hour: "2-digit", minute: "2-digit" }).format(day);
+}

@@ -40,6 +40,9 @@ function subscribe(fn: () => void) {
   };
 }
 
+/** Calls back whenever the list has changed. */
+export const onFollows = (fn: () => void) => subscribe(fn);
+
 /** Followed story ids, newest first. null until the browser has been asked. */
 export function useFollows(): number[] | null {
   return useSyncExternalStore<number[] | null>(subscribe, snapshot, () => null);

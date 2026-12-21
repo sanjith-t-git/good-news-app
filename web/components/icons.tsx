@@ -58,6 +58,8 @@ const PATHS = {
       <path d="M4 16.2h16M4 20.5h10" />
     </>
   ),
+  bell: <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2.2 2.2 0 0 0 4 0" />,
+  bellOff: <path d="M8 6.6A6 6 0 0 1 18 11v4M6 10.5v6L4.5 18H17M10 20.5a2.2 2.2 0 0 0 4 0M4 4l16 16" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
 };

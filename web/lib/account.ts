@@ -125,6 +125,28 @@ async function ask<T = unknown>(path: string, init: RequestInit & { prefer?: str
   const text = await res.text();
   return (text ? JSON.parse(text) : null) as T;
 }
+
+/** The signed-in reader's id. undefined while that is still being found out, null without one. */
+export const reader = () => (account.state === "loading" ? undefined : who);
+/** Calls back whenever that may have changed. */
+export function onAccount(fn: () => void) {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+/** Runs a database function that is open to everyone, in the reader's name if they are signed in. */
+export async function callOpen<T = unknown>(name: string, body: object = {}): Promise<T> {
+  const init = { method: "POST", body: JSON.stringify(body), keepalive: true };
+  if (who) return ask<T>(`rpc/${name}`, init);
+  if (!BASE || !KEY) throw new Refused("no database");
+  const res = await fetch(`${BASE}/rest/v1/rpc/${name}`, {
+    ...init,
+    signal: AbortSignal.timeout(10_000),
+    headers: { apikey: KEY, "content-type": "application/json" },
+  });
+  if (!res.ok) throw new Refused(String(res.status));
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as T;
+}
 const call = (name: string, p_ids: number[]) =>
   ask(`rpc/${name}`, { method: "POST", body: JSON.stringify({ p_ids }), keepalive: p_ids.length < 2000 });
 

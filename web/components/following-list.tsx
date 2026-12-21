@@ -8,6 +8,7 @@ import { timeAgo } from "@/lib/present";
 import { followFeedback } from "@/lib/sound";
 import type { Card } from "@/lib/stories";
 import { Art } from "./art";
+import { BellButton } from "./notify";
 import { FollowButton } from "./follow-button";
 import { FeedSkeleton, Meta, Notice, Track } from "./story-bits";
 
@@ -207,7 +208,8 @@ export function FollowingList() {
             </div>
           </div>
           <Track status={s.status} complete={s.complete} />
-          <div className="flex justify-end">
+          <div className="flex items-center justify-end gap-2.5">
+            <BellButton id={s.id} title={s.title} />
             <FollowButton id={s.id} title={s.title} onUnfollow={() => void unfollow(s.id)} />
           </div>
         </article>

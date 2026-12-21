@@ -21,7 +21,7 @@ const isIos = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-function now(): Install {
+export function now(): Install {
   if (added || matchMedia("(display-mode: standalone)").matches || "standalone" in navigator && navigator.standalone) {
     return "installed";
   }

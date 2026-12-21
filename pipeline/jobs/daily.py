@@ -4,7 +4,8 @@
    when news arrives). Proposed updates nobody reviewed within a day expire, and science picks
    after 36 hours.
 2. Cleanup: storyless articles after 3 days; embeddings and centroids of finished or long
-   inactive stories; pipeline run rows after 90 days.
+   inactive stories; pipeline run rows after 90 days; phones that haven't opened Goody for
+   half a year.
 3. Health summary of the last 24 hours, saved on the job's pipeline_runs row for the admin
    page: runs and their success rate, articles fetched, good news, new stories, updates.
 
@@ -55,6 +56,8 @@ def run() -> dict:
         if active_science_model():
             details["expired_science"] = db.rpc("expire_science_candidates", p_hours=SCIENCE_HOURS)
         details["cleanup"] = db.rpc("cleanup_pipeline_data")
+        if db.select("pipeline_state", key="eq.push_public_key", select="key"):
+            details["old_devices"] = db.rpc("forget_old_push_devices")
         since = (datetime.now(UTC) - timedelta(hours=24)).isoformat()
         runs = db.select(
             "pipeline_runs",

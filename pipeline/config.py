@@ -13,9 +13,7 @@ from dataclasses import dataclass
 ALL_SETTINGS = (
     "SUPABASE_URL",
     "SUPABASE_SECRET_KEY",
-    "VAPID_PUBLIC_KEY",
     "VAPID_PRIVATE_KEY",
-    "VAPID_SUBJECT",
     "SENTRY_DSN",
     "SUPABASE_PUBLISHABLE_KEY",
     "REVIEWER_TOKEN",
@@ -30,9 +28,7 @@ class SettingsError(RuntimeError):
 class Settings:
     supabase_url: str | None
     supabase_secret_key: str | None
-    vapid_public_key: str | None
     vapid_private_key: str | None
-    vapid_subject: str | None
     sentry_dsn: str | None
     # The update reviewer's restricted access (pipeline/jobs/review_queue.py).
     supabase_publishable_key: str | None = None
@@ -63,16 +59,10 @@ def load_settings(
     if url is not None and not url.startswith("https://"):
         raise SettingsError("SUPABASE_URL must start with https://")
 
-    subject = values["VAPID_SUBJECT"]
-    if subject is not None and not subject.startswith(("mailto:", "https://")):
-        raise SettingsError("VAPID_SUBJECT must be a mailto: or https:// address")
-
     return Settings(
         supabase_url=url,
         supabase_secret_key=values["SUPABASE_SECRET_KEY"],
-        vapid_public_key=values["VAPID_PUBLIC_KEY"],
         vapid_private_key=values["VAPID_PRIVATE_KEY"],
-        vapid_subject=subject,
         sentry_dsn=values["SENTRY_DSN"],
         supabase_publishable_key=values["SUPABASE_PUBLISHABLE_KEY"],
         reviewer_token=values["REVIEWER_TOKEN"],

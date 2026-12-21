@@ -14,6 +14,8 @@ const stories = JSON.parse(readFileSync(file, "utf8"));
 const people = new Map(); // email -> a person and everything saved for them
 const passes = new Map(); // one-time pass -> who it is for, and the request it answers
 const refreshes = new Map(); // refresh token -> email
+const devices = new Map(); // push address -> what that browser saved
+const PUSH_KEY = process.env.PUSH_KEY ?? "BM4JpYQk0l9sU0mJ7PjX2lQxkMZyqgqyqO5kq5mE2qJr8cVh0tQbYp3s1uTqgqXyWm7nD4vLw9fZ2rKx6eHc8aA";
 const keys = new Map(); // access token -> email
 
 function person(email, name) {
@@ -89,6 +91,13 @@ async function accounts(req, res, pathname, query) {
     return p ? answer(200, session(p)) : answer(400, { error_code: "refresh_token_not_found", msg: "no" });
   }
 
+  // Notifications are open to everyone. A test reads back what was saved at /devices.
+  if (pathname === "/devices") return answer(200, [...devices.values()]);
+  if (pathname === "/rest/v1/rpc/push_key") return answer(200, PUSH_KEY);
+  if (pathname === "/rest/v1/rpc/remove_push_device") {
+    devices.delete(body.p_endpoint);
+    return answer(204);
+  }
   const key = req.headers.authorization?.replace("Bearer ", "");
   const me = people.get(keys.get(key));
   if (pathname === "/auth/v1/logout") {
@@ -96,6 +105,10 @@ async function accounts(req, res, pathname, query) {
     return answer(204);
   }
   const name = pathname.match(/^\/rest\/v1\/(follows|seen_stories|profiles|rpc\/merge_follows|rpc\/merge_seen|rpc\/delete_my_account)$/)?.[1];
+  if (pathname === "/rest/v1/rpc/save_push_device") {
+    devices.set(body.p_endpoint, { ...body, email: me?.email ?? null });
+    return answer(204);
+  }
   if (!name) return false;
   if (!me) return answer(401, { message: "permission denied" });
   const add = (list, ids) => [...ids.filter((id) => !list.includes(id) && stories.some((s) => s.id === id)), ...list];

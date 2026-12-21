@@ -5,9 +5,7 @@ from pipeline.config import SettingsError, load_settings
 FULL_ENV = {
     "SUPABASE_URL": "https://example.supabase.co",
     "SUPABASE_SECRET_KEY": "sb_secret_do_not_print",
-    "VAPID_PUBLIC_KEY": "public",
     "VAPID_PRIVATE_KEY": "private_do_not_print",
-    "VAPID_SUBJECT": "https://goodnews.example",
 }
 
 
@@ -43,7 +41,7 @@ def test_rejects_unknown_setting_names():
 
 @pytest.mark.parametrize(
     ("name", "value"),
-    [("SUPABASE_URL", "http://insecure.example"), ("VAPID_SUBJECT", "someone")],
+    [("SUPABASE_URL", "http://insecure.example")],
 )
 def test_rejects_malformed_values(name, value):
     with pytest.raises(SettingsError, match=name):
