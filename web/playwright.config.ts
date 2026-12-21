@@ -31,7 +31,7 @@ export default defineConfig({
         NEXT_PUBLIC_SUPABASE_URL: `http://localhost:${dbPort}`,
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test",
         NEXT_PUBLIC_CONTACT_EMAIL: "hello@example.com",
-        NEXT_PUBLIC_HOUSE: "1",
+        NEXT_PUBLIC_HOUSE_SAMPLE: "1",
         NEXT_PUBLIC_GOOGLE_PAGE: `http://localhost:${dbPort}/google`,
       },
       reuseExistingServer: !process.env.CI,

@@ -1,5 +1,5 @@
-// Sample rooms to look at until the house is connected to the reader's own stories. The stories
-// are real, the days are made up.
+// Sample rooms for the tests and for checking the drawing (house-open.ts). The stories are real,
+// the days are made up.
 
 import type { Thing } from "./house";
 

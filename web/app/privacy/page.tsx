@@ -22,11 +22,11 @@ export default function Privacy() {
     <>
       <PageHeader title="Privacy" line="What we keep, and why." />
       <main className="flex flex-col gap-6 px-4 pt-3 pb-8 text-[15px] leading-[1.55] [&_li]:ml-5 [&_li]:list-disc [&_ul]:flex [&_ul]:flex-col [&_ul]:gap-1.5">
-        <p className="text-sm text-muted">Last changed December 19, 2026</p>
+        <p className="text-sm text-muted">Last changed December 21, 2026</p>
         <Part title="Without an account">
           <p>
-            The stories you follow and have seen, and your settings, stay in your browser on this device. We don&apos;t
-            know who you are.
+            The stories you follow, keep in your treehouse and have seen, and your settings, stay in your browser on this
+            device. We don&apos;t know who you are.
           </p>
         </Part>
         <Part title="Stories picked for you">
@@ -48,6 +48,7 @@ export default function Privacy() {
             <li>the stories you follow and have seen</li>
             <li>your settings</li>
           </ul>
+          <p>The stories in your treehouse are not saved to your account yet. They stay on the device where you kept them.</p>
           <p>We use this only to run Goody for you. We can&apos;t see your Gmail, contacts, files or anything else at Google.</p>
         </Part>
         <Part title="What we don't do">

@@ -217,3 +217,16 @@ test("the tree doesn't come back for a moment once the reader is in a room", asy
     for (let i = 1; i < move.seen.length; i++) expect(move.seen[i]).toBeLessThanOrEqual(move.seen[i - 1]);
   }
 });
+
+test("a completed story can be kept, and then stands in this month's room", async ({ page }) => {
+  await page.goto("/story/124");
+  await expect(page.getByText("Story completed").first()).toBeVisible();
+  const keep = page.getByRole("button", { name: /^Keep in your treehouse: Town library/ }).first();
+  await keep.click();
+  await expect(keep).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "House" }).click();
+  await closer(page);
+  await page.getByRole("button", { name: /: 1 kept$/ }).click();
+  await page.getByRole("button", { name: /Town library opens reading room number 25/ }).click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Read the story" })).toHaveAttribute("href", "/story/124");
+});

@@ -81,7 +81,7 @@ function Plaque({ thing, close }: { thing: Thing; close: () => void }) {
 
 const ROUND = "house-round";
 
-export function House({ things, today }: { things: Thing[]; today: string }) {
+export function House({ things, today, hint }: { things: Thing[]; today: string; hint?: string }) {
   const rooms = roomsOf(things, today);
   const params = useSearchParams();
   const asked = params.get("in") ?? "";
@@ -192,7 +192,7 @@ export function House({ things, today }: { things: Thing[]; today: string }) {
 
   const index = rooms.findIndex((r) => r.key === room);
   const title = room ? monthName(room) : "Your treehouse";
-  const line = room ? tally(rooms[index].weeks.flat()) : at ? "Tap a month to go in" : "Tap or pinch to look closer";
+  const line = hint && (room || !at) ? hint : room ? tally(rooms[index].weeks.flat()) : at ? "Tap a month to go in" : "Tap or pinch to look closer";
 
   return (
     <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.leaving !== null || undefined} style={{ "--origin": step?.origin ?? "50% 60%" } as CSSProperties}>

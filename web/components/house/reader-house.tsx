@@ -3,9 +3,12 @@
 import { useEffect, useState } from "react";
 import type { Thing } from "@/lib/house";
 import { SAMPLE, SAMPLE_TODAY } from "@/lib/house-sample";
+import { HOUSE_SAMPLE } from "@/lib/house-open";
 import { localDay, useKeeps, type Kept } from "@/lib/keeps";
 import type { Card } from "@/lib/stories";
 import { House } from "./house";
+
+const NOTHING: Thing[] = [];
 
 /** The stories a reader kept, as keepsakes on the day they were kept. Kept stories the site no
  * longer has are left out. */
@@ -23,26 +26,28 @@ async function thingsOf(keeps: Kept[]): Promise<Thing[]> {
   });
 }
 
-/** The reader's own house once they have kept a story. Until then it shows sample rooms, so there
- * is something to look around. */
+/** The reader's own house: one quiet room until they keep a story. */
 export function ReaderHouse() {
   const keeps = useKeeps();
   const key = keeps?.map((k) => `${k.id}:${k.day}`).join(",");
-  const [loaded, setLoaded] = useState<{ key: string; things: Thing[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; things: Thing[]; failed?: boolean } | null>(null);
 
   useEffect(() => {
     if (!keeps?.length || key === undefined) return;
     let live = true;
     thingsOf(keeps)
       .then((things) => live && setLoaded({ key, things }))
-      .catch(() => live && setLoaded({ key, things: [] }));
+      .catch(() => live && setLoaded({ key, things: [], failed: true }));
     return () => {
       live = false;
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps -- key stands for keeps
 
   if (keeps === null) return <div className="house" />;
-  if (!keeps.length) return <House things={SAMPLE} today={SAMPLE_TODAY} />;
+  if (!keeps.length) {
+    if (HOUSE_SAMPLE) return <House things={SAMPLE} today={SAMPLE_TODAY} />;
+    return <House things={NOTHING} today={localDay()} hint="Stories you keep go on a shelf here" />;
+  }
   if (!loaded || loaded.key !== key) return <div className="house" />;
-  return <House things={loaded.things} today={localDay()} />;
+  return <House things={loaded.things} today={localDay()} hint={loaded.failed ? "Your stories couldn't load. Try again soon." : undefined} />;
 }
