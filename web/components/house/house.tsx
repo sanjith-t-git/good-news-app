@@ -80,6 +80,7 @@ function Plaque({ thing, close }: { thing: Thing; close: () => void }) {
 }
 
 const ROUND = "house-round";
+const DOOR_MS = 260;
 
 export function House({ things, today, hint }: { things: Thing[]; today: string; hint?: string }) {
   const rooms = roomsOf(things, today);
@@ -112,6 +113,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
 
   const house = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDialogElement>(null);
+  const opening = useRef(false); // a door is swinging, so a second tap has nothing to add
   const [picked, setPicked] = useState<Thing | null>(null);
   // The spot each place was entered at, to step back out of the same one.
   const [entered, setEntered] = useState<Record<string, string>>({});
@@ -148,10 +150,32 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
     if (location.pathname + location.search !== address) history.replaceState(null, "", address);
   };
 
-  const enter = (to: string, el: Element) => {
-    if (!house.current || room) return;
+  // The door swings open first, and the room comes out of it. Only the door moves, never the tree.
+  const enter = async (to: string, el: Element) => {
+    if (!house.current || room || opening.current) return;
     play("tick");
-    move(to, "in", middleOf(el, house.current));
+    const door = el.querySelector("[data-door]");
+    const spot = middleOf(door ?? el, house.current);
+    if (door && !calm()) {
+      opening.current = true;
+      // A tap on the menu meanwhile wins. Its page is still on the way, so the address can't tell.
+      let left = false;
+      const tapped = (e: Event) => {
+        left ||= !house.current?.contains(e.target as Node);
+      };
+      document.addEventListener("click", tapped, true);
+      const swing = door.animate([{ transform: "none" }, { transform: "scaleX(0.12)" }], {
+        duration: DOOR_MS,
+        easing: "ease-in-out",
+        fill: "forwards",
+      });
+      await swing.finished.catch(() => {});
+      document.removeEventListener("click", tapped, true);
+      opening.current = false;
+      setTimeout(() => swing.cancel(), 800); // shut again, once the room lies over it
+      if (left || location.pathname !== "/house") return;
+    }
+    move(to, "in", spot);
   };
 
   const inside = (key: string) => {
@@ -179,7 +203,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
     <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.moving || undefined} style={{ "--origin": step?.origin ?? "50% 60%" } as CSSProperties}>
       {look && (
         <div inert={room !== null} className="place" data-behind={(room !== null && !shown.moving) || undefined}>
-          <Climb rooms={rooms} look={look} closer={closer} room={room} onZoom={zoomTo} onEnter={enter} />
+          <Climb rooms={rooms} look={look} closer={closer} room={room} onZoom={zoomTo} onEnter={(key, el) => void enter(key, el)} />
         </div>
       )}
       {[shown.leaving, shown.room].map(

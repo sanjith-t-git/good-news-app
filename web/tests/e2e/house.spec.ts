@@ -209,6 +209,51 @@ test("a month opens straight from the whole tree, and closes back onto it", asyn
   }
 });
 
+test("the door swings open before the room comes, and is shut again on the way out", async ({ page }) => {
+  await page.goto("/house");
+  for (const near of [false, true]) {
+    if (near) await closer(page);
+    const june = month(page, /^June: /);
+    const width = () => june.locator("[data-door]").evaluate((e) => e.getBoundingClientRect().width);
+    const shut = await width();
+    const swing = page.evaluate(
+      (near) =>
+        new Promise<{ narrowest: number; early: boolean }>((done) => {
+          const door = document.querySelector(`${near ? ".tree-near" : ".tree-far"} [data-room$="-06"] [data-door]`)!;
+          let [narrowest, early] = [Infinity, false];
+          const look = () => {
+            const room = document.querySelector(".month");
+            if (room) return done({ narrowest, early });
+            const moving = door.getAnimations().length > 0;
+            early ||= moving;
+            narrowest = Math.min(narrowest, door.getBoundingClientRect().width);
+            requestAnimationFrame(look);
+          };
+          look();
+        }),
+      near,
+    );
+    await june.click();
+    expect(await june.evaluate((e) => getComputedStyle(e).outlineStyle).catch(() => "none")).toBe("none");
+    const seen = await swing;
+    expect(seen.early).toBe(true);
+    expect(seen.narrowest).toBeLessThan(shut * 0.4);
+    await expect(page.getByRole("heading", { level: 1, name: "June" })).toBeVisible();
+    await page.waitForTimeout(900);
+    await page.getByRole("button", { name: "Back to the tree" }).click();
+    await expect(page.locator(".month")).toHaveCount(0);
+    expect(await width()).toBeCloseTo(shut, 1);
+  }
+});
+
+test("a door that is still swinging doesn't call the reader back from another page", async ({ page }) => {
+  await page.goto("/house");
+  await month(page, /^June: /).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Following" }).click();
+  await page.waitForTimeout(700);
+  await expect(page).toHaveURL(/\/following$/);
+});
+
 test("a room opens and closes over a tree that stays exactly where it is", async ({ page }) => {
   await page.goto("/house");
   await closer(page);

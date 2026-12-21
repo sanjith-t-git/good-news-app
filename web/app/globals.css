@@ -554,6 +554,10 @@
     transform-origin: 50% 0;
     will-change: transform;
   }
+  /* Browsers draw a box around a tapped drawing, which would show while the door swings. */
+  .tree [data-room]:focus:not(:focus-visible) {
+    outline: none;
+  }
   /* Only its houses can be tapped. A pinch anywhere brings the view closer. */
   .tree-far {
     --u: calc(100cqh / var(--tall));

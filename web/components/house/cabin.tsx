@@ -74,7 +74,7 @@ export function Cabin({ room, x, y, i }: { room: Room; x: number; y: number; i: 
       ))}
       <Board x={x - 52} y={y - 19} w={62} h={10} fill="#8a5a3a" />
       <rect x={x + 17} y={y - 57} width={32} height={57} rx={15} fill="#ffe9a8" />
-      <g>
+      <g data-door style={{ transformOrigin: `${x + 17}px 0` }}>
         <path d={`M${x + 17} ${y}v-42a16 15 0 0 1 32 0v42z`} fill="#3e7a5c" />
         <path d={`M${x + 25} ${y - 44}h16v12h-16z`} fill="#ffdf8a" />
         <circle cx={x + 42} cy={y - 22} r={3} fill="#f2be3a" />
