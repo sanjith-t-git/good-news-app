@@ -42,6 +42,26 @@ describe("order", () => {
     ];
     expect(arrange(list).map((s) => s.id)).toEqual([3, 2, 1]);
   });
+  it("gives every other place to stories with something still to happen", () => {
+    const at = (hour: number) => `2026-12-19T${String(hour).padStart(2, "0")}:00:00Z`;
+    const list = Array.from({ length: 8 }, (_, i) => ({
+      ...story(i + 1, at(20 - i), 0.9),
+      complete: i >= 5 ? false : i % 2 ? true : null,
+    }));
+    expect(arrange(list).map((s) => s.id)).toEqual([6, 1, 7, 2, 8, 3, 4, 5]);
+  });
+  it("puts a story several outlets follow ahead of a newer drive", () => {
+    const open = { complete: false };
+    const cub = { ...story(1, "2026-12-18T22:00:00Z", 0.9), ...open, title: "Bear cub waits for rescue" };
+    cub.articles = ["a.org", "b.org", "c.org"].map((outlet, id) => ({ ...cub.articles[0], id, outlet }));
+    const drive = { ...story(2, "2026-12-19T22:00:00Z", 0.9), ...open, title: "Toy drive needs gifts" };
+    expect(arrange([drive, cub]).map((s) => s.id)).toEqual([1, 2]);
+  });
+  it("stops holding a place for an open story nobody has written about for two weeks", () => {
+    const old = { ...story(1, "2026-12-01T00:00:00Z", 0.88), complete: false };
+    const list = [old, story(2, "2026-12-19T02:00:00Z", 0.9), story(3, "2026-12-19T01:00:00Z", 0.9)];
+    expect(arrange(list).map((s) => s.id)).toEqual([2, 3, 1]);
+  });
   it("handles an empty list", () => {
     expect(arrange([])).toEqual([]);
   });

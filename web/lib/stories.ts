@@ -83,19 +83,42 @@ const traitsOf = (stories: Story[]): Feed["traits"] =>
     stories.map((s) => [s.id, { kind: kindOf(s.title), topic: s.category, country: s.country }]),
   );
 
-/** Newest activity first, with similar stories spread out. The warmest of the newest few takes the
- * large card. */
+const DAY = 86_400_000;
+const WAIT_DAYS = 14; // an open story without news for this long no longer goes ahead of others
+/** Drives and collections: open until the last toy is in, but what follows is rarely reported. */
+const DRIVES = new Set<string | null>(["gifts", "food", "money", "christmas"]);
+
+/** How soon a story with something still to happen gets its turn, in days. Each further outlet
+ * counts as a day newer, because stories that several report are the ones that get follow-ups.
+ * A drive counts as two days older. */
+const promise = (s: Story) =>
+  Date.parse(s.last_update_at) / DAY +
+  Math.min(new Set(s.articles.map((a) => a.outlet)).size, 4) -
+  (DRIVES.has(kindOf(s.title)) ? 2 : 0);
+
+/** Stories worth following take every other place, as far as there are any. The rest are the newest
+ * ones, whether complete or not looked at yet. Similar stories are spread out. The warmest of the
+ * first few takes the large card. */
 export function arrange(stories: Story[]): Story[] {
   const sorted = [...stories].sort(
     (a, b) => Date.parse(b.last_update_at) - Date.parse(a.last_update_at) || b.id - a.id,
   );
-  const lead = sorted.slice(0, 8).reduce<Story | null>(
-    (best, s) => (best && feelGood(best) >= feelGood(s) ? best : s),
-    null,
-  );
-  if (!lead) return [];
+  if (!sorted.length) return [];
+  const since = Date.parse(sorted[0].last_update_at) - WAIT_DAYS * DAY;
+  const open = sorted
+    .filter((s) => s.complete === false && s.status !== "resolved" && Date.parse(s.last_update_at) >= since)
+    .sort((a, b) => promise(b) - promise(a));
+  const first = open.length ? open.slice(0, 4) : sorted.slice(0, 8);
+  const lead = first.reduce((best, s) => (feelGood(s) > feelGood(best) ? s : best));
+  const ahead = open.filter((s) => s !== lead);
+  const waiting = new Set(open);
+  const rest = sorted.filter((s) => s !== lead && !waiting.has(s));
+  const order = [lead.id];
+  for (let i = 0; i < Math.max(ahead.length, rest.length); i++) {
+    if (rest[i]) order.push(rest[i].id);
+    if (ahead[i]) order.push(ahead[i].id);
+  }
   const byId = new Map(sorted.map((s) => [s.id, s]));
-  const order = [lead.id, ...sorted.filter((s) => s !== lead).map((s) => s.id)];
   return mix(order, traitsOf(sorted)).map((id) => byId.get(id)!);
 }
 
