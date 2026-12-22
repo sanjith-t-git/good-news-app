@@ -29,6 +29,13 @@ export default function Privacy() {
             your browser on this device. We don&apos;t know who you are.
           </p>
         </Part>
+        <Part title="Your jar of good moments">
+          <p>
+            What you write for your jar stays in your browser on this device, with or without an account. It is never
+            sent to us, so we can&apos;t read it, and we can&apos;t bring it back if you clear your browser or lose the device.
+            Signing out doesn&apos;t take it away, so anyone who uses this browser can open it.
+          </p>
+        </Part>
         <Part title="Stories picked for you">
           <p>
             Goody puts stories you may like higher up. It learns from what you follow, open and scroll past, not from

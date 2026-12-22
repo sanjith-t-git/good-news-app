@@ -5,11 +5,14 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { dayName, monthName, roomsOf, tally, timeOfDay, type Thing, type TimeOfDay } from "@/lib/house";
 import { placeName } from "@/lib/present";
+import { goingToJar } from "@/lib/jar-visit";
 import { play } from "@/lib/sound";
 import { markListSeen } from "@/lib/visit";
 import { Icon } from "../icons";
+import { menuPicked } from "../page-slide";
 import { closeSheet, Sheet } from "../sheet";
 import { Climb, forgetSpot } from "./climb";
+import { JarPicture } from "./jar-picture";
 import { LOOKS } from "./looks";
 import { MonthRoom } from "./month-room";
 import { pictureOf, ThingPicture } from "./thing";
@@ -265,6 +268,22 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
             );
           })}
       </div>
+      {look && !room && !shown.moving && (
+        <Link
+          href="/house/jar"
+          prefetch
+          aria-label="Your jar of good moments"
+          className="house-jar"
+          onNavigate={() => {
+            play("tick");
+            goingToJar();
+            menuPicked();
+          }}
+        >
+          <JarPicture />
+          <span aria-hidden="true">Your jar</span>
+        </Link>
+      )}
       <Sheet sheet={sheet} id="plaque" title={picked ? LINES[picked.kind].name : ""}>
         {picked && <Plaque thing={picked} close={() => closeSheet(sheet.current)} />}
       </Sheet>

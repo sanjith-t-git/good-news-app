@@ -17,7 +17,8 @@ const TABS: { href: string; label: string; icon: ComponentProps<typeof Icon>["na
 ];
 
 function Tabs({ path }: { path: string | null }) {
-  const here = path === "/reels" ? 0 : TABS.findIndex((t) => t.href === path);
+  const here = path === "/reels" ? 0 : TABS.findIndex((t) => t.href === path || (t.href !== "/" && path?.startsWith(`${t.href}/`)));
+  const further = here > 0 && path !== TABS[here].href; // in a page inside a tab, which the tab leads out of
   // Discover opens in the view the reader last used.
   const [view, setView] = useState("/");
   if ((path === "/" || path === "/reels") && path !== view) setView(path);
@@ -47,12 +48,12 @@ function Tabs({ path }: { path: string | null }) {
             href={i === 0 ? view : t.href}
             prefetch
             onClick={(e) => {
-              if (i !== here || e.metaKey || e.ctrlKey || e.shiftKey) return;
+              if (i !== here || further || e.metaKey || e.ctrlKey || e.shiftKey) return;
               e.preventDefault();
               if (!refreshNow()) window.scrollTo({ top: 0, behavior: "smooth" });
             }}
             onNavigate={() => {
-              if (on) return;
+              if (on && !further) return;
               play(t.href === "/passport" ? "page" : "tick");
               menuPicked();
               setGoing({ from: path, to: i });

@@ -33,21 +33,76 @@ const SOUNDS = {
     { at: 0, from: 470, to: 250, length: 0.17, level: 0.095 },
     { at: 0.11, from: 300, to: 190, length: 0.17, level: 0.09 },
   ],
+  /** A letter leaves the jar and opens: a cork, the flap coming unstuck, the page sliding out. */
+  letterOut: [],
+  letterIn: [],
+  /** The jar's lid: wood, the air inside, and four small bells. */
+  lidUp: [],
+  lidDown: [],
+  /** A new letter falls in. */
+  letterNew: [],
 } satisfies Record<string, Knock[]>;
 export type Sound = keyof typeof SOUNDS;
 
 /** A sheet of paper brushing past: soft noise around a pitch that slides, loudest at `peak` of its
  * length. No clicks, crackles or high hiss, which grate when many pages are turned. */
-type Brush = { at: number; from: number; to: number; length: number; peak: number; level: number };
+type Brush = { at: number; from: number; to: number; length: number; peak: number; level: number; flutter?: number };
 
 /** Timed to the turn of a page in the book, which takes 0.46 seconds. */
 const PAPER: Partial<Record<Sound, Brush[]>> = {
   page: [{ at: 0, from: 1250, to: 750, length: 0.44, peak: 0.42, level: 0.075 }],
+  letterOut: [
+    { at: 0.12, from: 600, to: 950, length: 0.5, peak: 0.5, level: 0.04 },
+    { at: 0.72, from: 620, to: 1500, length: 0.36, peak: 0.7, level: 0.12, flutter: 0.55 },
+    { at: 1.08, from: 1350, to: 720, length: 0.62, peak: 0.4, level: 0.1 },
+    { at: 1.74, from: 760, to: 1000, length: 0.32, peak: 0.4, level: 0.045 },
+  ],
+  letterIn: [
+    { at: 0.1, from: 760, to: 1300, length: 0.5, peak: 0.6, level: 0.085 },
+    { at: 0.62, from: 1200, to: 620, length: 0.28, peak: 0.6, level: 0.085 },
+  ],
+  letterNew: [{ at: 0.26, from: 1100, to: 700, length: 0.34, peak: 0.4, level: 0.06 }],
 };
+
+/** A pure note, for glass and small bells. `rise` is how many seconds it takes to sound. */
+type Tone = { at: number; from: number; to: number; length: number; level: number; rise: number };
+const CORK: Tone = { at: 0.03, from: 210, to: 430, length: 0.13, level: 0.07, rise: 0.012 };
+const bell = (at: number, pitch: number, length: number, level: number): Tone => ({ at, from: pitch, to: pitch, length, level, rise: 0.012 });
+const TONES: Partial<Record<Sound, Tone[]>> = {
+  letterOut: [CORK],
+  letterNew: [CORK],
+  letterIn: [{ at: 0.86, from: 180, to: 120, length: 0.1, level: 0.04, rise: 0.01 }],
+  lidUp: [
+    { at: 0, from: 300, to: 165, length: 0.11, level: 0.08, rise: 0.005 },
+    { at: 0.02, from: 262, to: 392, length: 0.5, level: 0.045, rise: 0.14 },
+    ...[784, 988, 1175, 1568].map((pitch, i) => bell(0.16 + i * 0.085, pitch, 0.75, 0.017)),
+  ],
+  lidDown: [
+    bell(0, 1175, 0.4, 0.013),
+    bell(0.09, 784, 0.4, 0.013),
+    { at: 0.24, from: 250, to: 125, length: 0.14, level: 0.1, rise: 0.005 },
+    { at: 0.25, from: 1319, to: 1312, length: 0.36, level: 0.012, rise: 0.006 },
+    { at: 0.39, from: 230, to: 130, length: 0.08, level: 0.035, rise: 0.005 },
+  ],
+};
+
+function tone(ctx: BaseAudioContext, n: Tone, start: number) {
+  const t = start + n.at;
+  const note = ctx.createOscillator();
+  const volume = ctx.createGain();
+  note.frequency.setValueAtTime(n.from, t);
+  note.frequency.exponentialRampToValueAtTime(n.to, t + n.length);
+  volume.gain.setValueAtTime(0.0001, t);
+  volume.gain.linearRampToValueAtTime(n.level, t + n.rise);
+  volume.gain.exponentialRampToValueAtTime(0.0001, t + n.length);
+  note.connect(volume).connect(ctx.destination);
+  note.start(t);
+  note.stop(t + n.length + 0.02);
+}
 const PAPER_TOP = 1900; // Hz, where the hiss is taken off
 
 /** Even noise that swells a little here and there, never twice the same. */
-function noise(ctx: BaseAudioContext, length: number) {
+function noise(ctx: BaseAudioContext, length: number, flutter = 0) {
   const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate);
   const samples = buffer.getChannelData(0);
   const step = ctx.sampleRate * 0.05;
@@ -55,7 +110,9 @@ function noise(ctx: BaseAudioContext, length: number) {
   for (let i = 0; i < samples.length; i++) {
     const n = Math.floor(i / step);
     const part = (1 - Math.cos((Math.PI * (i % step)) / step)) / 2;
-    samples[i] = (Math.random() * 2 - 1) * (swell[n] + (swell[n + 1] - swell[n]) * part);
+    const s = i / ctx.sampleRate;
+    const shake = 1 - flutter * (0.5 + 0.5 * Math.cos(2 * Math.PI * (14 + (26 * s) / length) * s));
+    samples[i] = (Math.random() * 2 - 1) * (swell[n] + (swell[n + 1] - swell[n]) * part) * shake;
   }
   return buffer;
 }
@@ -73,7 +130,7 @@ function brush(ctx: BaseAudioContext, b: Brush, start: number) {
   const band = ctx.createBiquadFilter();
   const soft = ctx.createBiquadFilter();
   const volume = ctx.createGain();
-  paper.buffer = noise(ctx, b.length);
+  paper.buffer = noise(ctx, b.length, b.flutter);
   band.type = "bandpass";
   band.Q.value = 0.7;
   band.frequency.setValueAtTime(b.from, t);
@@ -112,6 +169,7 @@ export function schedule(ctx: BaseAudioContext, sound: Sound, start: number) {
     tone.stop(t + length + 0.02);
   };
   for (const b of PAPER[sound] ?? []) brush(ctx, b, start);
+  for (const n of TONES[sound] ?? []) tone(ctx, n, start);
   for (const k of SOUNDS[sound]) {
     note(start + k.at, k.from, k.to, k.length, k.level * (1 - share));
     note(start + k.at, k.from * bright, k.to * bright, k.length * 0.8, k.level * share);
@@ -180,4 +238,31 @@ export function play(sound: Sound, again = false) {
 export function followFeedback(on: boolean) {
   navigator.vibrate?.(on ? 12 : 6);
   play(on ? "follow" : "unfollow");
+}
+
+// Letters brushing past each other, and against the glass. These follow the reader's hand many times a
+// second, so they are never saved up for later and never closer together than their gap.
+const last = { rustle: 0, clink: 0 };
+function now(kind: keyof typeof last, gap: number): AudioContext | null {
+  const at = performance.now();
+  if (!ctx || ctx.state !== "running" || !allowed() || at - last[kind] < gap) return null;
+  last[kind] = at;
+  return ctx;
+}
+
+/** `much` is from 0 to 1. */
+export function rustle(much: number) {
+  const c = now("rustle", 85);
+  if (!c) return;
+  const from = 800 + Math.random() * 500;
+  const to = from * (0.7 + Math.random() * 0.7);
+  brush(c, { at: 0, from, to, length: 0.19 + Math.random() * 0.08, peak: 0.4, level: 0.03 + 0.05 * much }, c.currentTime);
+}
+
+export function clink(much: number) {
+  const c = now("clink", 170);
+  if (!c) return;
+  const pitch = [1175, 1319, 1568][Math.floor(Math.random() * 3)];
+  tone(c, { at: 0, from: pitch, to: pitch * 0.995, length: 0.34, level: 0.006 + 0.012 * much, rise: 0.004 }, c.currentTime);
+  tone(c, { at: 0, from: 240, to: 170, length: 0.09, level: 0.02 * much + 0.001, rise: 0.006 }, c.currentTime);
 }

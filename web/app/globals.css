@@ -531,6 +531,281 @@
     padding: 5px 22px 5px 16px;
     border-radius: 10px;
   }
+  /* The way to the jar, standing beside the tree. */
+  .house-jar {
+    position: absolute;
+    z-index: 2;
+    right: 12px;
+    bottom: 12px;
+    display: flex;
+    width: 76px;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    animation-name: house-jar;
+    animation-duration: 200ms;
+  }
+  .house-jar > svg {
+    width: 58px;
+    filter: drop-shadow(0 3px 5px rgb(20 12 6 / 0.45));
+    transition: transform 160ms ease-out;
+  }
+  .house-jar:active > svg {
+    transform: scale(0.94);
+  }
+  .house-jar > span {
+    padding: 3px 9px;
+    border-radius: 7px;
+    background: var(--sign);
+    box-shadow: 0 0 0 1.5px var(--sign-edge);
+    color: var(--sign-ink);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  /* The jar. Like the house, it is the same in light and dark. Everything is measured in --u, which is
+     one of the 390 parts the screen is wide, or less when the screen is short. */
+  .jar-room {
+    --sign: #2b2234;
+    --sign-ink: #fdeccb;
+    --sign-edge: #f0a95a;
+    --table: calc(92px + 24 * var(--u));
+    --u: min(100cqw / 390, (100cqh - 186px) / 480);
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 11px, rgb(255 255 255 / 0.07) 11px 20px, transparent 20px 30px),
+      #4f7a62;
+  }
+  main:has(> .jar-room) {
+    container-type: size;
+  }
+  .jar-lamp {
+    position: absolute;
+    top: 0;
+    right: 4%;
+    width: 150px;
+    overflow: visible;
+  }
+  .jar-table {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: var(--table);
+    border-top: 8px solid #b98552;
+    background: #9a6a42;
+  }
+  .jar {
+    position: absolute;
+    bottom: calc(var(--table) - 24 * var(--u));
+    left: calc(50% - 150 * var(--u));
+    width: calc(300 * var(--u));
+    height: calc(350 * var(--u));
+  }
+  .jar-inside {
+    position: absolute;
+    inset: 0;
+    clip-path: inset(
+      calc(62 * var(--u)) calc(26 * var(--u)) calc(16 * var(--u)) round calc(28 * var(--u)) calc(28 * var(--u))
+        calc(40 * var(--u)) calc(40 * var(--u)) / calc(46 * var(--u)) calc(46 * var(--u)) calc(40 * var(--u)) calc(40 * var(--u))
+    );
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .jar-letter {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(56 * var(--u));
+    height: calc(36 * var(--u));
+    visibility: hidden; /* until it lies where it belongs */
+    will-change: transform;
+    -webkit-touch-callout: none;
+  }
+  .jar-letter:focus-visible {
+    border-radius: 4px;
+    outline-color: #13241b;
+  }
+  .jar-empty {
+    position: absolute;
+    inset: calc(110 * var(--u)) calc(48 * var(--u)) calc(40 * var(--u));
+    display: flex;
+    align-items: center;
+    color: #13241b;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.45;
+    text-align: center;
+    pointer-events: none;
+  }
+  .jar-lid {
+    position: absolute;
+    top: calc(14 * var(--u));
+    left: calc(50 * var(--u));
+    width: calc(200 * var(--u));
+    height: calc(52 * var(--u));
+    transform-origin: 100% 88.5%;
+  }
+  .jar-lid:focus-visible {
+    border-radius: 8px;
+    outline-color: #ffe08a;
+  }
+  .jar-sparks {
+    position: absolute;
+    top: calc(46 * var(--u));
+    left: calc(50% - 11px);
+    pointer-events: none;
+  }
+  .jar-sparks > svg {
+    position: absolute;
+    width: 22px;
+    opacity: 0;
+  }
+  .jar-buttons {
+    position: absolute;
+    right: 16px;
+    bottom: 20px;
+    left: 16px;
+    display: flex;
+    gap: 10px;
+  }
+  .jar-button {
+    min-height: 52px;
+    padding: 0 18px;
+    border: 2px solid #13241b;
+    border-radius: 26px;
+    color: #13241b;
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: transform 120ms ease-out;
+  }
+  .jar-button:active {
+    transform: scale(0.97);
+  }
+
+  /* A letter that is out of the jar, over the whole screen. */
+  .letter {
+    width: 100%;
+    max-width: 480px;
+    height: 100dvh;
+    max-height: none;
+    margin: 0 auto;
+    overflow: hidden;
+    background: transparent;
+    color: #2d1f12;
+  }
+  .letter[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .letter::backdrop {
+    background: transparent;
+  }
+  .letter-stage {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 390px;
+    height: 596px;
+    transform: translate(-50%, -50%) scale(var(--fit, 1));
+  }
+  /* Seen only while it moves. */
+  .letter-envelope {
+    position: absolute;
+    top: 356px;
+    left: 60px;
+    width: 270px;
+    height: 170px;
+    opacity: 0;
+    perspective: 900px;
+    perspective-origin: 50% 0;
+  }
+  .letter-flap {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 270px;
+    height: 108px;
+    transform-origin: 50% 0;
+  }
+  .letter-page {
+    position: absolute;
+    top: 8px;
+    left: 22px;
+    display: flex;
+    width: 346px;
+    height: 574px;
+    flex-direction: column;
+    gap: 16px;
+    padding: 34px 26px 24px 46px;
+    border-radius: 6px 18px 18px 6px;
+    background:
+      radial-gradient(circle at 20px 50%, #3c5e4b 0 7px, transparent 7.5px) 0 0 / 100% 52px,
+      #d9b98c;
+    box-shadow: 7px 7px 0 -1px #c4a273;
+    pointer-events: auto;
+  }
+  .letter-photo {
+    position: relative;
+    flex: none;
+    align-self: center;
+    width: 258px;
+    padding: 11px 11px 34px;
+    background: #fffaf0;
+    box-shadow: 0 5px 10px rgb(40 26 12 / 0.3);
+    transform: rotate(-2.5deg);
+  }
+  .letter-tape {
+    position: absolute;
+    top: -14px;
+    left: 87px;
+    width: 84px;
+    height: 26px;
+    background: #f2be3a;
+    opacity: 0.82;
+    transform: rotate(-3deg);
+  }
+  .letter-text {
+    margin-top: 6px;
+    font: 700 31px / 1.12 var(--font-hand), var(--font-lexend), cursive;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .letter-more {
+    color: #54391f;
+    font: 600 23px / 1.2 var(--font-hand), var(--font-lexend), cursive;
+    overflow-wrap: anywhere;
+  }
+  .picks {
+    display: grid;
+    grid-auto-columns: 74px;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(2, 72px);
+    gap: 8px;
+    margin: 0 -16px;
+    padding: 2px 16px 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .pick {
+    padding: 7px;
+    border: 1.5px solid var(--line);
+    border-radius: 14px;
+    background: #f3f5ee;
+  }
+  .pick[aria-pressed="true"] {
+    border: 2.5px solid var(--go);
+    background: #fbe6ae;
+  }
+
   .climb {
     position: absolute;
     inset: 0;
@@ -1024,6 +1299,11 @@ html:has(dialog[open]) {
 @keyframes pop {
   from {
     transform: scale(0);
+  }
+}
+@keyframes house-jar {
+  from {
+    opacity: 0;
   }
 }
 @keyframes room-open {
