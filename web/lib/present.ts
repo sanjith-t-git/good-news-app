@@ -74,6 +74,9 @@ export function placeName(country: string | null): { name: string; flag: string 
 
 export const regionLabel = (slug: string) => WORLD_REGIONS.find((r) => r.slug === slug)?.label;
 
+/** How many stories Discover shows before the button for more, and how many each press adds. */
+export const STORIES_AT_ONCE = 40;
+
 export const PICTURES = [
   "turtle", "chimp", "dish", "gifts", "bee", "calf", "clinic", "telescope", "bird", "dog",
   "forest", "turbines", "school", "books", "bulb", "temple", "guitar", "dove", "boat", "houses",

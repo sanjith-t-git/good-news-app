@@ -202,5 +202,6 @@ createServer(async (req, res) => {
   }
   rows = [...rows].sort((a, b) => b.last_update_at.localeCompare(a.last_update_at));
   res.writeHead(200, { "content-type": "application/json" });
-  res.end(JSON.stringify(rows.slice(0, Number(searchParams.get("limit") ?? 1000))));
+  const from = Number(searchParams.get("offset") ?? 0);
+  res.end(JSON.stringify(rows.slice(from, from + Number(searchParams.get("limit") ?? 1000))));
 }).listen(Number(port));

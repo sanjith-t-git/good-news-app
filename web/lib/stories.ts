@@ -69,7 +69,14 @@ export type Feed = {
 
 const ARTICLE = "id,url,title,outlet,description,published_at,feel_good_score";
 const STORY = `id,title,description,category,country,region,status,complete,watch_for,follower_count,device_follower_count,first_seen_at,last_update_at,articles(${ARTICLE})`;
-const LIMIT = 300;
+/** What putting stories in order needs. Every story is read for that, so it leaves out the texts. */
+const LISTED = "id,title,category,country,region,status,complete,first_seen_at,last_update_at,articles(outlet,feel_good_score)";
+export type Listed = Pick<
+  Story,
+  "id" | "title" | "category" | "country" | "region" | "status" | "complete" | "first_seen_at" | "last_update_at"
+> & { articles: Pick<Article, "outlet" | "feel_good_score">[] };
+/** Stories asked for at a time. The database never gives more than 1000 at once. */
+const BATCH = 500;
 
 export const followersOf = (s: Pick<Story, "follower_count" | "device_follower_count">) =>
   s.follower_count + (s.device_follower_count ?? 0);
@@ -79,14 +86,14 @@ export const followersOf = (s: Pick<Story, "follower_count" | "device_follower_c
 const SCREENED_SINCE = Date.parse("2026-12-18T21:00:00Z");
 const FEEL_GOOD_FLOOR = 0.85;
 
-export const feelGood = (s: Pick<Story, "articles">) =>
+export const feelGood = (s: { articles: Pick<Article, "feel_good_score">[] }) =>
   Math.max(0, ...s.articles.map((a) => a.feel_good_score ?? 0));
 
-export const belongs = (s: Pick<Story, "articles" | "first_seen_at">) =>
+export const belongs = (s: Pick<Listed, "articles" | "first_seen_at">) =>
   s.articles.length > 0 &&
   (Date.parse(s.first_seen_at) >= SCREENED_SINCE || feelGood(s) >= FEEL_GOOD_FLOOR);
 
-const traitsOf = (stories: Story[]): Feed["traits"] =>
+const traitsOf = (stories: Listed[]): Feed["traits"] =>
   Object.fromEntries(
     stories.map((s) => [s.id, { kind: kindOf(s.title), topic: s.category, country: s.country }]),
   );
@@ -99,7 +106,7 @@ const DRIVES = new Set<string | null>(["gifts", "food", "money", "christmas"]);
 /** How soon a story with something still to happen gets its turn, in days. Each further outlet
  * counts as a day newer, because stories that several report are the ones that get follow-ups.
  * A drive counts as two days older. */
-const promise = (s: Story) =>
+const promise = (s: Listed) =>
   Date.parse(s.last_update_at) / DAY +
   Math.min(new Set(s.articles.map((a) => a.outlet)).size, 4) -
   (DRIVES.has(kindOf(s.title)) ? 2 : 0);
@@ -107,7 +114,7 @@ const promise = (s: Story) =>
 /** Stories worth following take every other place, as far as there are any. The rest are the newest
  * ones, whether complete or not looked at yet. Similar stories are spread out. The warmest of the
  * first few takes the large card. */
-export function arrange(stories: Story[]): Story[] {
+export function arrange<T extends Listed>(stories: T[]): T[] {
   const sorted = [...stories].sort(
     (a, b) => Date.parse(b.last_update_at) - Date.parse(a.last_update_at) || b.id - a.id,
   );
@@ -142,13 +149,14 @@ async function read<T>(params: Record<string, string>): Promise<T[]> {
   return res.json();
 }
 
-export async function getFeed({ topics, places }: Picks): Promise<Story[]> {
+/** Every story that belongs on the site, in order. */
+export async function getFeed({ topics, places }: Picks): Promise<Listed[]> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const params: Record<string, string> = {
-    select: STORY,
-    order: "last_update_at.desc",
-    limit: String(LIMIT),
+    select: LISTED,
+    order: "last_update_at.desc,id.desc",
+    limit: String(BATCH),
   };
   if (topics.length) params.category = `in.(${topics})`;
   if (places.length) {
@@ -159,7 +167,14 @@ export async function getFeed({ topics, places }: Picks): Promise<Story[]> {
       countries.length && `country.in.(${countries})`,
     ].filter(Boolean)})`;
   }
-  return arrange((await read<Story>(params)).filter(belongs));
+  // By id, because a story that moves up between two batches is given twice.
+  const all = new Map<number, Listed>();
+  for (let from = 0, got = BATCH; got === BATCH; from += BATCH) {
+    const rows = await read<Listed>({ ...params, offset: String(from) });
+    for (const s of rows) if (!all.has(s.id)) all.set(s.id, s);
+    got = rows.length;
+  }
+  return arrange([...all.values()].filter(belongs));
 }
 
 const BLOCK = 100; // ids dealt together, so a story keeps its picture when older ones leave the site
@@ -238,8 +253,10 @@ export async function getCards(filters: Picks, show: number): Promise<Feed> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const feed = await getFeed(filters);
+  const first = feed.slice(0, show).map((s) => s.id);
+  const cards = new Map((await getStories(first)).map((c) => [c.id, c]));
   return {
-    cards: await toCards(feed.slice(0, show)),
+    cards: first.flatMap((id) => cards.get(id) ?? []),
     order: feed.map((s) => s.id),
     traits: traitsOf(feed),
     total: feed.length,

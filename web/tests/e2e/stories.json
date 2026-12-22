@@ -742,5 +742,525 @@
   ],
   "story_updates": [],
   "context": null
+ },
+ {
+  "id": 125,
+  "title": "Town library opens reading room number 26",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T01:35:00+00:00",
+  "articles": [
+   {
+    "id": 1250,
+    "url": "https://example.org/1260",
+    "title": "Town library opens reading room number 26",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 126,
+  "title": "Town library opens reading room number 27",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T02:36:00+00:00",
+  "articles": [
+   {
+    "id": 1260,
+    "url": "https://example.org/1260",
+    "title": "Town library opens reading room number 27",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 127,
+  "title": "Town library opens reading room number 28",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T03:37:00+00:00",
+  "articles": [
+   {
+    "id": 1270,
+    "url": "https://example.org/1270",
+    "title": "Town library opens reading room number 28",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 128,
+  "title": "Town library opens reading room number 29",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T04:38:00+00:00",
+  "articles": [
+   {
+    "id": 1280,
+    "url": "https://example.org/1280",
+    "title": "Town library opens reading room number 29",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 129,
+  "title": "Town library opens reading room number 30",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T05:39:00+00:00",
+  "articles": [
+   {
+    "id": 1290,
+    "url": "https://example.org/1290",
+    "title": "Town library opens reading room number 30",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 130,
+  "title": "Town library opens reading room number 31",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T00:40:00+00:00",
+  "articles": [
+   {
+    "id": 1300,
+    "url": "https://example.org/1300",
+    "title": "Town library opens reading room number 31",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 131,
+  "title": "Town library opens reading room number 32",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T01:41:00+00:00",
+  "articles": [
+   {
+    "id": 1310,
+    "url": "https://example.org/1310",
+    "title": "Town library opens reading room number 32",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 132,
+  "title": "Town library opens reading room number 33",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T02:42:00+00:00",
+  "articles": [
+   {
+    "id": 1320,
+    "url": "https://example.org/1320",
+    "title": "Town library opens reading room number 33",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 133,
+  "title": "Town library opens reading room number 34",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T03:43:00+00:00",
+  "articles": [
+   {
+    "id": 1330,
+    "url": "https://example.org/1330",
+    "title": "Town library opens reading room number 34",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 134,
+  "title": "Town library opens reading room number 35",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T04:44:00+00:00",
+  "articles": [
+   {
+    "id": 1340,
+    "url": "https://example.org/1340",
+    "title": "Town library opens reading room number 35",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 135,
+  "title": "Town library opens reading room number 36",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T05:45:00+00:00",
+  "articles": [
+   {
+    "id": 1350,
+    "url": "https://example.org/1350",
+    "title": "Town library opens reading room number 36",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 136,
+  "title": "Town library opens reading room number 37",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T00:46:00+00:00",
+  "articles": [
+   {
+    "id": 1360,
+    "url": "https://example.org/1360",
+    "title": "Town library opens reading room number 37",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 137,
+  "title": "Town library opens reading room number 38",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T01:47:00+00:00",
+  "articles": [
+   {
+    "id": 1370,
+    "url": "https://example.org/1370",
+    "title": "Town library opens reading room number 38",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 138,
+  "title": "Town library opens reading room number 39",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T02:48:00+00:00",
+  "articles": [
+   {
+    "id": 1380,
+    "url": "https://example.org/1380",
+    "title": "Town library opens reading room number 39",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 139,
+  "title": "Town library opens reading room number 40",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T03:49:00+00:00",
+  "articles": [
+   {
+    "id": 1390,
+    "url": "https://example.org/1390",
+    "title": "Town library opens reading room number 40",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 140,
+  "title": "Town library opens reading room number 41",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T04:50:00+00:00",
+  "articles": [
+   {
+    "id": 1400,
+    "url": "https://example.org/1400",
+    "title": "Town library opens reading room number 41",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 141,
+  "title": "Town library opens reading room number 42",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T05:51:00+00:00",
+  "articles": [
+   {
+    "id": 1410,
+    "url": "https://example.org/1410",
+    "title": "Town library opens reading room number 42",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 142,
+  "title": "Town library opens reading room number 43",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T00:52:00+00:00",
+  "articles": [
+   {
+    "id": 1420,
+    "url": "https://example.org/1420",
+    "title": "Town library opens reading room number 43",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 143,
+  "title": "Town library opens reading room number 44",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T01:53:00+00:00",
+  "articles": [
+   {
+    "id": 1430,
+    "url": "https://example.org/1430",
+    "title": "Town library opens reading room number 44",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
+ },
+ {
+  "id": 144,
+  "title": "Town library opens reading room number 45",
+  "description": null,
+  "category": "education",
+  "country": "CA",
+  "region": "north_america",
+  "complete": true,
+  "status": "new",
+  "follower_count": 0,
+  "first_seen_at": "2026-12-19T00:34:00+00:00",
+  "last_update_at": "2026-12-19T02:54:00+00:00",
+  "articles": [
+   {
+    "id": 1440,
+    "url": "https://example.org/1440",
+    "title": "Town library opens reading room number 45",
+    "outlet": "example.org",
+    "description": "A quiet place to read opened this week after neighbors raised the money.",
+    "published_at": "2026-12-19T00:34:00+00:00",
+    "feel_good_score": 0.88
+   }
+  ],
+  "story_updates": [],
+  "context": null
  }
 ]

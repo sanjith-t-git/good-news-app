@@ -12,7 +12,7 @@ import {
 } from "react";
 import { pickBeside, startBeside } from "@/lib/beside";
 import { lookNow } from "@/lib/layout";
-import { asPlaces, asTopics, feedHref, toggleTopic, TOPIC_CHIPS } from "@/lib/present";
+import { asPlaces, asTopics, feedHref, STORIES_AT_ONCE, toggleTopic, TOPIC_CHIPS } from "@/lib/present";
 import { fetchCards, freshen, layOut, learnFrom, markLed, setHistory, useHistory, useReveal, type Extra } from "@/lib/seen";
 import { play } from "@/lib/sound";
 import type { Feed } from "@/lib/stories";
@@ -26,7 +26,7 @@ import { Acorn } from "./acorn";
 import { SeenBreak } from "./seen-break";
 import { FeedSkeleton, HeroCard, Notice, SmallCard } from "./story-bits";
 
-const PAGE = 20;
+const PAGE = STORIES_AT_ONCE;
 const PEEK = 4; // cards drawn on the page that slides in
 const SLIDE_MS = 360;
 const GLIDE_MS = 620; // chips on their way to a new place in the row

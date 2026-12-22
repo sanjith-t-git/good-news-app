@@ -12,13 +12,13 @@ async function fitsScreen(page: Page) {
 test("Discover shows stories, warmest first, without the dry old one", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Discover" })).toBeVisible();
-  await expect(cards(page)).toHaveCount(20);
+  await expect(cards(page)).toHaveCount(40);
   await expect(cards(page).first()).toContainText("Sea turtle hatchlings");
   await expect(cards(page).filter({ hasText: "Village clinic" })).toContainText("first patients this week");
   await expect(page.getByText("Council approves")).toHaveCount(0);
   await fitsScreen(page);
   await page.getByRole("button", { name: "Show more stories" }).click();
-  await expect(cards(page)).toHaveCount(28);
+  await expect(cards(page)).toHaveCount(48);
 });
 
 test("topics and places narrow the list", async ({ page }) => {
@@ -35,7 +35,7 @@ test("topics and places narrow the list", async ({ page }) => {
   await expect(sheet).toBeHidden();
   await expect(page.getByText("Nothing here yet")).toBeVisible();
   await page.getByRole("link", { name: "Show all stories" }).click();
-  await expect(cards(page)).toHaveCount(20);
+  await expect(cards(page)).toHaveCount(40);
 });
 
 test("a story page shows its progress, updates and sources", async ({ page }) => {
@@ -79,7 +79,7 @@ test("an unknown story gets a way back", async ({ page }) => {
 test("the stories address rejects bad requests", async ({ request }) => {
   expect((await request.get("/api/stories?ids=1;drop")).status()).toBe(400);
   expect((await request.get("/api/stories?show=9999")).status()).toBe(400);
-  expect(await (await request.get("/api/stories?show=0")).json()).toMatchObject({ cards: [], total: 28, newest: 124 });
+  expect(await (await request.get("/api/stories?show=0")).json()).toMatchObject({ cards: [], total: 48, newest: 144 });
 });
 
 /** Drags one finger across the page. */
@@ -109,7 +109,7 @@ test("swiping turns to the next topic and back, and stops at the ends", async ({
   await page.waitForTimeout(100);
   await swipe(page, [90, 600], [330, 600]);
   await expect(on).toHaveText("All");
-  await expect(cards(page)).toHaveCount(20);
+  await expect(cards(page)).toHaveCount(40);
 });
 
 test("a sideways trackpad push turns one topic", async ({ page }) => {
@@ -242,11 +242,11 @@ test("a story counts as seen after three seconds, then moves below the break", a
   await expect.poll(() => seenIds(page), { timeout: 8000 }).toEqual([1]);
   expect(await titleOf(page, 0)).toBe(top);
   await page.reload();
-  await expect(cards(page)).toHaveCount(20);
+  await expect(cards(page)).toHaveCount(40);
   await expect(page.getByText("already seen")).toHaveCount(0);
   await expect(page.getByText(top)).toHaveCount(0);
   await page.getByRole("button", { name: "Show more stories" }).click();
-  await expect(cards(page)).toHaveCount(28);
+  await expect(cards(page)).toHaveCount(48);
   await expect(page.getByText("Below are older stories")).toBeVisible();
   await expect(cards(page).last()).toContainText(top);
   await fitsScreen(page);
@@ -259,7 +259,7 @@ test("with everything seen, the message comes first, on Discover and in reels", 
   await page.goto("/");
   const message = page.getByRole("heading", { name: "You've seen all the stories for today" });
   await expect(message).toBeInViewport();
-  await expect(cards(page)).toHaveCount(20);
+  await expect(cards(page)).toHaveCount(40);
   expect((await message.boundingBox())!.y).toBeLessThan((await cards(page).first().boundingBox())!.y);
   await page.goto("/reels");
   await expect(message).toBeInViewport();
