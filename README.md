@@ -94,4 +94,4 @@ Country codes are mapped from GDELT's FIPS codes using [GeoNames](https://www.ge
 
 ## License
 
-Code: [MIT](LICENSE). Data and assets keep their own licenses, listed in [docs/assumption-checks.md](docs/assumption-checks.md).
+All rights reserved, see [LICENSE](LICENSE): you are welcome to read the code, but please ask before using any of it. Third-party data and assets keep their own licenses, listed in [docs/assumption-checks.md](docs/assumption-checks.md).
