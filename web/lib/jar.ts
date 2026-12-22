@@ -23,6 +23,8 @@ const R = 21;
 const WALL = { left: 31, right: 269, top: 72, bottom: 335 };
 const CORNER = { left: 80, right: 220, y: 286, r: 49 };
 const FASTEST = 13;
+const CARRIED = 14;
+const TOSSED = 8;
 /** Slower than this, the pile counts as lying still. */
 export const STILL = 0.42;
 
@@ -124,11 +126,18 @@ export function settled(ids: string[]): Lying[] {
   return all;
 }
 
+/** `most` is the fastest a letter gets from a hand, and `along` how much of that is sideways. */
+type Touch = { most: number; along: number };
+/** A mouse has to cross the pile to reach a letter, so it only lifts the letters a little where they
+ * lie. A finger, or a mouse that is held down, takes them along. */
+export const RUFFLE: Touch = { most: 1.3, along: 0.3 };
+export const PUSH: Touch = { most: 3.2, along: 1 };
+
 /** A finger or a mouse going past at (x, y), having moved by (dx, dy). Tells how much paper moved. */
-export function stir(all: Lying[], x: number, y: number, dx: number, dy: number): number {
+export function stir(all: Lying[], x: number, y: number, dx: number, dy: number, { most, along }: Touch = PUSH): number {
   const far = Math.hypot(dx, dy);
-  const speed = Math.min(26, far);
-  if (speed <= 1.2) return 0;
+  const strength = Math.min(26, far);
+  if (strength <= 1.2) return 0;
   let moved = 0;
   for (const l of all) {
     if (!l.inside || l.held) continue;
@@ -137,16 +146,50 @@ export function stir(all: Lying[], x: number, y: number, dx: number, dy: number)
     const d = Math.hypot(ax, ay) || 1;
     const near = 1 - d / 52;
     if (near <= 0) continue;
-    const push = (go: number, away: number) => ((go / far) * speed * 0.4 + (away / d) * speed * 0.3) * near;
-    const jx = push(dx, ax);
-    const jy = push(dy, ay) - speed * 0.22 * near;
-    l.px -= jx;
-    l.py -= jy;
-    l.spin += jx * 0.012;
-    moved += Math.hypot(jx, jy);
+    const push = (go: number, away: number) => ((go / far) * strength * 0.4 + (away / d) * strength * 0.3) * near;
+    const jx = push(dx, ax) * along;
+    const jy = push(dy, ay) - strength * 0.22 * near;
+    const vx = l.x - l.px;
+    const vy = l.y - l.py;
+    const speed = Math.hypot(vx + jx, vy + jy) || 1;
+    // It may already be faster, from falling. A push never slows it down.
+    const share = Math.min(1, Math.max(most, Math.hypot(vx, vy)) / speed);
+    l.px = l.x - (vx + jx) * share;
+    l.py = l.y - (vy + jy) * share;
+    l.spin += Math.max(-most, Math.min(most, jx)) * 0.012;
+    moved += Math.hypot((vx + jx) * share - vx, (vy + jy) * share - vy);
   }
   return moved;
 }
+
+/** Takes a held letter towards a hand at (x, y), never through the glass. It follows quickly but not at
+ * once, so that the letters in its way have time to move. Tells how far it went. */
+export function carry(l: Lying, x: number, y: number): { dx: number; dy: number } {
+  const from = { x: l.x, y: l.y };
+  const far = Math.hypot(x - l.x, y - l.y);
+  const share = Math.min(0.55, CARRIED / (far || 1));
+  l.x += (x - l.x) * share;
+  l.y += (y - l.y) * share;
+  bounce(l);
+  const dx = l.x - from.x;
+  const dy = l.y - from.y;
+  l.px = l.x;
+  l.py = l.y;
+  l.spin += dx * 0.0022;
+  return { dx, dy };
+}
+
+/** Lets go of a letter, which flies on a little the way it was going. */
+export function toss(l: Lying, dx: number, dy: number) {
+  const share = Math.min(1, TOSSED / (Math.hypot(dx, dy) || 1));
+  l.held = false;
+  l.px = l.x - dx * share;
+  l.py = l.y - dy * share;
+}
+
+/** Whether a letter touches another one. */
+export const touching = (all: Lying[], l: Lying) =>
+  all.some((o) => o !== l && o.inside && Math.hypot(o.x - l.x, o.y - l.y) < 2 * R + 4);
 
 /** The lid is off: everything jumps a little. */
 export function hop(all: Lying[]) {

@@ -33,6 +33,8 @@ const SOUNDS = {
     { at: 0, from: 470, to: 250, length: 0.17, level: 0.095 },
     { at: 0.11, from: 300, to: 190, length: 0.17, level: 0.09 },
   ],
+  /** The jar by the tree: two fingertips on its glass, and the letters shifting inside. */
+  jar: [],
   /** A letter leaves the jar and opens: a cork, the flap coming unstuck, the page sliding out. */
   letterOut: [],
   letterIn: [],
@@ -51,6 +53,7 @@ type Brush = { at: number; from: number; to: number; length: number; peak: numbe
 /** Timed to the turn of a page in the book, which takes 0.46 seconds. */
 const PAPER: Partial<Record<Sound, Brush[]>> = {
   page: [{ at: 0, from: 1250, to: 750, length: 0.44, peak: 0.42, level: 0.075 }],
+  jar: [{ at: 0.2, from: 780, to: 1150, length: 0.42, peak: 0.4, level: 0.07 }],
   letterOut: [
     { at: 0.12, from: 600, to: 950, length: 0.5, peak: 0.5, level: 0.04 },
     { at: 0.72, from: 620, to: 1500, length: 0.36, peak: 0.7, level: 0.12, flutter: 0.55 },
@@ -68,7 +71,14 @@ const PAPER: Partial<Record<Sound, Brush[]>> = {
 type Tone = { at: number; from: number; to: number; length: number; level: number; rise: number };
 const CORK: Tone = { at: 0.03, from: 210, to: 430, length: 0.13, level: 0.07, rise: 0.012 };
 const bell = (at: number, pitch: number, length: number, level: number): Tone => ({ at, from: pitch, to: pitch, length, level, rise: 0.012 });
+/** A fingertip on thick glass: the ring, its thinner overtone, and the finger itself. */
+const tap = (at: number, pitch: number, level: number): Tone[] => [
+  { at, from: pitch, to: pitch * 0.994, length: 0.42, level, rise: 0.005 },
+  { at, from: pitch * 2.42, to: pitch * 2.41, length: 0.16, level: level * 0.22, rise: 0.004 },
+  { at, from: 260, to: 150, length: 0.08, level, rise: 0.005 },
+];
 const TONES: Partial<Record<Sound, Tone[]>> = {
+  jar: [...tap(0, 622, 0.05), ...tap(0.14, 740, 0.04)],
   letterOut: [CORK],
   letterNew: [CORK],
   letterIn: [{ at: 0.86, from: 180, to: 120, length: 0.1, level: 0.04, rise: 0.01 }],

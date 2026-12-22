@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lookOf, PAPERS } from "@/lib/envelopes";
-import { lying, nearest, settled, step, stir } from "@/lib/jar";
+import { carry, lying, nearest, RUFFLE, settled, step, stir, toss } from "@/lib/jar";
 import { addMoment, changeMoment, FITS, freeLook, inJar, inOrder, longDay, removeMoment, tidy, TEXT_MAX, type Moment } from "@/lib/moments";
 
 const moment = (n: number, day = "2026-12-01"): Moment => ({
@@ -38,6 +38,43 @@ describe("letters in the jar", () => {
     expect(stir(all, 140, 300, 14, 0)).toBeGreaterThan(0);
     step(all);
     expect(all[0].x).toBeGreaterThan(150);
+  });
+
+  it("stay close to where they were when a mouse only crosses them", () => {
+    for (const n of [3, 12, FITS]) {
+      const all = settled(Array.from({ length: n }, (_, i) => String(i)));
+      const before = all.map((l) => ({ x: l.x, y: l.y }));
+      let farthest = 0;
+      for (let i = 0; i <= 20; i++) {
+        stir(all, 40 + i * 11, 290, 11, 0, RUFFLE);
+        step(all);
+        all.forEach((l, j) => (farthest = Math.max(farthest, Math.hypot(l.x - before[j].x, l.y - before[j].y))));
+      }
+      expect(farthest).toBeGreaterThan(1);
+      expect(farthest).toBeLessThan(20); // a letter is 56 wide
+    }
+  });
+
+  it("follow a hand that carries one, which can't be pulled through the glass or push others out", () => {
+    const all = settled(Array.from({ length: FITS }, (_, i) => String(i)));
+    const one = all[3];
+    one.held = true;
+    for (let i = 0; i < 500; i++) {
+      carry(one, 150 + 260 * Math.sin(i / 9), 220 + 260 * Math.cos(i / 13));
+      step(all);
+      expect(all.every((l) => inGlass(l) && l.y > 90)).toBe(true);
+    }
+    for (let i = 0; i < 40; i++) {
+      carry(one, 150, 110);
+      step(all);
+    }
+    expect(Math.hypot(one.x - 150, one.y - 110)).toBeLessThan(1);
+    toss(one, 300, 0);
+    step(all);
+    expect(one.x).toBeGreaterThan(155);
+    for (let i = 0; i < 300; i++) step(all);
+    expect(one.y).toBeGreaterThan(125); // on top of the others, in a full jar
+    expect(all.every(inGlass)).toBe(true);
   });
 
   it("are picked by the nearest one, and not when they are out", () => {

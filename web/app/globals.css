@@ -618,6 +618,10 @@
     user-select: none;
     -webkit-user-select: none;
   }
+  .jar-inside[data-dragging],
+  .jar-inside[data-dragging] * {
+    cursor: grabbing;
+  }
   .jar-letter {
     position: absolute;
     top: 0;

@@ -1,4 +1,4 @@
-import { hop, JAR, lying, NECK, nearest, settled, step, STILL, stir, type Lying } from "@/lib/jar";
+import { carry, hop, JAR, lying, NECK, nearest, PUSH, RUFFLE, settled, step, STILL, stir, toss, touching, type Lying } from "@/lib/jar";
 import { clink, rustle } from "@/lib/sound";
 
 /** Where a letter is on the screen: its middle, how wide it is there, and how it is turned. */
@@ -7,7 +7,7 @@ export type InPile = { id: string; size: number };
 
 const WIDE = 56;
 const TALL = 36;
-const TAP = 9; // how far a finger may slip and still mean the letter it landed on
+const TAP = 9; // how far a finger may slip and still mean to open the letter, not to drag it
 const QUIET = 24; // steps without movement before the drawing stops
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -22,7 +22,8 @@ export class Pile {
   private quiet = 0;
   private near: string | null = null;
   private hand: { x: number; y: number; dx: number; dy: number } | null = null;
-  private pressed: { id: string | null; x: number; y: number } | null = null;
+  /** The letter under a finger that is down, if there is one. `dragged` once the finger has moved. */
+  private pressed: { finger: number; letter: Lying | null; x: number; y: number; dragged: boolean; dx: number; dy: number } | null = null;
   private stopListening = new AbortController();
   private resized = new ResizeObserver(() => this.draw());
 
@@ -79,6 +80,7 @@ export class Pile {
     l.inside = false;
     l.held = false;
     this.hand = null;
+    this.pressed = null;
     this.near = null;
     const spot = this.spot(l.x, l.y, l.angle, this.sizes.get(id));
     if (!calm()) this.wake();
@@ -148,64 +150,93 @@ export class Pile {
   private tick = () => {
     this.frame = 0;
     const h = this.hand;
-    if (h && (h.dx || h.dy)) {
-      const moved = stir(this.letters, h.x, h.y, h.dx, h.dy);
-      h.dx = h.dy = 0;
-      if (moved > 3) rustle(Math.min(1, moved / 26));
+    const drag = this.pressed?.dragged ? this.pressed : null;
+    let going = 0;
+    if (h && drag?.letter) {
+      const { dx, dy } = carry(drag.letter, h.x, h.y);
+      going = Math.hypot(dx, dy);
+      drag.dx = (drag.dx + dx) / 2;
+      drag.dy = (drag.dy + dy) / 2;
+      if (going > 1.2 && touching(this.letters, drag.letter)) rustle(Math.min(1, going / 12));
+    } else if (h && (h.dx || h.dy)) {
+      const moved = stir(this.letters, h.x, h.y, h.dx, h.dy, drag ? PUSH : RUFFLE);
+      if (moved > 0.6) rustle(Math.min(1, moved / 12));
     }
+    if (h) h.dx = h.dy = 0;
     const { fastest, glass } = step(this.letters);
     if (glass > 4.5) clink(Math.min(1, glass / 12));
     this.point();
     this.draw();
-    this.quiet = fastest < STILL ? this.quiet + 1 : 0;
+    this.quiet = Math.max(fastest, going) < STILL ? this.quiet + 1 : 0;
     if (this.quiet < QUIET) this.frame = requestAnimationFrame(this.tick);
   };
 
   private point() {
-    this.near = this.pressed ? this.pressed.id : this.hand ? (nearest(this.letters, this.hand.x, this.hand.y)?.id ?? null) : null;
+    this.near = this.pressed ? (this.pressed.letter?.id ?? null) : this.hand ? (nearest(this.letters, this.hand.x, this.hand.y)?.id ?? null) : null;
   }
+
+  /** A second finger does nothing while the first one is down. */
+  private other = (e: PointerEvent) => this.pressed !== null && this.pressed.finger !== e.pointerId;
 
   private at(e: PointerEvent) {
     const box = this.jar.getBoundingClientRect();
     return { x: (e.clientX - box.left) / this.unit, y: (e.clientY - box.top) / this.unit };
   }
 
+  /** The finger is up, or gone. Tells which letter it meant to open. */
   private letGo() {
-    const id = this.pressed?.id;
+    const p = this.pressed;
     this.pressed = null;
-    const l = this.letters.find((o) => o.id === id);
-    if (l) l.held = false;
-    return id;
+    this.jar.removeAttribute("data-dragging");
+    if (!p?.letter) return null;
+    if (!p.dragged) {
+      p.letter.held = false;
+      return p.letter.id;
+    }
+    toss(p.letter, p.dx, p.dy);
+    if (calm()) this.rest();
+    else this.wake();
+    return null;
   }
 
   private move = (e: PointerEvent) => {
+    if (this.other(e)) return;
     const { x, y } = this.at(e);
     const h = this.hand;
     this.hand = { x, y, dx: h ? h.dx + x - h.x : 0, dy: h ? h.dy + y - h.y : 0 };
-    if (this.pressed && Math.hypot(x - this.pressed.x, y - this.pressed.y) > TAP) this.letGo();
+    const p = this.pressed;
+    if (p && !p.dragged && Math.hypot(x - p.x, y - p.y) > TAP) {
+      p.dragged = true;
+      if (p.letter) this.jar.dataset.dragging = "true";
+    }
     if (!calm()) return this.wake();
+    // Without movement of its own, the pile stays as it is and only the letter in hand follows.
+    if (p?.dragged && p.letter) for (let i = 0; i < 40; i++) carry(p.letter, x, y);
     this.point();
     this.draw();
   };
 
   private press = (e: PointerEvent) => {
-    if (e.button) return;
+    if (e.button || this.pressed) return;
     const { x, y } = this.at(e);
     this.hand = { x, y, dx: 0, dy: 0 };
-    const l = nearest(this.letters, x, y);
-    if (l) l.held = true; // it waits for the finger to lift
-    this.pressed = { id: l?.id ?? null, x, y };
+    const letter = nearest(this.letters, x, y);
+    if (letter) letter.held = true; // it waits for the finger to lift
+    this.pressed = { finger: e.pointerId, letter, x, y, dragged: false, dx: 0, dy: 0 };
+    this.jar.setPointerCapture(e.pointerId); // so a drag goes on past the edge of the glass
     this.point();
     this.draw();
   };
 
   private lift = (e: PointerEvent) => {
+    if (this.other(e)) return;
     const id = this.letGo();
-    if (e.pointerType !== "mouse") this.leave();
+    if (e.pointerType !== "mouse" || e.type !== "pointerup") this.leave();
     if (id && e.type === "pointerup") this.onPick(id);
   };
 
-  private leave = () => {
+  private leave = (e?: PointerEvent) => {
+    if (e && this.other(e)) return;
     this.letGo();
     this.hand = null;
     this.near = null;

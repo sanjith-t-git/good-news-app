@@ -13,15 +13,18 @@ import { calm, type Spot } from "./pile";
 /** The place it all happens in, which is fitted to the screen. */
 const STAGE = { width: 390, height: 596 };
 const TAP_MS = 600;
+const LONGEST_MS = 1800;
 /** The middle of the envelope once it has arrived. */
 const HERE = { x: 195, y: 441 };
 
 // The page on its way: in the pocket, just clear of it, above it, and close up.
-const WHOLE = "inset(-30px -30px -14px -30px)";
-const IN_POCKET = { transform: "translateY(274px) scale(0.7)", clipPath: "inset(-30px -30px 355px -30px)" };
-const CLEAR = { transform: "translateY(25px) scale(0.7)", clipPath: WHOLE };
-const ABOVE = { transform: "translateY(-108px) scale(0.7)", clipPath: WHOLE };
-const CLOSE = { transform: "none", clipPath: WHOLE };
+const IN_POCKET = { transform: "translateY(274px) scale(0.7)" };
+const CLEAR = { transform: "translateY(25px) scale(0.7)" };
+const ABOVE = { transform: "translateY(-108px) scale(0.7)" };
+const CLOSE = { transform: "none" };
+/** The page is taller than the pocket. This edge stands still just inside the bottom of the envelope and
+ * hides what is below it. It comes and goes while the whole page is above it, so nobody sees that. */
+const POCKET_EDGE = { clipPath: "inset(-400px -100px 76px)" };
 
 const Picture = ({ children, height = ENVELOPE.height }: { children: ReactNode; height?: number }) => (
   <svg viewBox={`0 0 ${ENVELOPE.width} ${height}`} className="absolute inset-0 overflow-visible" width={ENVELOPE.width} height={height}>
@@ -115,6 +118,7 @@ export function Letter({
       { ...ABOVE, offset: 0.64, easing: "ease-in-out" },
       CLOSE,
     ], { duration: 1020, delay: 1060, easing: "linear" });
+    go("slot", [POCKET_EDGE, POCKET_EDGE], { duration: 1600 });
     go("foot", [{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 1900 });
     // The empty envelope sinks away, and stays away once nothing holds it.
     go("envelope", [
@@ -152,6 +156,7 @@ export function Letter({
       { ...CLEAR, offset: 0.66, easing: "ease-out" },
       IN_POCKET,
     ], { ...both, duration: 640, easing: "linear" });
+    go("slot", [POCKET_EDGE, POCKET_EDGE], { fill: "forwards", duration: 1, delay: 300 });
     go("open", [{ transform: "rotateX(180deg)" }, { transform: "rotateX(90deg)" }], { ...both, duration: 110, delay: 630, easing: "ease-in" });
     go("shut", [{ transform: "rotateX(90deg)" }, { transform: "rotateX(0deg)" }], { ...both, duration: 130, delay: 740, easing: "ease-out" });
     go("page", [{ opacity: 1 }, { opacity: 0 }], { fill: "forwards", duration: 1, delay: 870 });
@@ -166,6 +171,7 @@ export function Letter({
       last = go("envelope", [whole, { opacity: 1, transform: end }], { fill: "forwards", duration: 340, delay: 880 });
     }
     if (last) last.onfinish = gone;
+    setTimeout(gone, LONGEST_MS); // a browser that is too busy to finish it doesn't keep the letter open
   };
 
   /** A tap beside the page. The tap that took the letter out ends as a click here, on some phones. */
@@ -202,23 +208,25 @@ export function Letter({
               </Picture>
             </div>
           </div>
-          <article data-part="page" className="letter-page">
-            <div className="letter-photo">
-              {/* eslint-disable-next-line @next/next/no-img-element -- small SVG files need no resizing */}
-              <img src={`/art/${moment.picture}.svg`} alt="" width={236} height={190} className="h-[190px] w-[236px] object-cover" />
-              <span aria-hidden="true" className="letter-tape" />
-            </div>
-            <div id="letter-text" className="contents">
-              <p className="letter-text">{moment.text}</p>
-              {moment.more && <p className="letter-more">{moment.more}</p>}
-              <p className="mt-auto flex items-center gap-2 text-[14px] font-medium">
-                <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[18px] flex-none">
-                  <path d="M12 20.5C5 15.5 3 12 3 8.8A4.8 4.8 0 0 1 12 6.6 4.8 4.8 0 0 1 21 8.8C21 12 19 15.5 12 20.5z" fill="#a93f2c" />
-                </svg>
-                <time dateTime={moment.day}>{longDay(moment.day)}</time>
-              </p>
-            </div>
-          </article>
+          <div data-part="slot" className="absolute inset-0">
+            <article data-part="page" className="letter-page">
+              <div className="letter-photo">
+                {/* eslint-disable-next-line @next/next/no-img-element -- small SVG files need no resizing */}
+                <img src={`/art/${moment.picture}.svg`} alt="" width={236} height={190} className="h-[190px] w-[236px] object-cover" />
+                <span aria-hidden="true" className="letter-tape" />
+              </div>
+              <div id="letter-text" className="contents">
+                <p className="letter-text">{moment.text}</p>
+                {moment.more && <p className="letter-more">{moment.more}</p>}
+                <p className="mt-auto flex items-center gap-2 text-[14px] font-medium">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[18px] flex-none">
+                    <path d="M12 20.5C5 15.5 3 12 3 8.8A4.8 4.8 0 0 1 12 6.6 4.8 4.8 0 0 1 21 8.8C21 12 19 15.5 12 20.5z" fill="#a93f2c" />
+                  </svg>
+                  <time dateTime={moment.day}>{longDay(moment.day)}</time>
+                </p>
+              </div>
+            </article>
+          </div>
           <div data-part="envelope" aria-hidden="true" className="letter-envelope">
             <Picture>
               <Pocket look={look} line={2.5} />

@@ -74,41 +74,165 @@ test("from the treehouse to an empty jar, and the first letter in it", async ({ 
 });
 
 test("a tapped letter opens and goes back in", async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen = window as unknown as { moves: number };
+    seen.moves = 0;
+    const { animate } = Element.prototype;
+    Element.prototype.animate = function (...how) {
+      if (this.closest("dialog.letter")) seen.moves++;
+      return animate.apply(this, how);
+    };
+  });
+  const moves = () => page.evaluate(() => (window as unknown as { moves: number }).moves);
   await withMoments(page, 12);
   await page.goto("/house/jar");
   await expect(letters(page)).toHaveCount(12);
   await expect(letters(page).first()).toBeVisible();
   for (const pick of [0, 6, 8]) {
     const place = (await places(page))[pick];
+    const before = await moves();
     const number = place.id.slice(1);
     await page.touchscreen.tap(place.x, place.y);
     await expect(letter(page)).toBeVisible();
     await expect(letter(page).getByText(`Good thing number ${number}`, { exact: true })).toBeVisible();
     await expect(page.locator(`[data-letter="${place.id}"]`)).toBeHidden();
     // It moves, and doesn't jump there.
-    expect(await letter(page).evaluate((e) => e.getAnimations({ subtree: true }).length)).toBeGreaterThan(5);
+    expect((await moves()) - before).toBeGreaterThan(5);
     await page.waitForTimeout(2300);
     await letter(page).getByRole("button", { name: "Put it back" }).click();
-    await expect(letter(page)).toBeHidden({ timeout: 3000 });
+    await expect(letter(page)).toBeHidden({ timeout: 8000 });
     await expect(page.locator(`[data-letter="${place.id}"]`)).toBeVisible();
     await page.waitForTimeout(1200);
   }
 });
 
-test("a push moves the letters and opens none", async ({ page }) => {
+test("a letter can be dragged around, and falls when it is let go", async ({ page }) => {
   await withMoments(page, 12);
   await page.goto("/house/jar");
   await expect(letters(page).first()).toBeVisible();
-  const before = await places(page);
-  const { x, y } = before[0];
-  await page.mouse.move(x - 60, y);
+  const jar = (await page.locator(".jar").boundingBox())!;
+  const high = { x: jar.x + jar.width / 2, y: jar.y + jar.height * 0.36 };
+  const { id, x, y } = (await places(page))[2];
+  const place = async () => (await places(page)).find((l) => l.id === id)!;
+  await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + 60, y - 10, { steps: 12 });
-  await page.waitForTimeout(100);
+  await page.mouse.move(high.x, high.y, { steps: 15 });
+  await expect.poll(async () => Math.hypot((await place()).x - high.x, (await place()).y - high.y)).toBeLessThan(3);
+  // Past the glass it waits at the edge.
+  await page.mouse.move(jar.x + jar.width + 60, high.y, { steps: 8 });
+  await page.waitForTimeout(300);
+  expect((await place()).x).toBeLessThan(jar.x + jar.width - 20);
+  expect((await place()).x).toBeGreaterThan(high.x + 40);
+  await page.mouse.up();
+  await expect.poll(async () => (await place()).y).toBeGreaterThan(high.y + 30);
+  await expect(letter(page)).toHaveCount(0);
+  // And it can still be opened.
+  await page.waitForTimeout(1200);
+  const now = await place();
+  await page.mouse.click(now.x, now.y, { delay: 40 });
+  await expect(letter(page).getByText(`Good thing number ${id.slice(1)}`, { exact: true })).toBeVisible();
+});
+
+test("a finger drags a letter without moving the page", async ({ page }) => {
+  await withMoments(page, 8);
+  await page.goto("/house/jar");
+  await expect(letters(page).first()).toBeVisible();
+  const { id, x, y } = (await places(page))[1];
+  const place = async () => (await places(page)).find((l) => l.id === id)!;
+  const phone = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...points: { x: number; y: number; id?: number }[]) =>
+    phone.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  await touch("touchStart", { x, y });
+  for (let i = 1; i <= 12; i++) await touch("touchMove", { x, y: y - i * 9 });
+  await expect.poll(async () => Math.abs((await place()).y - (y - 108))).toBeLessThan(3);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await touch("touchEnd");
+  await expect.poll(async () => (await place()).y).toBeGreaterThan(y - 60);
+  await expect(letter(page)).toHaveCount(0);
+});
+
+test("a hand that sweeps through an empty spot moves the letters and opens none", async ({ page }) => {
+  await withMoments(page, 12);
+  await page.goto("/house/jar");
+  await expect(letters(page).first()).toBeVisible();
+  const jar = (await page.locator(".jar").boundingBox())!;
+  const before = await places(page);
+  await page.mouse.move(jar.x + jar.width / 2, jar.y + jar.height * 0.35);
+  await page.mouse.down();
+  await page.mouse.move(before[0].x, before[0].y, { steps: 12 });
+  await page.mouse.move(before[0].x + 60, before[0].y - 10, { steps: 12 });
   await page.mouse.up();
   const after = await places(page);
   expect(after.some((l, i) => Math.hypot(l.x - before[i].x, l.y - before[i].y) > 3)).toBe(true);
   await expect(letter(page)).toHaveCount(0);
+});
+
+test("the page never shows under its envelope, on the way out or back in", async ({ page }) => {
+  await withMoments(page, 1);
+  await page.goto("/house/jar");
+  await expect(letters(page).first()).toBeVisible();
+  const click = (name: string) => page.evaluate((n) => [...document.querySelectorAll("button")].find((b) => b.textContent === n)!.click(), name);
+  const under = async (ms: number) => {
+    await letter(page).evaluate((e, at) => {
+      for (const a of e.getAnimations({ subtree: true })) {
+        a.pause();
+        a.currentTime = at;
+      }
+    }, ms);
+    const envelope = (await page.locator('[data-part="envelope"]').last().boundingBox())!;
+    const clip = { x: 0, y: Math.ceil(envelope.y + envelope.height) + 1, width: 400, height: 30 };
+    const pages = page.locator(".letter-page");
+    const shown = await page.screenshot({ clip });
+    await pages.evaluate((e) => (e.style.visibility = "hidden"));
+    const hidden = await page.screenshot({ clip });
+    await pages.evaluate((e) => (e.style.visibility = ""));
+    return shown.equals(hidden) ? "clean" : `the page shows after ${ms} ms`;
+  };
+  // The clock stands still, or the letter would close while it is being looked at.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await click("Surprise me");
+  await expect(letter(page)).toBeVisible();
+  for (const ms of [900, 1300, 1400, 1440, 1465]) expect(await under(ms)).toBe("clean");
+  await letter(page).evaluate((e) => e.getAnimations({ subtree: true }).forEach((a) => a.finish()));
+  await click("Put it back");
+  for (const ms of [410, 430, 445, 460, 500, 600, 800]) expect(await under(ms)).toBe("clean");
+});
+
+test("a mouse that crosses the pile still opens the letter it was aimed at", async ({ page }) => {
+  await withMoments(page, 5);
+  for (const pick of [0, 2, 4]) {
+    await page.goto("/house/jar");
+    await expect(letters(page).first()).toBeVisible();
+    const { id, x, y } = (await places(page))[pick];
+    await page.mouse.move(20, y - 60);
+    for (let i = 1; i <= 20; i++) {
+      const part = 1 - (1 - i / 20) ** 3; // slower towards the end, like a hand
+      await page.mouse.move(20 + (x - 20) * part, y - 60 + 60 * part);
+      await page.waitForTimeout(14);
+    }
+    await page.waitForTimeout(100);
+    await page.mouse.click(x, y, { delay: 60 });
+    await expect(letter(page).getByText(`Good thing number ${id.slice(1)}`, { exact: true })).toBeVisible();
+  }
+});
+
+test("the jar by the tree sounds like glass", async ({ page }) => {
+  await page.addInitScript(() => {
+    const heard = window as unknown as { pitches: number[] };
+    heard.pitches = [];
+    const { setValueAtTime } = AudioParam.prototype;
+    AudioParam.prototype.setValueAtTime = function (value, at) {
+      heard.pitches.push(value);
+      return setValueAtTime.call(this, value, at);
+    };
+  });
+  await page.goto("/house");
+  await page.getByRole("link", { name: "Your jar of good moments" }).click();
+  await expect(page).toHaveURL(/\/house\/jar$/);
+  const pitches = () => page.evaluate(() => (window as unknown as { pitches: number[] }).pitches);
+  await expect.poll(pitches).toEqual(expect.arrayContaining([622, 740])); // two taps on the glass
+  expect(await pitches()).not.toContain(620); // and not the usual tick
 });
 
 test("the lid opens and closes", async ({ page }) => {

@@ -275,7 +275,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
           aria-label="Your jar of good moments"
           className="house-jar"
           onNavigate={() => {
-            play("tick");
+            play("jar");
             goingToJar();
             menuPicked();
           }}
