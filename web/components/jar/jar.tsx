@@ -71,7 +71,7 @@ export function Jar() {
   const pick = (id: string) => {
     const m = moments.find((o) => o.id === id);
     const p = pile.current;
-    if (!m || !p || out) return;
+    if (!m || !p || opened) return;
     letThrough(0, 640);
     setOut({ id, from: p.take(id) ?? p.neck(lookOf(m.look).size) });
   };

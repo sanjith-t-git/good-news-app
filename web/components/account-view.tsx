@@ -49,7 +49,7 @@ function SignedOut() {
         Keep your stories on every device
       </h2>
       <p className="text-[15px] leading-[1.45] text-muted">
-        Sign in and what you follow moves with you. You can keep reading without an account.
+        Sign in, and what you follow and the letters in your jar move with you. You can keep reading without an account.
       </p>
       <button
         type="button"
@@ -263,7 +263,7 @@ function DeleteAccount() {
         }
       >
         <div className="flex flex-col gap-2.5 px-1 pb-3 text-[15px] leading-[1.5]">
-          <p>This erases your email, the stories you follow and have seen, your passport stamps and your settings. It can&apos;t be undone.</p>
+          <p>This erases your email, the stories you follow and have seen, your passport stamps, the letters in your jar and your settings. It can&apos;t be undone.</p>
           {state === "failed" && <p role="alert">That didn&apos;t work, and nothing was deleted. Check your connection, then try again.</p>}
         </div>
       </Sheet>

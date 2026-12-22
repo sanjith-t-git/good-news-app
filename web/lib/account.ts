@@ -9,6 +9,8 @@
 import type { GoTrueClient, Session } from "@supabase/auth-js";
 import { useSyncExternalStore } from "react";
 import { followed, write as writeFollows } from "./follows";
+import { isMoment, movedIn, moments, putMomentsAway, storable, takeOver, type Moment } from "./moments";
+import { allMomentsSent, crossOffMoments, isGone, momentsOwner, unsentMoments, type Change } from "./moments-outbox";
 import { crossOff, isEmpty, onNote, outbox, owner, setOwner, withChanges, type Outbox } from "./outbox";
 import { addSeen, forgetSeen, seenIds } from "./seen";
 import type { Stamp } from "./passport";
@@ -94,9 +96,14 @@ function arrived({ user }: Session) {
   void sync();
 }
 
+/** Whether the reader said that unsent changes may be lost. */
+let dropping = false;
+const unsaved = () => !isEmpty(outbox()) || !allMomentsSent();
+
 /** Signed out, here or from elsewhere: what belongs to the account leaves this device. */
 function left() {
   who = null;
+  putMomentsAway(dropping);
   if (owner()) {
     setOwner(null);
     writeFollows([]);
@@ -108,12 +115,13 @@ function left() {
 
 class Refused extends Error {}
 
-/** A request in the reader's own name. */
-async function ask<T = unknown>(path: string, init: RequestInit & { prefer?: string } = {}): Promise<T> {
+/** A request in the reader's own name. With `as` it is only sent for that reader, and not for somebody
+ * who signed in meanwhile. */
+async function ask<T = unknown>(path: string, init: RequestInit & { prefer?: string; as?: string } = {}): Promise<T> {
   const c = await client();
   const { data } = await c.getSession();
-  if (!data.session || data.session.user.id !== who) throw new Refused("signed out");
-  const { prefer, ...rest } = init;
+  const { prefer, as = who, ...rest } = init;
+  if (!data.session || data.session.user.id !== who || as !== who) throw new Refused("signed out");
   const res = await fetch(`${BASE}/rest/v1/${path}`, {
     signal: AbortSignal.timeout(10_000),
     ...rest,
@@ -184,6 +192,7 @@ async function exchange() {
   const me = who;
   if (!me) return; // signed out while waiting for another tab
   const before = owner();
+  if (momentsOwner() !== me) putMomentsAway(); // someone else's, or nothing
   if (before !== me) {
     if (before) {
       // Someone else's lists, left behind by a sign-in that ended by itself. Never mixed.
@@ -216,6 +225,56 @@ async function exchange() {
   addSeen(seen.map((r) => r.story_id).reverse());
   addStamps(passport.map((r) => ({ country: r.country, story: r.first_story_id, at: Date.parse(r.stamped_at) })));
   if (profile && !now.settings) writeSettings({ ...settings(), sounds: profile.sounds, theme: profile.theme });
+  await exchangeMoments(me);
+}
+
+const PAGE = 500;
+type MomentRow = Omit<Moment, "at"> & { changed_at: string };
+
+async function sendMoments(me: string, changes: Change[]) {
+  // A page that is closing may only send a little.
+  const small = changes.length <= 50;
+  for (let i = 0; i < changes.length; i += 200) {
+    const p_moments = changes.slice(i, i + 200).map((c) => {
+      const at = new Date(c.at).toISOString();
+      if (isGone(c)) return { id: c.id, at, removed: true };
+      const { id, day, text, more, picture, look } = c;
+      return { id, day, text: storable(text), more: storable(more), picture, look, at };
+    });
+    await ask("rpc/merge_moments", { method: "POST", body: JSON.stringify({ p_moments }), keepalive: small, as: me });
+  }
+}
+
+/** The letters in the jar. They have their own notes on whose they are, because nothing may be lost or
+ * shown to someone else, and because a device can have had a signed-in reader before it had this. */
+async function exchangeMoments(me: string) {
+  if (momentsOwner() !== me) {
+    const here = moments();
+    try {
+      await sendMoments(me, here);
+      await ask("good_moments?select=id&limit=1", { as: me });
+    } catch (e) {
+      // The database doesn't know about letters yet. They stay on this device, as without an account.
+      if (e instanceof Refused && e.message === "404") return;
+      throw e;
+    }
+    if (who !== me) return;
+    movedIn(me, here);
+  }
+  const changes = Object.values(unsentMoments());
+  if (changes.length) {
+    await sendMoments(me, changes);
+    crossOffMoments(changes);
+  }
+  const all: Moment[] = [];
+  for (let rows: MomentRow[], last = ""; ; last = rows[PAGE - 1].id) {
+    const columns = "id,day,text,more,picture,look,changed_at";
+    const next = last && `&id=gt.${last}`;
+    rows = await ask<MomentRow[]>(`good_moments?select=${columns}&removed=is.false&order=id&limit=${PAGE}${next}`, { as: me });
+    all.push(...rows.map(({ changed_at, ...m }) => ({ ...m, at: Date.parse(changed_at) })).filter(isMoment));
+    if (rows.length < PAGE) break;
+  }
+  if (who === me && momentsOwner() === me) takeOver(all);
 }
 
 const RETRY_MS = 30_000;
@@ -264,14 +323,14 @@ export function startAccount() {
   });
   const onSight = () => {
     if (!who) return;
-    const waiting = !isEmpty(outbox());
+    const waiting = unsaved();
     if (document.visibilityState === "hidden" ? waiting : waiting || Date.now() - last > 60_000) void sync();
   };
   document.addEventListener("visibilitychange", onSight);
   window.addEventListener("online", onSight);
   if (hasSession()) client().catch(() => show({ state: "out" }));
   else {
-    if (owner()) left();
+    if (owner() || momentsOwner()) left();
     show({ state: "out" });
   }
 }
@@ -335,11 +394,16 @@ export const finishSignIn = () => (finishing ??= finish());
 export async function signOut(anyway = false): Promise<boolean> {
   if (!anyway) {
     await sync();
-    if (!isEmpty(outbox())) return false;
+    if (unsaved()) return false;
   }
   const c = await client();
-  await c.signOut({ scope: "local" });
-  left();
+  dropping = anyway;
+  try {
+    await c.signOut({ scope: "local" });
+    left();
+  } finally {
+    dropping = false;
+  }
   return true;
 }
 
@@ -350,7 +414,9 @@ export async function deleteAccount(): Promise<boolean> {
   } catch {
     return false;
   }
+  dropping = true;
   await (await client()).signOut({ scope: "local" }).catch(() => {});
   left();
+  dropping = false;
   return true;
 }

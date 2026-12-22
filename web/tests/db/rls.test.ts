@@ -322,11 +322,13 @@ describe("service role", () => {
 });
 
 describe("service role grants", () => {
-  it("has full access to every table and function, including ones added later", async () => {
+  it("has full access to every table and function but the readers' letters, including ones added later", async () => {
     await db.exec(`create table public.later_service_table (id int)`);
     const missing = await db.query<{ name: string }>(
       `select c.relname as name from pg_class c
        where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+         -- Readers' own letters are no business of the pipeline's.
+         and c.relname <> 'good_moments'
          and not (has_table_privilege('service_role', c.oid, 'select')
               and has_table_privilege('service_role', c.oid, 'insert')
               and has_table_privilege('service_role', c.oid, 'update')
@@ -335,7 +337,7 @@ describe("service role grants", () => {
        select p.proname from pg_proc p
        where p.pronamespace = 'public'::regnamespace
          -- Backups reach into the sign-in data, which is nobody's business but the owner's.
-         and p.proname not in ('export_accounts', 'restore_rows', 'restore_accounts')
+         and p.proname not in ('export_accounts', 'restore_rows', 'restore_accounts', 'merge_moments')
          and not has_function_privilege('service_role', p.oid, 'execute')`,
     );
     await db.exec(`drop table public.later_service_table`);

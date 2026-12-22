@@ -21,7 +21,7 @@ const keys = new Map(); // access token -> email
 function person(email, name) {
   if (!people.has(email)) {
     const profile = { sounds: true, theme: "system", settings_at: null };
-    people.set(email, { id: randomUUID(), email, name, profile, follows: [], seen: [], stamps: [] });
+    people.set(email, { id: randomUUID(), email, name, profile, follows: [], seen: [], stamps: [], moments: [] });
   }
   return people.get(email);
 }
@@ -104,7 +104,7 @@ async function accounts(req, res, pathname, query) {
     keys.delete(key);
     return answer(204);
   }
-  const name = pathname.match(/^\/rest\/v1\/(follows|seen_stories|passport_stamps|profiles|rpc\/merge_follows|rpc\/merge_seen|rpc\/merge_stamps|rpc\/delete_my_account)$/)?.[1];
+  const name = pathname.match(/^\/rest\/v1\/(follows|seen_stories|passport_stamps|profiles|rpc\/merge_follows|rpc\/merge_seen|rpc\/merge_stamps|good_moments|rpc\/merge_moments|rpc\/delete_my_account)$/)?.[1];
   if (pathname === "/rest/v1/rpc/save_push_device") {
     devices.set(body.p_endpoint, { ...body, email: me?.email ?? null });
     return answer(204);
@@ -121,6 +121,17 @@ async function accounts(req, res, pathname, query) {
       if (!country || (had && had.stamped_at <= body.p_times[i])) return;
       me.stamps = [...me.stamps.filter((s) => s !== had), { country, first_story_id: id, stamped_at: body.p_times[i] }];
     });
+  } else if (name === "rpc/merge_moments") {
+    for (const { at, removed = false, ...m } of body.p_moments) {
+      const had = me.moments.find((o) => o.id === m.id);
+      const changed_at = new Date(Math.min(Date.parse(at), Date.now())).toISOString();
+      if (had ? had.changed_at >= changed_at : removed) continue;
+      me.moments = [...me.moments.filter((o) => o !== had), { ...m, changed_at, removed }];
+    }
+  } else if (name === "good_moments") {
+    const after = query.get("id")?.slice(3) ?? "";
+    const rows = me.moments.filter((m) => !m.removed && m.id > after).sort((a, b) => (a.id < b.id ? -1 : 1));
+    return answer(200, rows.slice(0, Number(query.get("limit"))));
   } else if (name === "passport_stamps") return answer(200, me.stamps);
   else if (name === "rpc/delete_my_account") people.delete(me.email);
   else if (name === "follows" && req.method === "DELETE") {

@@ -72,6 +72,7 @@ describe("schema", () => {
       { role: "authenticated", fn: "delete_my_account" },
       { role: "authenticated", fn: "is_admin" },
       { role: "authenticated", fn: "merge_follows" },
+      { role: "authenticated", fn: "merge_moments" },
       { role: "authenticated", fn: "merge_seen" },
       { role: "authenticated", fn: "merge_stamps" },
       { role: "authenticated", fn: "prediction_brier" },

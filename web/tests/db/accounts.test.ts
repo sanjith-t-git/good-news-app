@@ -55,7 +55,7 @@ describe("moving what a device has into an account", () => {
   });
 
   it("refuses visitors, long lists, and rows written around the functions", async () => {
-    for (const call of ["merge_follows('{1}')", "merge_seen('{1}')", "merge_stamps('{1}', '{2026-12-21}')", "delete_my_account()"]) {
+    for (const call of ["merge_follows('{1}')", "merge_seen('{1}')", "merge_stamps('{1}', '{2026-12-21}')", "merge_moments('[]')", "delete_my_account()"]) {
       await expect(as(db, "anon", null, () => db.query(`select public.${call}`)), call).rejects.toThrow(PERMISSION);
       await expect(as(db, "authenticated", null, () => db.query(`select public.${call}`)), call).rejects.toThrow(PERMISSION);
     }
@@ -137,6 +137,92 @@ describe("passport stamps", () => {
   });
 });
 
+describe("letters in the jar", () => {
+  type Row = { id: string; text: string | null; day: string | null; look: number | null; changed_at: Date; removed: boolean };
+  const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const letter = (n: number, at: string, some: object = {}) => ({ id: uuid(n), day: "2026-12-20", text: `Letter ${n}`, more: "", picture: "cocoa", look: n, at, ...some });
+  const merge = (user: string, list: unknown) =>
+    as(db, "authenticated", user, () => db.query(`select public.merge_moments($1)`, [JSON.stringify(list)]));
+  const jar = async (user: string) =>
+    (await asUser(user, `select id, text, day::text, look, changed_at, removed from public.good_moments order by id`)).rows as Row[];
+  let fay: string;
+  let gus: string;
+  beforeAll(async () => {
+    fay = await createUser(db, { anonymous: false });
+    gus = await createUser(db, { anonymous: false });
+  });
+
+  it("are read by their writer only, and by no other key", async () => {
+    await merge(fay, [letter(1, "2026-12-20T10:00:00Z", { text: "It's “good” 🥣 \\ \"quoted\"" })]);
+    expect((await jar(fay)).map((r) => [r.text, r.day])).toEqual([["It's “good” 🥣 \\ \"quoted\"", "2026-12-20"]]);
+    expect(await jar(gus)).toEqual([]);
+    for (const role of ["anon", "service_role"] as const) {
+      await expect(as(db, role, fay, () => db.query(`select * from public.good_moments`)), role).rejects.toThrow(PERMISSION);
+      await expect(as(db, role, fay, () => db.query(`select public.merge_moments('[]')`)), role).rejects.toThrow(PERMISSION);
+    }
+    for (const sql of [
+      `insert into public.good_moments (user_id, id, changed_at, removed) values ('${fay}', '${uuid(9)}', now(), true)`,
+      `update public.good_moments set text = 'x'`,
+      `delete from public.good_moments`,
+    ]) {
+      await expect(asUser(fay, sql), sql).rejects.toThrow(PERMISSION);
+    }
+  });
+
+  it("with the same id in two accounts are two letters", async () => {
+    await merge(gus, [letter(1, "2026-12-21T00:00:00Z", { text: "Gus", user_id: fay })]);
+    await merge(gus, [{ id: uuid(1), at: "2026-12-21T01:00:00Z", removed: true, user_id: fay }]);
+    expect((await jar(fay)).map((r) => r.removed)).toEqual([false]);
+    expect((await jar(gus)).map((r) => r.removed)).toEqual([true]);
+  });
+
+  it("keep the latest change, whichever device reports first or twice", async () => {
+    await merge(fay, [letter(2, "2026-12-20T12:00:00Z", { text: "Newer" })]);
+    await merge(fay, [letter(2, "2026-12-20T11:00:00Z", { text: "Older" })]);
+    await merge(fay, [letter(2, "2026-12-20T12:00:00Z", { text: "Same time" })]);
+    expect((await jar(fay))[1].text).toBe("Newer");
+    await merge(fay, [letter(2, "2026-12-20T13:00:00Z", { text: "A" }), letter(2, "2026-12-20T14:00:00Z", { text: "B" })]);
+    expect((await jar(fay))[1].text).toBe("B");
+  });
+
+  it("leave none of their words when taken out, and stay out unless written again later", async () => {
+    await merge(fay, [{ ...letter(2, "2026-12-20T15:00:00Z"), removed: true }]);
+    await merge(fay, [letter(2, "2026-12-20T14:30:00Z")]);
+    const row = (await db.query(`select day, text, more, picture, look, removed from public.good_moments where user_id = '${fay}' and id = '${uuid(2)}'`)).rows;
+    expect(row).toEqual([{ day: null, text: null, more: null, picture: null, look: null, removed: true }]);
+    await merge(fay, [{ id: uuid(3), at: "2026-12-20T15:00:00Z", removed: true }]); // never got here
+    expect(await jar(fay)).toHaveLength(2);
+    await merge(fay, [letter(2, "2026-12-20T16:00:00Z", { text: "Back" })]);
+    expect((await jar(fay))[1]).toMatchObject({ text: "Back", removed: false });
+  });
+
+  it("can't claim a time in the future", async () => {
+    await merge(gus, [letter(4, "2099-01-01T00:00:00Z")]);
+    expect((await jar(gus)).at(-1)!.changed_at.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+    await new Promise((r) => setTimeout(r, 5));
+    await merge(gus, [letter(4, "2099-01-01T00:00:00Z", { text: "Changed" })]);
+    expect((await jar(gus)).at(-1)!.text).toBe("Changed");
+  });
+
+  it("refuse what no letter can be, and then save none of that request", async () => {
+    const at = "2026-12-20T10:00:00Z";
+    for (const bad of [{ text: "" }, { text: "x".repeat(111) }, { more: "x".repeat(71) }, { picture: "../x" }, { look: -1 }, { day: null }, { text: null }, { at: null }]) {
+      await expect(merge(gus, [letter(20, at), letter(21, at, bad)]), JSON.stringify(bad)).rejects.toThrow(/check|null/);
+    }
+    await expect(merge(gus, { a: 1 })).rejects.toThrow(/not a list/);
+    await expect(merge(gus, null)).rejects.toThrow(/not a list/);
+    expect((await jar(gus)).some((r) => r.id === uuid(20))).toBe(false);
+  });
+
+  it("are at most 500 in one request and 10,000 in all", async () => {
+    const at = "2026-12-20T10:00:00Z";
+    await expect(merge(gus, Array.from({ length: 501 }, (_, i) => letter(i, at)))).rejects.toThrow(/too many/);
+    await db.query(`insert into public.good_moments (user_id, id, changed_at, removed) select $1, gen_random_uuid(), now(), true from generate_series(1, 9998)`, [gus]);
+    await expect(merge(gus, [letter(30, at)])).rejects.toThrow(/too many/);
+    await merge(gus, [letter(4, "2099-01-01T00:00:00Z", { text: "Still works" })]);
+  });
+});
+
 describe("settings", () => {
   it("belong to one reader, and only known themes are taken", async () => {
     await asUser(alice, `update public.profiles set sounds = false, theme = 'dark', settings_at = now()`);
@@ -152,7 +238,8 @@ describe("settings", () => {
 describe("two accounts", () => {
   it("never read, change or delete each other's rows, in any table", async () => {
     const tables = await userTables();
-    expect(tables).toEqual(expect.arrayContaining(["follows", "profiles", "push_subscriptions", "seen_stories"]));
+    await asUser(alice, `select public.merge_moments('[{"id":"00000000-0000-4000-8000-000000000001","day":"2026-12-20","text":"Mine","more":"","picture":"cocoa","look":0,"at":"2026-12-20"}]')`);
+    expect(tables).toEqual(expect.arrayContaining(["follows", "good_moments", "profiles", "push_subscriptions", "seen_stories"]));
     const everything = async () =>
       JSON.stringify(
         await Promise.all(

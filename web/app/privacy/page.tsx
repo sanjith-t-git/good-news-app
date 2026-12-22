@@ -31,9 +31,20 @@ export default function Privacy() {
         </Part>
         <Part title="Your jar of good moments">
           <p>
-            What you write for your jar stays in your browser on this device, with or without an account. It is never
-            sent to us, so we can&apos;t read it, and we can&apos;t bring it back if you clear your browser or lose the device.
-            Signing out doesn&apos;t take it away, so anyone who uses this browser can open it.
+            Without an account, what you write for your jar stays in your browser on this device. It is never sent to
+            us, so we can&apos;t bring it back if you clear your browser or lose the device. Anyone who uses this browser
+            can open it.
+          </p>
+          <p>
+            When you sign in, the letters in your jar move into your account, so they are on all your devices and
+            survive a lost phone. No other reader can open them. They are stored in our database like the rest of
+            your account, and not locked with a key that only you have, so the person who runs Goody could look at
+            them there. We don&apos;t, and nothing in Goody uses what you wrote. Signing out takes saved letters off the
+            device.
+          </p>
+          <p>
+            When you take a letter out for good, its words are erased from our database, and only a mark that it is
+            gone stays, for your other devices. Locked backup copies of it are gone within 30 days.
           </p>
         </Part>
         <Part title="Stories picked for you">
@@ -54,6 +65,7 @@ export default function Privacy() {
             <li>when you signed in, with the internet address and browser you used, to protect your account</li>
             <li>the stories you follow and have seen</li>
             <li>your passport stamps: the country, the story that brought it, and when you read it</li>
+            <li>the letters in your jar: what you wrote, its day and its picture, and when you last changed it</li>
             <li>your settings</li>
           </ul>
           <p>The stories in your treehouse are not saved to your account yet. They stay on the device where you kept them.</p>

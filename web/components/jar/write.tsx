@@ -3,7 +3,7 @@
 import { useState, type RefObject } from "react";
 import { shapeOf } from "@/lib/house";
 import { localDay } from "@/lib/keeps";
-import { MORE_MAX, PICTURES, TEXT_MAX, tidy, type Draft, type Moment } from "@/lib/moments";
+import { MORE_MAX, PICTURES, TEXT_MAX, tidy, useInAccount, type Draft, type Moment } from "@/lib/moments";
 import { play } from "@/lib/sound";
 import { Sheet } from "../sheet";
 
@@ -14,6 +14,7 @@ const dayBefore = (day: string) => {
 };
 
 function Form({ moment, onSave, onRemove }: Omit<Parameters<typeof Write>[0], "sheet" | "visit">) {
+  const inAccount = useInAccount();
   const [today] = useState(() => localDay());
   const yesterday = dayBefore(today);
   const [draft, setDraft] = useState<Draft>(moment ?? { day: today, text: "", more: "", picture: PICTURES[0][0] });
@@ -105,7 +106,7 @@ function Form({ moment, onSave, onRemove }: Omit<Parameters<typeof Write>[0], "s
           ))}
         </div>
       </fieldset>
-      <p className="text-center text-[14px] text-muted">Only you can see this. It stays on this device.</p>
+      <p className="text-center text-[14px] text-muted">{inAccount ? "Only you can open this. It's saved in your account." : "Only you can see this. It stays on this device."}</p>
       {moment && (
         <button
           type="button"

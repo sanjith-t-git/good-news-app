@@ -14,6 +14,7 @@ const EMPTY: Outbox = { follow: {}, seen: [], stamps: [], settings: false };
 
 let wake: (() => void) | null = null;
 export const onNote = (fn: () => void) => (wake = fn);
+export const sendSoon = () => wake?.();
 
 export function owner(): string | null {
   try {

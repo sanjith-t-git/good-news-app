@@ -15,7 +15,7 @@ const exportAs = async (role: "anon" | "authenticated" | "service_role", token: 
 const restore = async (into: PGlite, b: unknown = backup) =>
   (await into.query<{ r: Record<string, number> }>(`select public.restore_accounts($1) as r`, [JSON.stringify(b)])).rows[0].r;
 
-const TABLES = ["profiles", "follows", "seen_stories", "prediction_answers", "house_items", "passport_stamps", "push_subscriptions"];
+const TABLES = ["profiles", "follows", "seen_stories", "prediction_answers", "house_items", "passport_stamps", "good_moments", "push_subscriptions"];
 const contents = async (of: PGlite) => {
   const all: Record<string, unknown> = {};
   for (const t of TABLES) all[t] = (await of.query(`select to_jsonb(t) - 'id' as row from public.${t} t order by 1`)).rows;
@@ -42,6 +42,10 @@ beforeAll(async () => {
     await db.query(`select public.merge_follows(array[${two}, ${one}]::bigint[])`);
     await db.query(`select public.merge_seen(array[${one}]::bigint[])`);
     await db.query(`select public.merge_stamps(array[${one}]::bigint[], array[now()])`);
+    await db.query(`select public.merge_moments($1)`, [
+      JSON.stringify(["a", "b"].map((c) => ({ id: `${c.repeat(8)}-0000-4000-8000-000000000000`, day: "2026-12-20", text: "Soup with Ana 🥣", more: "", picture: "cocoa", look: 0, at: "2026-12-20T10:00:00Z" }))),
+    ]);
+    await db.query(`select public.merge_moments('[{"id":"bbbbbbbb-0000-4000-8000-000000000000","at":"2026-12-20T11:00:00Z","removed":true}]')`);
     await db.query(`update public.profiles set theme = 'dark', sounds = false, settings_at = now()`);
     await db.query(`insert into public.push_subscriptions (endpoint, keys) values ('https://push.example/a', '{"p256dh":"k","auth":"s"}')`);
   });
@@ -123,6 +127,14 @@ describe("restoring accounts", () => {
     const mine = await fresh.query(`select 1 from public.follows where user_id = '${again}'`);
     expect(mine.rows).toHaveLength(2);
     await fresh.close();
+  });
+
+  it("still restores a backup from before there were letters", async () => {
+    const empty = await freshDatabase();
+    const old: Partial<Backup> = { ...backup };
+    delete old.good_moments;
+    expect(await restore(empty, old)).toMatchObject({ users: 2, follows: 3, good_moments: 0 });
+    await empty.close();
   });
 
   it("refuses anything that isn't a backup", async () => {

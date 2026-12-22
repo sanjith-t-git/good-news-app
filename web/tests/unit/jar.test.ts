@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lookOf, PAPERS } from "@/lib/envelopes";
 import { carry, lying, nearest, RUFFLE, settled, step, stir, toss } from "@/lib/jar";
-import { addMoment, changeMoment, FITS, freeLook, inJar, inOrder, longDay, removeMoment, tidy, TEXT_MAX, type Moment } from "@/lib/moments";
+import {
+  addMoment, changeMoment, FITS, freeLook, inJar, inOrder, longDay, movedIn, putMomentsAway, removeMoment, takeOver, tidy, TEXT_MAX, type Moment,
+} from "@/lib/moments";
+import { crossOffMoments, momentsOwner, unsentMoments } from "@/lib/moments-outbox";
 
 const moment = (n: number, day = "2026-12-01"): Moment => ({
   id: `m${n}`, day, text: `Good thing ${n}`, more: "", picture: "cocoa", look: n, at: n,
@@ -152,6 +155,7 @@ describe("saving moments", () => {
         if (full) throw new Error("full");
         box.set(k, v);
       },
+      removeItem: (k: string) => box.delete(k),
     });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -179,5 +183,125 @@ describe("saving moments", () => {
     expect(saved()).toHaveLength(1);
     box.set("goody.moments", "{oops");
     expect(addMoment(draft)).not.toBeNull();
+  });
+
+  it("leaves out what a database can't store", () => {
+    expect(tidy({ ...draft, text: "a\u0000b \ud83d c \ud83e\udd63" })!.text).toBe("a b c \ud83e\udd63");
+  });
+
+  describe("in an account", () => {
+    const texts = () => saved().map((m) => m.text).sort();
+    const unsent = () => Object.values(unsentMoments());
+
+    it("notes nothing before the letters moved in, and every change after that", () => {
+      const one = addMoment(draft)!;
+      expect(unsent()).toEqual([]);
+      movedIn("ada", saved());
+      expect(unsent()).toEqual([]);
+      const two = addMoment({ ...draft, text: "Two" })!;
+      changeMoment(one, { ...draft, text: "One" });
+      expect(unsent()).toMatchObject([{ id: two, text: "Two" }, { id: one, text: "One" }]);
+      removeMoment(two);
+      expect(unsentMoments()[two]).toEqual({ id: two, gone: true, at: expect.any(Number) });
+    });
+
+    it("notes what changed while the letters were on their way", () => {
+      const [a, b, c] = ["a", "b", "c"].map((text) => addMoment({ ...draft, text })!);
+      const sent = saved();
+      changeMoment(a, { ...draft, text: "a2" });
+      removeMoment(b);
+      const d = addMoment({ ...draft, text: "d" })!;
+      movedIn("ada", sent);
+      expect(Object.keys(unsentMoments()).sort()).toEqual([a, b, d].sort());
+      expect(unsentMoments()[c]).toBeUndefined();
+    });
+
+    it("keeps what changed again after it was sent", () => {
+      movedIn("ada", []);
+      const one = addMoment(draft)!;
+      const sent = unsent();
+      changeMoment(one, { ...draft, text: "Again" });
+      crossOffMoments(sent);
+      expect(unsent()).toMatchObject([{ text: "Again" }]);
+      crossOffMoments(unsent());
+      expect(unsent()).toEqual([]);
+    });
+
+    it("gives every change a later time, also after a device whose clock runs ahead", () => {
+      movedIn("ada", []);
+      const at = Date.now() + 3_600_000;
+      takeOver([{ ...moment(1), at }]);
+      changeMoment("m1", { ...draft, text: "Mine" });
+      expect(unsentMoments().m1.at).toBe(at + 1);
+      removeMoment("m1");
+      expect(unsentMoments().m1.at).toBe(at + 2);
+    });
+
+    it("shows the account's letters with unsent changes on top", () => {
+      movedIn("ada", []);
+      takeOver([moment(1), moment(2), moment(3)]);
+      addMoment({ ...draft, text: "New" });
+      changeMoment("m1", { ...draft, text: "Changed" });
+      removeMoment("m2");
+      takeOver([moment(1), moment(2), moment(4)]);
+      expect(texts()).toEqual(["Changed", "Good thing 4", "New"]);
+    });
+
+    it("keeps envelopes different when two devices picked the same, and the same on both", () => {
+      const both = [moment(1), { ...moment(2), look: 1 }, { ...moment(3), look: 0 }, { ...moment(4), look: 1 }];
+      const looks = [both, [...both].reverse()].map((account) => {
+        box.clear();
+        movedIn("ada", []);
+        takeOver(account);
+        expect(unsent().map((m) => m.id).sort()).toEqual(["m2", "m4"]);
+        return Object.fromEntries(saved().map((m) => [m.id, m.look]));
+      });
+      expect(looks[0]).toEqual({ m1: 1, m2: 2, m3: 0, m4: 3 });
+      expect(looks[1]).toEqual(looks[0]);
+      crossOffMoments(unsent());
+      takeOver(saved());
+      expect(unsent()).toEqual([]);
+    });
+
+    it("never shows a letter the account won't get", () => {
+      movedIn("ada", []);
+      const one = addMoment(draft)!;
+      crossOffMoments(unsent());
+      full = true;
+      expect(addMoment({ ...draft, text: "Lost?" })).toBeNull();
+      expect(changeMoment(one, { ...draft, text: "Lost?" })).toBe(false);
+      expect(removeMoment(one)).toBe(false);
+      full = false;
+      expect(texts()).toEqual([draft.text]);
+      expect(unsent()).toEqual([]);
+    });
+
+    it("keeps a change to a letter that was taken out elsewhere meanwhile", () => {
+      movedIn("ada", []);
+      expect(changeMoment("m9", { ...draft, text: "Still here" })).toBe(true);
+      expect(saved()).toMatchObject([{ id: "m9", text: "Still here" }]);
+      expect(unsent()).toMatchObject([{ id: "m9", text: "Still here" }]);
+    });
+
+    it("clears the device, and sets aside what wasn't sent for its own reader only", () => {
+      movedIn("ada", []);
+      addMoment({ ...draft, text: "Unsent" });
+      putMomentsAway();
+      expect(saved()).toEqual([]);
+      expect(momentsOwner()).toBeNull();
+      movedIn("ben", []);
+      expect(unsent()).toEqual([]);
+      putMomentsAway();
+      movedIn("ada", []);
+      expect(unsent()).toMatchObject([{ text: "Unsent" }]);
+      putMomentsAway(true);
+      expect([...box.values()].join()).not.toContain("Unsent");
+    });
+
+    it("leaves letters alone that are not in an account", () => {
+      addMoment(draft);
+      putMomentsAway();
+      expect(saved()).toHaveLength(1);
+    });
   });
 });

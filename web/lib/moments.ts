@@ -1,10 +1,12 @@
 "use client";
 
-// Good things that happened to the reader, written down for their jar. They are private: they live on
-// this device only, and nothing on the site sends them anywhere.
+// Good things that happened to the reader, written down for their jar. They are private. Without an
+// account they are on this device only, and nothing sends them anywhere. With one they are also in the
+// account (account.ts), where only that reader can open them.
 
 import { useSyncExternalStore } from "react";
 import { localDay } from "./keeps";
+import { isGone, momentsOwner, noteMoment, startNoting, stopNoting, unsentMoments, type Change } from "./moments-outbox";
 import type { Picture } from "./present";
 
 export type Moment = {
@@ -41,7 +43,7 @@ let raw: string | null = null;
 let list: Moment[] = NONE;
 const listeners = new Set<() => void>();
 
-const isMoment = (v: unknown): v is Moment => {
+export const isMoment = (v: unknown): v is Moment => {
   const m = v as Moment;
   return (
     typeof v === "object" &&
@@ -91,6 +93,9 @@ function subscribe(fn: () => void) {
 
 /** null until the browser has been asked. */
 export const useMoments = () => useSyncExternalStore<Moment[] | null>(subscribe, snapshot, () => null);
+export const moments = () => snapshot();
+/** Whether the letters are in the reader's account, and not on this device only. */
+export const useInAccount = () => useSyncExternalStore(subscribe, () => momentsOwner() !== null, () => false);
 
 /** False if the browser could not store them. A memory is never dropped without saying so. */
 function write(next: Moment[]): boolean {
@@ -102,6 +107,15 @@ function write(next: Moment[]): boolean {
     listeners.forEach((fn) => fn());
   }
   return true;
+}
+
+/** Notes the change for the account first, so that the jar never has something the account won't get. */
+function save(next: Moment[], change: Change): boolean {
+  const undo = noteMoment(change);
+  if (!undo) return false;
+  if (write(next)) return true;
+  undo();
+  return false;
 }
 
 /** randomUUID() is missing on pages without https, such as a preview on the home network. */
@@ -121,9 +135,11 @@ export function freeLook(moments: Moment[]) {
   return look;
 }
 
+/** Text on one line, without the control characters and halves of an emoji that a database can't store. */
+export const storable = (text: string) => text.replace(/[\s\p{Cc}\p{Cs}]+/gu, " ").trim();
 /** One line of at most `most` characters, never cut through the middle of an emoji. */
 const line = (text: string, most: number) => {
-  const clean = text.replace(/\s+/g, " ").trim();
+  const clean = storable(text);
   return clean.length <= most ? clean : clean.slice(0, most).replace(/[\uD800-\uDBFF]$/, "").trim();
 };
 /** What will be saved, or null when nothing was written. A day in the future becomes today. */
@@ -139,15 +155,68 @@ export function addMoment(draft: Draft): string | null {
   const now = snapshot();
   if (!clean || now.length >= MOST) return null;
   const moment = { ...clean, id: newId(), look: freeLook(now), at: Date.now() };
-  return write([moment, ...now]) ? moment.id : null;
+  return save([moment, ...now], moment) ? moment.id : null;
 }
+
+/** Later than the last change, even when another device's clock ran ahead of this one. */
+const after = (m: Moment) => Math.max(Date.now(), m.at + 1);
 
 export function changeMoment(id: string, draft: Draft): boolean {
   const clean = tidy(draft);
-  return clean !== null && write(snapshot().map((m) => (m.id === id ? { ...m, ...clean, at: Date.now() } : m)));
+  if (!clean) return false;
+  const now = snapshot();
+  const old = now.find((m) => m.id === id);
+  // Taken out on another device while it was being changed here. What was just written is kept.
+  const next = old ? { ...old, ...clean, at: after(old) } : { ...clean, id, look: freeLook(now), at: Date.now() };
+  return save([next, ...now.filter((m) => m.id !== id)], next);
 }
 
-export const removeMoment = (id: string): boolean => write(snapshot().filter((m) => m.id !== id));
+export function removeMoment(id: string): boolean {
+  const now = snapshot();
+  const old = now.find((m) => m.id === id);
+  return !old || save(now.filter((m) => m.id !== id), { id, gone: true, at: after(old) });
+}
+
+/** The letters that were on this device are in the account now, as they were when they were `sent`. */
+export function movedIn(who: string, sent: Moment[]) {
+  startNoting(who);
+  const now = snapshot();
+  const had = new Map(sent.map((m) => [m.id, m]));
+  for (const m of now) if (had.get(m.id)?.at !== m.at) noteMoment(m);
+  for (const m of sent) if (!now.some((n) => n.id === m.id)) noteMoment({ id: m.id, gone: true, at: after(m) });
+  listeners.forEach((fn) => fn());
+}
+
+/** Shows what the account has, with this device's unsent changes on top. */
+export function takeOver(account: Moment[]) {
+  const unsent = unsentMoments();
+  const mine = Object.values(unsent).filter((c): c is Moment => !isGone(c));
+  const all = [...account.filter((m) => !(m.id in unsent)), ...mine].filter(isMoment);
+  // Two devices can pick the same envelope before they know of each other. The later letter moves to
+  // another one. Every device picks the same letter and the same envelope for it.
+  const first = new Map<number, string>();
+  for (const m of all.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))) if (!first.has(m.look)) first.set(m.look, m.id);
+  const moved = new Map<string, Moment>();
+  let look = 0;
+  for (const m of all) {
+    if (first.get(m.look) === m.id) continue;
+    while (first.has(look)) look++;
+    first.set(look, m.id);
+    const next = { ...m, look, at: m.at + 1 };
+    if (noteMoment(next)) moved.set(m.id, next);
+  }
+  const next = inOrder(all.map((m) => moved.get(m.id) ?? m));
+  if (JSON.stringify(next) !== JSON.stringify(snapshot())) write(next);
+}
+
+/** Takes letters that belong to an account off this device. Others stay. What the account doesn't have
+ * yet is set aside until its reader is back, unless they chose to `drop` it. */
+export function putMomentsAway(drop = false) {
+  if (!momentsOwner()) return;
+  write([]);
+  stopNoting(drop);
+  listeners.forEach((fn) => fn());
+}
 
 /** "Monday, December 21", with the year once it is not this year. */
 export function longDay(day: string, today = localDay()) {

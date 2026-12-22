@@ -173,6 +173,13 @@ test("the page never shows under its envelope, on the way out or back in", async
   await expect(letters(page).first()).toBeVisible();
   const click = (name: string) => page.evaluate((n) => [...document.querySelectorAll("button")].find((b) => b.textContent === n)!.click(), name);
   const under = async (ms: number) => {
+    // The lid behind the letter may still be swinging, and would be in one picture and not in the other.
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) {
+        const on = (a.effect as KeyframeEffect | null)?.target;
+        if (!on?.closest("dialog, [role=dialog]") && a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+      }
+    });
     await letter(page).evaluate((e, at) => {
       for (const a of e.getAnimations({ subtree: true })) {
         a.pause();
@@ -186,7 +193,22 @@ test("the page never shows under its envelope, on the way out or back in", async
     await pages.evaluate((e) => (e.style.visibility = "hidden"));
     const hidden = await page.screenshot({ clip });
     await pages.evaluate((e) => (e.style.visibility = ""));
-    return shown.equals(hidden) ? "clean" : `the page shows after ${ms} ms`;
+    // The browser can draw the same shadow a shade or two lighter the second time, which nobody can see.
+    const apart = await page.evaluate(
+      async (both) => {
+        const [a, b] = await Promise.all(
+          both.map(async (bytes) => {
+            const picture = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+            const canvas = new OffscreenCanvas(picture.width, picture.height).getContext("2d")!;
+            canvas.drawImage(picture, 0, 0);
+            return canvas.getImageData(0, 0, picture.width, picture.height).data;
+          }),
+        );
+        return a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0);
+      },
+      [[...shown], [...hidden]],
+    );
+    return apart <= 4 ? "clean" : `the page shows after ${ms} ms`;
   };
   // The clock stands still, or the letter would close while it is being looked at.
   await page.clock.install();
