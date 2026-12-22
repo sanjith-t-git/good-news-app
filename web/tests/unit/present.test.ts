@@ -76,6 +76,23 @@ describe("pictures", () => {
     expect(all("Motorcycle club delivers toys to kids in shelter")).toEqual(["motorbike"]);
     expect(all("$10 bandage helped save four-year-old's life")).toEqual(["bandage"]);
   });
+  it("shows what a headline is about", () => {
+    for (const [title, picture] of [
+      ["Rare seahorses discovered in Sydney Harbour", "seahorse"],
+      ["Staff raise £1,610 for riding charity", "horse"],
+      ["Scientist discovers unique species of bellflower", "wildflower"],
+      ["Imaging reveals new Jurassic reptile species", "fossil"],
+      ["Astronomers uncover nearly pristine gas in ancient galaxy", "galaxy"],
+      ["SpaceX launches Starship", "rocket"],
+      ["Lithium-ion batteries fully charged in 4 minutes", "battery"],
+      ["Company raises £15,060 for Yorkshire Air Ambulance", "helicopter"],
+      ["Mail carrier honored for saving man's life on the job", "ambulance"],
+      ["Shop with a Cop event helps 86 children", "policecar"],
+      ["Mom gets car after breakdown forced her out of work", "car"],
+      ["Foster parent offers a lasting family home", "home"],
+    ] as const) expect(all(title, "science_space")[0], title).toBe(picture);
+    expect(all("Children's care home gets a garden")).not.toContain("car");
+  });
   it("keeps holiday pictures for holiday stories", () => {
     expect(all("Volunteers hand out 600 gifts to children")).not.toContain("gifts");
     expect(all("Lodge brings Christmas gifts to families")).toContain("gifts");
