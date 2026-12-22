@@ -43,6 +43,8 @@ const format = (key: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en", { ...options, timeZone: "UTC" }).format(new Date(`${key}-01T00:00:00Z`));
 export const monthName = (key: string) => format(key, { month: "long" });
 export const monthIndex = (key: string) => number(key) % 12;
+/** The last `count` months, ending with this one. */
+export const monthsUntil = (key: string, count: number) => Array.from({ length: count }, (_, i) => keyOf(number(key) - count + 1 + i));
 export const nextMonth = (key: string) => keyOf(number(key) + 1);
 
 /** The days on a shelf, as "Jun 8–14". */

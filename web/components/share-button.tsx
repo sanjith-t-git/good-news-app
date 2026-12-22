@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { used } from "@/lib/count";
 import { Icon } from "./icons";
 
 export function ShareButton({ title, path }: { title: string; path?: string }) {
   const [copied, setCopied] = useState(false);
   const share = async () => {
+    used("share");
     const url = path ? new URL(path, window.location.href).href : window.location.href;
     try {
       if (navigator.share) return await navigator.share({ title, url });

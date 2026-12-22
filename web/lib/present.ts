@@ -255,6 +255,12 @@ export function timeAgo(iso: string | null, now: number): string {
 export const followers = (n: number) =>
   n > 0 ? `${n.toLocaleString("en")} ${n === 1 ? "person is" : "people are"} following` : null;
 
+/** The same, for a reader who follows it too. */
+export const withYou = (others: number) =>
+  others > 0
+    ? `You and ${others.toLocaleString("en")} ${others === 1 ? "other person" : "others"} follow this`
+    : "You're the first to follow this";
+
 export const outletName = (outlet: string) => outlet.replace(/^www\./, "");
 
 /** Article addresses come from outside, so anything that isn't a web link is dropped. */

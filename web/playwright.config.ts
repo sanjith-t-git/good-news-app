@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}`,
     trace: "on-first-retry",
+    // Everyone here has seen the welcome tour. welcome.spec.ts starts without this.
+    storageState: { cookies: [], origins: [{ origin: `http://localhost:${port}`, localStorage: [{ name: "goody.tour", value: "1" }] }] },
     // The full browser: the smaller one Playwright would pick refuses every notification. Set to "chrome"
     // to test with the installed Chrome instead.
     channel: process.env.E2E_CHANNEL || "chromium",

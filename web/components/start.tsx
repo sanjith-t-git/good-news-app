@@ -1,19 +1,32 @@
 "use client";
 
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { Suspense, useEffect } from "react";
 import { startAccount } from "@/lib/account";
+import { startCounting, wentTo } from "@/lib/count";
 import { startPush } from "@/lib/push";
 import { showTheme } from "@/lib/settings";
+
+function Went() {
+  const path = usePathname();
+  useEffect(() => wentTo(path), [path]);
+  return null;
+}
 
 /** What has to run once on every page: the account, notifications, and colors that follow the phone. */
 export function Start() {
   useEffect(() => {
     startAccount();
     startPush();
+    startCounting();
     showTheme();
     const dark = matchMedia("(prefers-color-scheme: dark)");
     dark.addEventListener("change", showTheme);
     return () => dark.removeEventListener("change", showTheme);
   }, []);
-  return null;
+  return (
+    <Suspense fallback={null}>
+      <Went />
+    </Suspense>
+  );
 }

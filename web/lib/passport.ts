@@ -93,9 +93,11 @@ export function newsOf(stamp: Stamp, stamps: Stamp[]) {
   return `Your ${nth(stamps.length)} stamp, and your ${here === 1 ? "first" : nth(here)} from ${place}.`;
 }
 
-export const PER_LEAF = 4;
-/** One side of the book. A continent goes on for as many as its stamps need. */
-export type Leaf = { key: string; continent: Continent; all: Stamp[]; stamps: Stamp[]; empty: number };
+export const PER_SHEET = 4;
+/** What is on one sheet of a continent's pad. */
+export type PadSheet = { stamps: Stamp[]; empty: number };
+/** One page of the book: a continent, with a pad of as many sheets as its stamps need. */
+export type Leaf = { key: string; continent: Continent; all: Stamp[]; sheets: PadSheet[] };
 
 /** The pages after the cover, with stamps in the order they were earned. */
 export function leavesOf(stamps: Stamp[]): Leaf[] {
@@ -104,20 +106,16 @@ export function leavesOf(stamps: Stamp[]): Leaf[] {
     const all = inOrder.filter((s) => continentOf(s.country) === continent);
     if (!all.length && !continent.countries.length) return []; // Antarctica only once it has been read about
     const left = continent.countries.filter((c) => !all.some((s) => s.country === c)).length;
-    return Array.from({ length: Math.max(1, Math.ceil(all.length / PER_LEAF)) }, (_, i) => {
-      const some = all.slice(i * PER_LEAF, (i + 1) * PER_LEAF);
-      return {
-        key: `${continent.key}-${i}`,
-        continent,
-        all,
-        stamps: some,
-        empty: Math.min(PER_LEAF - some.length, left),
-      };
+    const sheets = Array.from({ length: Math.max(1, Math.ceil(all.length / PER_SHEET)) }, (_, i) => {
+      const some = all.slice(i * PER_SHEET, (i + 1) * PER_SHEET);
+      return { stamps: some, empty: Math.min(PER_SHEET - some.length, left) };
     });
+    return [{ key: continent.key, continent, all, sheets }];
   });
 }
-export const leafWith = (leaves: Leaf[], country: string) =>
-  leaves.find((l) => l.stamps.some((s) => s.country === country))?.key;
+/** The sheet with a country's stamp, or -1. */
+export const sheetWith = (leaf: Leaf, country: string) => leaf.sheets.findIndex((s) => s.stamps.some((t) => t.country === country));
+export const leafWith = (leaves: Leaf[], country: string) => leaves.find((l) => sheetWith(l, country) >= 0)?.key;
 
 const SHAPES = ["oval", "box", "hex", "ticket"] as const;
 const INKS = ["#2f7d5a", "#b1492f", "#2d4a73", "#7a3b63"] as const;

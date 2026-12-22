@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { inWindow, shapeOf, type Room } from "@/lib/house";
+import { useWide } from "@/lib/layout";
 import type { Picture } from "@/lib/present";
 import { Board, Flecks, Flower, Glow, Grass, Hill, Leaves, Paper, Pine } from "./paper";
 
@@ -61,9 +62,13 @@ export function Neighbors({ rooms, ground }: View) {
 
 const FAR_PINES = [-420, -360, -310, -250, -196, -130, -70, -20, 40, 352, 400, 462, 520, 590, 650, 716, 780];
 
+/** More of them, for a wide screen. */
+const SIDE_PINES = Array.from({ length: 70 }, (_, i) => (i % 2 ? 840 : -480) + (i % 2 ? 1 : -1) * ((i >> 1) * 64 + ((i * 29) % 34)));
+
 /** The land behind the tree. `low` keeps it flat and open on the right, for the sun to come up. */
 export function Hills({ ground, low = false }: { ground: number; low?: boolean }) {
-  const pines = low ? FAR_PINES.filter((x) => x < 60 || x > 440) : FAR_PINES;
+  const all = useWide() ? [...FAR_PINES, ...SIDE_PINES] : FAR_PINES;
+  const pines = low ? all.filter((x) => x < 60 || x > 440) : all;
   return (
     <>
       {!low && <Hill y={ground - 190} rise={90} fill="var(--woods-0)" />}
@@ -72,7 +77,7 @@ export function Hills({ ground, low = false }: { ground: number; low?: boolean }
         <Pine key={x} x={x} y={ground - 92 + (i % 3) * 8} h={84 + ((i * 37) % 70)} fill="var(--woods-1)" />
       ))}
       <Hill y={ground - 50} rise={34} fill="var(--woods-2)" />
-      {FAR_PINES.filter((x, i) => i % 3 === 1 && Math.abs(x - 195) > (low ? 290 : 190)).map((x, i) => (
+      {all.filter((x, i) => i % 3 === 1 && Math.abs(x - 195) > (low ? 290 : 190)).map((x, i) => (
         <Pine key={x} x={x + 30} y={ground - 30} h={150 + ((i * 53) % 50)} fill="var(--woods-2)" />
       ))}
     </>

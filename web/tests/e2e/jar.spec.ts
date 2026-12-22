@@ -17,13 +17,15 @@ const withMoments = (page: Page, count: number) =>
   }, count);
 
 /** Where each letter's middle is, once they lie still. */
-const places = (page: Page) =>
-  letters(page).evaluateAll((all) =>
+const places = async (page: Page) => {
+  await page.locator(".jar").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished))); // set down on the table
+  return letters(page).evaluateAll((all) =>
     all.map((e) => {
       const b = e.getBoundingClientRect();
       return { id: (e as HTMLElement).dataset.letter!, x: b.left + b.width / 2, y: b.top + b.height / 2 };
     }),
   );
+};
 const errors = (page: Page) => {
   const all: string[] = [];
   page.on("pageerror", (e) => all.push(e.message));
@@ -165,6 +167,17 @@ test("a hand that sweeps through an empty spot moves the letters and opens none"
   const after = await places(page);
   expect(after.some((l, i) => Math.hypot(l.x - before[i].x, l.y - before[i].y) > 3)).toBe(true);
   await expect(letter(page)).toHaveCount(0);
+});
+
+test("the envelope moves as one animation, so Safari shows all of it", async ({ page }) => {
+  await withMoments(page, 1);
+  await page.goto("/house/jar");
+  const moves = () =>
+    page.evaluate(() => Math.max(...[...document.querySelectorAll('[data-part="envelope"]')].map((e) => e.getAnimations().length)));
+  await page.getByRole("button", { name: "Surprise me" }).click();
+  await expect.poll(moves).toBe(1);
+  await letter(page).getByRole("button", { name: "Put it back" }).click();
+  expect(await moves()).toBe(1);
 });
 
 test("the page never shows under its envelope, on the way out or back in", async ({ page }) => {

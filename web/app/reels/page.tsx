@@ -35,10 +35,12 @@ async function FirstReels() {
 export default function ReelsPage() {
   return (
     <PageSlide>
-      <main className="relative h-[calc(100dvh-var(--tabs))] overflow-hidden">
+      <main className="relative h-[calc(100dvh-var(--tabs))] overflow-hidden wide:invisible">
       <h1 className="sr-only">Stories, one at a time</h1>
-      <div className="pointer-events-none absolute inset-x-4 top-[13px] z-[3] flex items-center justify-between gap-2 *:pointer-events-auto">
-        <HomeLogo small />
+      <div className="pointer-events-none absolute inset-x-4 top-[13px] z-[3] tablet:inset-x-7 tablet:top-7 desk:inset-x-9 flex items-center justify-between gap-2 *:pointer-events-auto">
+        <div className="tablet:hidden">
+          <HomeLogo small />
+        </div>
         <FilterPicker />
         <div className="flex flex-none gap-2">
           <AccountButton />

@@ -17,17 +17,19 @@ export function PageHeader({
 }) {
   return (
     <header
-      className={`relative overflow-hidden bg-head px-4 pt-[13px] text-head-ink ${tall ? "pb-[170px]" : "pb-[142px]"}`}
+      className={`page-head relative overflow-hidden bg-head px-4 pt-[13px] text-head-ink tablet:px-7 tablet:pt-7 desk:px-9 ${tall ? "pb-[170px] tablet:pb-[140px]" : "pb-[142px] tablet:pb-[118px]"}`}
     >
       <Treeline />
-      <div className="relative flex flex-col gap-[9px]">
-        <div className="flex min-h-[46px] items-center justify-between">
-          <HomeLogo />
+      <div className="page-head-in relative flex flex-col gap-[9px]">
+        <div className="page-head-top flex min-h-[46px] items-center justify-between tablet:absolute tablet:top-0 tablet:right-0">
+          <div className="tablet:hidden">
+            <HomeLogo />
+          </div>
           {aside}
         </div>
         <div className="flex flex-col gap-1">
-          <h1 className="text-[34px] leading-[1.1]">{title}</h1>
-          <p className="text-[15px] leading-[1.4] text-head-muted">{line}</p>
+          <h1 className="text-[34px] leading-[1.1] tablet:text-[40px]">{title}</h1>
+          <p className="page-line text-[15px] leading-[1.4] text-head-muted tablet:text-base">{line}</p>
         </div>
       </div>
     </header>

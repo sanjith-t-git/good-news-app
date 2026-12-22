@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { AccountButton } from "@/components/account-button";
+import { Beside } from "@/components/beside";
+import { FilterPicker } from "@/components/filter-picker";
 import { PageHeader } from "@/components/page-header";
 import { PageSlide } from "@/components/page-slide";
 import { PullRefresh } from "@/components/pull-refresh";
@@ -18,28 +20,36 @@ async function FirstTopic({ searchParams }: Pick<PageProps<"/">, "searchParams">
 export default function Discover({ searchParams }: PageProps<"/">) {
   return (
     <PageSlide>
-      <PullRefresh>
-        <PageHeader
-          title="Discover"
-          line="Hopeful stories, followed to the end."
-          tall
-          aside={
-            <div className="flex gap-2">
-              <AccountButton />
-              <ViewSwitch view="/" />
-            </div>
-          }
-        />
-        <Suspense
-          fallback={
-            <main className="px-4 pt-[72px] pb-6">
-              <FeedSkeleton />
-            </main>
-          }
-        >
-          <FirstTopic searchParams={searchParams} />
-        </Suspense>
-      </PullRefresh>
+      <div className="discover">
+        <div className="discover-list">
+          <PullRefresh>
+            <PageHeader
+              title="Discover"
+              line="Hopeful stories, followed to the end."
+              tall
+              aside={
+                <div className="flex gap-2">
+                  <AccountButton />
+                  <div className="only-beside">
+                    <FilterPicker at="/" />
+                  </div>
+                  <ViewSwitch view="/" />
+                </div>
+              }
+            />
+            <Suspense
+              fallback={
+                <main className="feed-page pt-[72px]">
+                  <FeedSkeleton />
+                </main>
+              }
+            >
+              <FirstTopic searchParams={searchParams} />
+            </Suspense>
+          </PullRefresh>
+        </div>
+        <Beside />
+      </div>
     </PageSlide>
   );
 }

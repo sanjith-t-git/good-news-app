@@ -10,6 +10,7 @@ import { markListSeen } from "@/lib/visit";
 import { Art } from "./art";
 import { useRefresh } from "./pull-refresh";
 import { ShareButton } from "./share-button";
+import { FollowCount } from "./follow-count";
 import { Completed, StoryAction } from "./story-action";
 import { Meta } from "./story-bits";
 
@@ -28,19 +29,19 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
           <path d="M0 18Q70-4 160 14T360 8V40H0Z" fill="var(--go)" opacity="0.55" />
           <path d="M0 28Q90 4 190 24T360 16V40H0Z" fill="var(--bg)" />
         </svg>
-        <div className="absolute top-[70px] right-4 z-[2]">
+        <div className="absolute top-[70px] right-4 z-[2] tablet:top-[92px] tablet:right-7">
           <ShareButton title={story.title} path={`/story/${story.id}`} />
         </div>
       </div>
-      <div className="reel-words flex flex-none flex-col gap-2.5 px-5 pt-1 pb-5">
+      <div className="reel-words flex flex-none flex-col gap-2.5 px-5 pt-1 pb-5 tablet:gap-4 tablet:px-10 tablet:pb-10">
         <Meta story={story} short extra={timeAgo(story.last_update_at, now)} />
-        <h2 className="line-clamp-4 text-[27px] leading-[1.15] [overflow-wrap:anywhere]">{story.title}</h2>
-        {story.text && <p className="line-clamp-4 text-[15px] leading-[1.45] text-muted">{story.text}</p>}
+        <h2 className="line-clamp-4 text-[27px] leading-[1.15] [overflow-wrap:anywhere] tablet:text-[36px]">{story.title}</h2>
+        {story.text && <p className="line-clamp-4 text-[15px] leading-[1.45] text-muted tablet:text-lg">{story.text}</p>}
         <p className="text-[13px] text-muted">
           {outletName(story.outlet)}
           {story.sources > 1 && ` and ${story.sources - 1} more`}
         </p>
-        {isCompleted(story) && <Completed />}
+        {isCompleted(story) ? <Completed /> : <FollowCount id={story.id} known={story.followers} className="text-[13px] text-muted empty:hidden" />}
         <div className="flex gap-2.5 pt-1">
           {/* Keep's long label leaves no room for Read story beside it. */}
           <StoryAction story={story} lead={!isCompleted(story)} large />
@@ -56,7 +57,7 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
 /** A full page between stories, with the same height as one. */
 function Pause({ title, line, children }: { title: string; line: string; children?: ReactNode }) {
   return (
-    <div className="flex h-full snap-start snap-always flex-col items-center justify-center gap-4 px-6 text-center">
+    <div className="mx-auto flex h-full max-w-[640px] snap-start snap-always flex-col items-center justify-center gap-4 px-6 text-center">
       <Art name="forest" className="art-thumb h-[180px] w-full" />
       <h2 className="text-[27px] leading-[1.15]">{title}</h2>
       <p className="text-base text-muted">{line}</p>

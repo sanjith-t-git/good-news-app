@@ -25,6 +25,7 @@ const PATHS = {
     </>
   ),
   house: <path d="M4 11.5 12 4.5l8 7M6 10v9.5h12V10M10 19.5v-5h4v5" />,
+  jar: <path d="M8 3h8v3H8zM7.5 6h9l1.5 3.5V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9.5z" />,
   mark: <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />,
   passport: (
     <>
@@ -56,6 +57,22 @@ const PATHS = {
     <>
       <rect x="5" y="2.5" width="14" height="19" rx="3" />
       <path d="M5 12.5c3-1.8 5 1.4 8 .4 2.4-.8 3.6-1.2 6-.6M8.7 17.4h5" />
+    </>
+  ),
+  // Cards in columns, the first one wider.
+  grid: (
+    <>
+      <rect x="3.5" y="4" width="10.5" height="7" rx="1.8" />
+      <rect x="17" y="4" width="3.5" height="7" rx="1.4" />
+      <rect x="3.5" y="14" width="4.7" height="6" rx="1.4" />
+      <rect x="11" y="14" width="9.5" height="6" rx="1.8" />
+    </>
+  ),
+  // A list, and the open story beside it.
+  beside: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.6" />
+      <path d="M10 4v16M5.8 8.5h1.6M5.8 12h1.6M5.8 15.5h1.6" />
     </>
   ),
   // A lead story with smaller ones under it.

@@ -22,6 +22,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // The pictures of shared links are drawn from these when somebody asks for one.
+  outputFileTracingIncludes: { "/story/**": ["./public/art/*.svg"] },
   headers: async () => [
     {
       source: "/:path*",

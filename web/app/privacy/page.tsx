@@ -1,28 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
+import { Part, Prose } from "@/components/prose";
 
 export const metadata: Metadata = { title: "Privacy" };
-
-// Set where the site is hosted, not in the code, so it can be changed at any time.
-const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
-
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-[21px] leading-[1.2]">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 export default function Privacy() {
   return (
     <>
       <PageHeader title="Privacy" line="What we keep, and why." />
-      <main className="flex flex-col gap-6 px-4 pt-3 pb-8 text-[15px] leading-[1.55] [&_li]:ml-5 [&_li]:list-disc [&_ul]:flex [&_ul]:flex-col [&_ul]:gap-1.5">
-        <p className="text-sm text-muted">Last changed December 21, 2026</p>
+      <Prose changed="December 22, 2026">
         <Part title="Without an account">
           <p>
             The stories you follow, keep in your treehouse and have seen, your passport stamps and your settings stay in
@@ -80,8 +67,22 @@ export default function Privacy() {
             notifications off erases all of this. So does not opening Goody for half a year.
           </p>
         </Part>
+        <Part title="How we count visits">
+          <p>
+            We want to know how many people use Goody and whether they come back, without knowing who they are. Your
+            browser remembers when it was first here and last here. Once a day it tells us only how many days ago
+            that was, and we add one to a counter. There is no number or name for you or your device, so we can&apos;t
+            follow what one person does.
+          </p>
+          <p>
+            In the same way we count how many people opened a part of Goody, such as the passport, how many follow
+            each story, and, on a first visit, which site or shared link brought them. Following a story shows other
+            readers a number, never who. None of this is saved with your account.
+          </p>
+          <p>We don&apos;t count browsers that ask not to be tracked.</p>
+        </Part>
         <Part title="What we don't do">
-          <p>No ads, no selling or sharing your information, and no trackers from other companies.</p>
+          <p>No ads, no selling or sharing your information, and no trackers, ours or anyone else&apos;s.</p>
         </Part>
         <Part title="Who helps us run Goody">
           <p>
@@ -104,18 +105,7 @@ export default function Privacy() {
         <Part title="Age">
           <p>Accounts are for people aged 13 and older.</p>
         </Part>
-        {CONTACT && (
-          <Part title="Questions">
-            <p>
-              Write to{" "}
-              <a href={`mailto:${CONTACT}`} className="font-semibold underline underline-offset-2">
-                {CONTACT}
-              </a>
-              .
-            </p>
-          </Part>
-        )}
-      </main>
+      </Prose>
     </>
   );
 }

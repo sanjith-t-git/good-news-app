@@ -7,8 +7,11 @@ import { play } from "@/lib/sound";
 import { Icon } from "./icons";
 import { nameOfPlace, PlaceRows, SheetFoot, usePlaces } from "./place-picker";
 import { closeSheet, Sheet } from "./sheet";
+import type { View } from "./view-switch";
 
-function Picker({ topics, places }: Picks) {
+type Where = { /** The view the picks are for. */ at?: View };
+
+function Picker({ topics, places, at = "/reels" }: Picks & Where) {
   const sheet = useRef<HTMLDialogElement>(null);
   const [known, findPlaces] = usePlaces();
   const subjects = topics.map((t) => topicLabel(t, true) ?? topicLabel(t)!);
@@ -20,8 +23,8 @@ function Picker({ topics, places }: Picks) {
   const chosen = [subjects.join(", "), names.join(", ")].filter(Boolean).join(" · ") || "All stories";
 
   const choose = (next: Partial<Picks>) => {
-    const href = feedHref({ topics, places, ...next }, "/reels");
-    if (href === feedHref({ topics, places }, "/reels")) return;
+    const href = feedHref({ topics, places, ...next }, at);
+    if (href === feedHref({ topics, places }, at)) return;
     play("tick");
     window.history.replaceState(null, "", href);
   };
@@ -75,16 +78,16 @@ function Picker({ topics, places }: Picks) {
   );
 }
 
-function LivePicker() {
+function LivePicker(where: Where) {
   const params = useSearchParams();
-  return <Picker topics={asTopics(params.get("topic"))} places={asPlaces(params.get("place"))} />;
+  return <Picker topics={asTopics(params.get("topic"))} places={asPlaces(params.get("place"))} {...where} />;
 }
 
-/** Topics and places together in one button, for the view where a story fills the screen. */
-export function FilterPicker() {
+/** Topics and places together in one button, for the views without a row of topics. */
+export function FilterPicker(where: Where) {
   return (
-    <Suspense fallback={<Picker topics={[]} places={[]} />}>
-      <LivePicker />
+    <Suspense fallback={<Picker topics={[]} places={[]} {...where} />}>
+      <LivePicker {...where} />
     </Suspense>
   );
 }

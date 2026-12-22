@@ -21,6 +21,8 @@ const SOUNDS = {
   ],
   /** The passport: its cover and its pages turning, either way. All paper, so it is in PAPER. */
   page: [],
+  /** A sheet of a pad going over the top, or coming back down. Paper too. */
+  flip: [],
   /** A faint tick for moving between pages, topics and places. */
   tick: [{ at: 0, from: 620, to: 430, length: 0.05, level: 0.06 }],
   /** Coming closer with a pinch: a soft swell upwards that lands on felt. */
@@ -35,6 +37,8 @@ const SOUNDS = {
   ],
   /** The jar by the tree: two fingertips on its glass, and the letters shifting inside. */
   jar: [],
+  /** Its lid coming loose under a mouse: one small, muffled thud, hardly there. */
+  lidLoose: [{ at: 0.05, from: 165, to: 82, length: 0.12, level: 0.055 }],
   /** A letter leaves the jar and opens: a cork, the flap coming unstuck, the page sliding out. */
   letterOut: [],
   letterIn: [],
@@ -50,9 +54,13 @@ export type Sound = keyof typeof SOUNDS;
  * length. No clicks, crackles or high hiss, which grate when many pages are turned. */
 type Brush = { at: number; from: number; to: number; length: number; peak: number; level: number; flutter?: number };
 
-/** Timed to the turn of a page in the book, which takes 0.46 seconds. */
+/** Timed to the turn of a page in the book, which takes 0.46 seconds, and of a pad's sheet, 0.5. */
 const PAPER: Partial<Record<Sound, Brush[]>> = {
   page: [{ at: 0, from: 1250, to: 750, length: 0.44, peak: 0.42, level: 0.075 }],
+  flip: [
+    { at: 0, from: 640, to: 1350, length: 0.3, peak: 0.65, level: 0.07, flutter: 0.35 },
+    { at: 0.24, from: 1150, to: 560, length: 0.26, peak: 0.3, level: 0.085 },
+  ],
   jar: [{ at: 0.2, from: 780, to: 1150, length: 0.42, peak: 0.4, level: 0.07 }],
   letterOut: [
     { at: 0.12, from: 600, to: 950, length: 0.5, peak: 0.5, level: 0.04 },
@@ -158,7 +166,7 @@ function brush(ctx: BaseAudioContext, b: Brush, start: number) {
  * Nothing above `top` Hz gets through, and `rise` is how many seconds a knock takes to sound. */
 const WOOD = { bright: 3, share: 0.4, top: 2400, rise: 0.004 };
 const FELT = { bright: 2, share: 0.5, top: 1000, rise: 0.016 };
-const SOFT = new Set<Sound>(["closer", "away"]);
+const SOFT = new Set<Sound>(["closer", "away", "lidLoose"]);
 
 export function schedule(ctx: BaseAudioContext, sound: Sound, start: number) {
   const { bright, share, top, rise } = SOFT.has(sound) ? FELT : WOOD;

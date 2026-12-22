@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* A tablet, or anything bigger. A phone on its side is wide but low, and keeps its one column. */
+@custom-variant tablet (@media (min-width: 700px) and (min-height: 500px));
+/* The menu goes to the side, and a story can stand beside the list. The same as in lib/layout.ts. */
+@custom-variant wide (@media (min-width: 1000px) and (min-height: 500px));
+/* The menu has room for its names beside the pictures. */
+@custom-variant desk (@media (min-width: 1200px) and (min-height: 500px));
+
 /* Colors are named by job, not by hue, so light and dark only swap values here. */
 :root {
   color-scheme: light;
@@ -31,6 +38,18 @@
   --art-veil: transparent;
   --art-edge: 0px solid transparent;
   --tabs: calc(64px + max(10px, env(safe-area-inset-bottom)));
+  --menu-wide: 0px; /* how much of the width the menu takes */
+  @variant wide {
+    --tabs: 0px;
+    --menu-wide: 96px;
+  }
+  @variant desk {
+    --menu-wide: 236px;
+  }
+}
+/* Beside a story there is no room for more than the small menu. */
+:root[data-view="list"] {
+  --menu-wide: 96px;
 }
 
 /* The script in the page layout sets this before anything is drawn, from the reader's own choice
@@ -124,6 +143,509 @@
     background: var(--card);
     box-shadow: var(--card-shadow);
   }
+  /* The page and its menu. */
+  .app {
+    display: flex;
+    min-height: 100dvh;
+    max-width: 480px;
+    flex-direction: column;
+    margin: 0 auto;
+    @variant tablet {
+      max-width: none;
+    }
+    @variant wide {
+      flex-direction: row;
+      align-items: flex-start;
+    }
+  }
+  .menu {
+    position: sticky;
+    z-index: 10;
+    bottom: 0;
+    height: var(--tabs);
+    padding: 6px 12px max(10px, env(safe-area-inset-bottom));
+    border-top: var(--card-border);
+    background: var(--menu);
+    @variant wide {
+      top: 0;
+      bottom: auto;
+      width: var(--menu-wide);
+      height: 100dvh;
+      flex: none;
+      flex-direction: column;
+      order: -1;
+      padding: 20px 7px;
+      border: 0;
+      overflow: hidden auto;
+      scrollbar-width: none;
+    }
+  }
+  .menu-tabs {
+    position: relative;
+    display: flex;
+    flex: 1;
+    @variant wide {
+      flex-direction: column;
+      gap: 8px;
+    }
+  }
+  .menu-logo,
+  .menu-trees {
+    display: none;
+  }
+  .tab {
+    position: relative;
+    display: flex;
+    min-height: 54px;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 13px;
+    @variant wide {
+      min-height: 0;
+      height: 66px;
+      flex: none;
+      gap: 5px;
+      border-radius: 16px;
+      font-size: 12.5px;
+    }
+  }
+  .tab-account {
+    display: none; /* on a tablet it is at the top of Discover, as on a phone */
+  }
+  .menu-mark {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: flex;
+    width: calc(100% / var(--count));
+    justify-content: center;
+    transform: translateX(calc(var(--at) * 100%));
+    pointer-events: none;
+    & > span {
+      width: 56px;
+      height: 30px;
+      margin-top: 3px;
+      border-radius: 999px;
+      background: var(--menu-mark);
+    }
+    @variant wide {
+      width: 100%;
+      transform: translateY(calc(var(--at) * 74px));
+      & > span {
+        width: 100%;
+        height: 66px;
+        margin: 0;
+        border-radius: 16px;
+      }
+    }
+  }
+  @variant wide {
+    .menu-logo {
+      display: flex;
+      flex: none;
+      justify-content: center;
+      margin-bottom: 22px;
+      color: var(--head-ink);
+    }
+    .menu-logo .logo > span:first-child {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+    }
+    .menu-logo .logo > span:last-child {
+      display: none;
+    }
+    .menu .tab-account {
+      display: flex;
+      margin-top: 12px;
+    }
+    .tab-account[aria-current] {
+      background: var(--menu-mark);
+    }
+  }
+  @variant desk {
+    :root:not([data-view="list"]) {
+      .menu {
+        padding: 24px 16px 20px;
+      }
+      .menu-tabs {
+        gap: 6px;
+      }
+      .menu-logo {
+        justify-content: flex-start;
+        margin: 0 0 30px 2px;
+      }
+      .menu-logo .logo {
+        gap: 12px;
+      }
+      .menu-logo .logo > span:last-child {
+        display: block;
+        font-size: 25px;
+      }
+      .tab {
+        height: 52px;
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 14px;
+        padding: 0 18px;
+        font-size: 16.5px;
+      }
+      .menu-mark {
+        transform: translateY(calc(var(--at) * 58px));
+      }
+      .menu-mark > span {
+        height: 52px;
+      }
+      .menu-trees {
+        --bg: var(--menu-mark);
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        display: block;
+        width: 100%;
+        height: 190px;
+      }
+      .menu .tab-account {
+        z-index: 1;
+        color: var(--head-ink);
+      }
+      .menu .tab-account[aria-current] {
+        background: var(--menu);
+        color: var(--tab-on);
+      }
+    }
+  }
+  @media (hover: hover) {
+    .tab:hover {
+      color: var(--head-ink);
+    }
+    .tab[aria-current]:hover {
+      color: var(--tab-on);
+    }
+  }
+  /* A message that comes up at the bottom, in the middle of the page and not of the menu too. */
+  .toast {
+    position: fixed;
+    right: 0;
+    bottom: calc(var(--tabs) + 12px);
+    left: var(--menu-wide);
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 0 16px;
+    pointer-events: none;
+    @variant wide {
+      bottom: 24px;
+    }
+  }
+  .view-switch {
+    --seg: 50px;
+  }
+  .view-mark {
+    transform: translateX(calc(var(--at) * 100%));
+  }
+
+  /* Discover's stories: one column on a phone, cards in columns on anything wider, and rows in a list
+     when a story stands beside them. */
+  .feed-page {
+    padding-right: 16px;
+    padding-bottom: 24px;
+    padding-left: 16px;
+    @variant tablet {
+      padding-right: 28px;
+      padding-bottom: 40px;
+      padding-left: 28px;
+    }
+    @variant desk {
+      padding-right: 36px;
+      padding-left: 36px;
+    }
+  }
+  .feed {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    @variant tablet {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 22px;
+    }
+  }
+  .feed-whole {
+    grid-column: 1 / -1;
+  }
+  /* Stories that stay until the next ones are here. They only fade when that takes a moment. */
+  .feed,
+  .beside-story {
+    transition: opacity 200ms;
+  }
+  [data-waiting] {
+    opacity: 0.45;
+    transition: opacity 300ms 300ms;
+  }
+  .feed-wait {
+    position: sticky;
+    z-index: 3;
+    top: 38dvh;
+    height: 0;
+    pointer-events: none;
+    & > div {
+      width: fit-content;
+      margin: 0 auto;
+      padding: 14px 16px 10px;
+      border: var(--card-border);
+      border-radius: 18px;
+      background: var(--card);
+      animation: house-jar 240ms 350ms backwards;
+    }
+  }
+  .story-card {
+    position: relative;
+    & h2 {
+      overflow-wrap: anywhere;
+    }
+  }
+  .story-text {
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .story-foot {
+    display: flex;
+    flex-wrap: wrap; /* the button goes under the words when it doesn't fit beside them */
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .story-lead {
+    & > .art {
+      height: 212px;
+    }
+    & > .story-words {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      padding: 16px;
+    }
+    & h2 {
+      font-size: 24px;
+      line-height: 1.18;
+    }
+    & .story-foot {
+      padding-top: 2px;
+    }
+  }
+  .story-small {
+    display: grid;
+    grid-template: "title art" auto "meta art" 1fr "text text" auto "foot foot" auto / minmax(0, 1fr) 104px;
+    padding: 14px;
+    column-gap: 13px;
+    & > h2 {
+      grid-area: title;
+      font-size: 17px;
+      line-height: 1.25;
+    }
+    & > .story-meta {
+      grid-area: meta;
+      margin-top: 8px;
+    }
+    & > .art {
+      grid-area: art;
+      width: 104px;
+      height: 104px;
+    }
+    & > .story-text {
+      grid-area: text;
+      margin-top: 11px;
+    }
+    & > .story-foot {
+      grid-area: foot;
+      margin-top: 11px;
+    }
+  }
+  @variant tablet {
+    :root:not([data-view="list"]) {
+      .story-lead {
+        display: flex;
+        min-height: 340px;
+        grid-column: span 2;
+      }
+      .story-lead > .art {
+        width: 50%;
+        height: auto;
+        flex: none;
+        border-right: var(--card-border);
+        border-bottom: 0;
+      }
+      .story-lead > .art img {
+        position: absolute;
+        inset: 0;
+      }
+      .story-lead > .story-words {
+        flex: 1;
+        justify-content: center;
+        gap: 14px;
+        padding: 24px;
+      }
+      .story-lead h2 {
+        font-size: 28px;
+      }
+      .story-lead .story-text {
+        display: -webkit-box;
+        overflow: hidden;
+        font-size: 16px;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 5;
+      }
+      .story-small {
+        display: flex;
+        flex-direction: column;
+        padding: 0 18px 16px;
+      }
+      .story-small > .art {
+        order: -2;
+        width: auto;
+        height: 160px;
+        flex: none;
+        margin: 0 -18px;
+        border: 0;
+        border-bottom: var(--card-border);
+        border-radius: 0;
+      }
+      .story-small > .story-meta {
+        order: -1;
+        margin-top: 14px;
+      }
+      .story-small > h2 {
+        margin-top: 7px;
+        font-size: 19px;
+      }
+      .story-small > .story-text {
+        display: -webkit-box;
+        overflow: hidden;
+        margin-top: 8px;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+      }
+      .story-small > .story-foot {
+        margin-top: auto;
+        padding-top: 14px;
+      }
+    }
+    @media (hover: hover) {
+      .story-card {
+        transition: transform 180ms ease-out;
+      }
+      :root:not([data-view="list"]) .story-card:hover {
+        transform: translateY(-3px);
+      }
+    }
+  }
+  .only-beside,
+  .beside {
+    display: none;
+  }
+  /* data-view is only ever set on a wide screen (lib/layout.ts). */
+  :root[data-view="list"] {
+    .only-beside {
+      display: block;
+    }
+    .discover {
+      display: flex;
+    }
+    .discover-list {
+      --row: 104px;
+      width: clamp(390px, 33vw, 480px);
+      min-height: 100dvh;
+      flex: none;
+      border-right: var(--card-border);
+    }
+    .beside {
+      display: block;
+      min-width: 0;
+      flex: 1;
+    }
+    .beside-in {
+      position: sticky;
+      top: 0;
+      height: 100dvh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .discover {
+      .view-switch {
+        --seg: 42px;
+      }
+      .feed {
+        display: block;
+      }
+      .feed-whole:not(.feed) {
+        margin: 16px;
+      }
+      .feed-whole.btn {
+        display: flex;
+        width: calc(100% - 32px);
+      }
+      .card {
+        border: 0;
+        border-bottom: 1.5px solid var(--line);
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+      }
+      .story-card {
+        display: grid;
+        min-height: 0;
+        padding: 16px 18px 16px 20px;
+        column-gap: 15px;
+        align-content: center;
+        transition: background 160ms;
+      }
+      .story-card[data-open] {
+        background: var(--soft);
+        box-shadow: inset 6px 0 0 var(--sun);
+      }
+      .story-lead {
+        grid-template: "art words" auto / var(--row) minmax(0, 1fr);
+      }
+      .story-lead > .story-words {
+        gap: 4px;
+        padding: 0;
+        justify-content: center;
+      }
+      .story-small {
+        grid-template: "art meta" auto "art title" 1fr / var(--row) minmax(0, 1fr);
+      }
+      .story-small > .story-meta {
+        margin: 0 0 4px;
+      }
+      .story-card > .art {
+        width: var(--row);
+        height: 78px;
+        align-self: center;
+        margin: 0;
+        border: 2px solid var(--head) !important;
+        border-radius: 12px;
+      }
+      .story-card h2 {
+        font-size: 16.5px;
+        line-height: 1.28;
+      }
+      .story-text,
+      .story-foot {
+        display: none;
+      }
+      @media (hover: hover) {
+        .story-card:not([data-open]):hover {
+          background: color-mix(in srgb, var(--soft) 45%, transparent);
+        }
+      }
+    }
+  }
+  .beside-story {
+    animation: beside-in 260ms ease-out;
+  }
   .btn {
     display: inline-flex;
     flex: none;
@@ -214,11 +736,11 @@
     font-weight: 500;
     transition: color 160ms;
   }
+  /* The same weight either way, so that a chip keeps its width. */
   .chip[aria-current] {
     border-color: transparent;
     background: var(--sun);
     color: var(--on-sun);
-    font-weight: 600;
   }
   /* Once the pager runs, one yellow pill slides between the chips and takes over from the
      marked chip's own color. */
@@ -237,10 +759,38 @@
     border: var(--chip-border);
     background: var(--head);
     color: var(--head-ink);
-    font-weight: 500;
   }
   [data-live]:not([data-several], [data-moving]) .chip[data-near] {
     color: var(--on-sun);
+  }
+  .topics-more {
+    display: none;
+  }
+  @variant wide {
+    .topics {
+      gap: 7px;
+    }
+    .topics .chip {
+      padding: 0 14.5px;
+    }
+    @media (hover: hover) {
+      .topics[data-more] .topics-more {
+        position: sticky;
+        z-index: 3;
+        right: 0;
+        display: flex;
+        width: 44px;
+        height: 44px;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        margin-left: -51px;
+        border: var(--sun-border);
+        border-radius: 50%;
+        background: var(--sun);
+        color: var(--on-sun);
+      }
+    }
   }
   /* While chosen chips move to the front they carry their own yellow, above the others. */
   [data-moving] .pill {
@@ -251,6 +801,10 @@
   }
   [data-moving] .chip[aria-current] {
     z-index: 1;
+  }
+  .arrive {
+    display: inline-block;
+    animation: arrive 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .pop {
     animation: pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -270,6 +824,17 @@
   .sheet[open] {
     transform: none;
   }
+  @variant tablet {
+    .sheet {
+      margin: auto;
+      border-bottom: var(--card-border);
+      border-radius: 22px;
+      box-shadow: var(--card-shadow);
+      transition:
+        transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 200ms;
+    }
+  }
   .sheet::backdrop {
     transition: background 320ms;
   }
@@ -287,6 +852,12 @@
     }
     .sheet[open]::backdrop {
       background: rgb(12 18 14 / 0);
+    }
+    @variant tablet {
+      .sheet[open] {
+        opacity: 0;
+        transform: translateY(16px);
+      }
     }
   }
   .reel {
@@ -502,6 +1073,103 @@
     align-items: center;
     gap: 8px;
   }
+  /* On a wide screen a month's room stands to the right of the tree, which makes way for it. */
+  @variant wide {
+    .house {
+      --side: max(360px, min(var(--room, 390px), 64%));
+    }
+    .place-tree {
+      transition: transform 380ms cubic-bezier(0.3, 0.1, 0.2, 1);
+    }
+    .house[data-room] .place-tree {
+      transform: translateX(calc(var(--side) / -2));
+    }
+    .month {
+      left: auto;
+      width: var(--side);
+      border-left: 3px solid #13241b;
+      transition: width 380ms cubic-bezier(0.3, 0.1, 0.2, 1);
+    }
+    /* What the reader pulls to make the room wider. */
+    .room-edge {
+      position: absolute;
+      z-index: 4;
+      top: 0;
+      right: calc(var(--side) - 15px);
+      bottom: 0;
+      display: flex;
+      width: 30px;
+      align-items: center;
+      justify-content: center;
+      cursor: ew-resize;
+      outline: none;
+      touch-action: none;
+      transition:
+        right 380ms cubic-bezier(0.3, 0.1, 0.2, 1),
+        opacity 200ms;
+    }
+    .room-edge[data-hidden] {
+      opacity: 0;
+      pointer-events: none;
+      transition: none;
+    }
+    .room-edge > span {
+      width: 22px;
+      height: 74px;
+      border: 2px solid #13241b;
+      border-radius: 11px;
+      background:
+        linear-gradient(90deg, #13241b 0 2px, transparent 2px 6px, #13241b 6px 8px) 50% 50% / 8px 26px no-repeat,
+        var(--sun);
+      box-shadow: 0 4px 10px rgb(20 12 6 / 0.4);
+      transition: transform 160ms ease-out;
+    }
+    .room-edge:hover > span,
+    .house[data-pulling] .room-edge > span {
+      transform: scale(1.12);
+    }
+    .room-edge:focus-visible > span {
+      outline: 3px solid var(--sun);
+      outline-offset: 3px;
+    }
+    .house[data-pulling] {
+      cursor: ew-resize;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .house[data-pulling] :is(.place-tree, .month, .room-edge, .house-bar) {
+      transition: none !important;
+    }
+    .month[data-move="to-in"] {
+      animation-duration: 380ms;
+      animation-name: come-right;
+    }
+    .month[data-move="from-out"] {
+      animation-name: leave-right;
+    }
+    .month[data-move^="from-next"],
+    .month[data-move^="from-before"] {
+      animation-duration: 260ms;
+      animation-name: fade-away;
+    }
+    .month[data-move="to-next"],
+    .month[data-move="to-before"] {
+      animation-duration: 260ms;
+      animation-name: fade-in;
+    }
+    .house-bar {
+      top: 22px;
+      right: 24px;
+      left: 24px;
+    }
+    .house[data-room] .house-bar:not(.house-bar-tree) {
+      top: 14px;
+      right: 14px;
+      left: auto;
+      width: calc(var(--side) - 41px);
+      transition: width 380ms cubic-bezier(0.3, 0.1, 0.2, 1);
+    }
+  }
   .house-round,
   .house-sign {
     background: var(--sign);
@@ -538,6 +1206,7 @@
     right: 12px;
     bottom: 12px;
     display: flex;
+    --unit: 1px;
     width: 76px;
     flex-direction: column;
     align-items: center;
@@ -545,13 +1214,55 @@
     animation-name: house-jar;
     animation-duration: 200ms;
   }
+  @variant wide {
+    .house-jar {
+      right: auto;
+      bottom: 26px;
+      left: 30px;
+      --unit: 1.517px;
+      width: 104px;
+    }
+    .jar-buttons {
+      max-width: 460px;
+      margin: 0 auto;
+    }
+  }
+  /* The picture is bigger than the jar in it, for the open lid. The margins take that room back. */
   .house-jar > svg {
-    width: 58px;
+    width: calc(var(--unit) * 82);
+    height: calc(var(--unit) * 106);
+    flex: none;
+    margin: calc(var(--unit) * -34) calc(var(--unit) * -12) calc(var(--unit) * -6);
+    pointer-events: none;
+    transform-origin: 50% 63.2%;
     filter: drop-shadow(0 3px 5px rgb(20 12 6 / 0.45));
     transition: transform 160ms ease-out;
   }
   .house-jar:active > svg {
     transform: scale(0.94);
+  }
+  .jar-small-lid {
+    transform-box: fill-box;
+    transform-origin: 100% 100%;
+    transition: transform 300ms cubic-bezier(0.34, 1.5, 0.64, 1);
+  }
+  .house-jar[data-open] .jar-small-lid,
+  .house-jar:focus-visible .jar-small-lid {
+    transform: rotate(46deg);
+  }
+  @media (hover: hover) {
+    .house-jar:hover .jar-small-lid {
+      transform: rotate(46deg);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .house-jar:hover > svg {
+        transform-origin: 50% 94.3%;
+        animation: jar-shake 620ms ease-in-out;
+      }
+      .house-jar:hover .jar-small-letters {
+        animation: jar-letters 620ms ease-out;
+      }
+    }
   }
   .house-jar > span {
     padding: 3px 9px;
@@ -704,6 +1415,21 @@
     overflow: hidden;
     background: transparent;
     color: #2d1f12;
+    /* Over the middle of the page, not counting the menu. */
+    @variant tablet {
+      max-width: none;
+      padding-left: var(--menu-wide);
+    }
+  }
+  .letter-foot {
+    position: relative;
+    display: flex;
+    width: 100%;
+    max-width: 460px;
+    flex: none;
+    gap: 10px;
+    padding: 12px 16px max(20px, env(safe-area-inset-bottom));
+    margin: 0 auto;
   }
   .letter[open] {
     display: flex;
@@ -846,7 +1572,8 @@
     pointer-events: auto;
   }
   .tree-near {
-    --u: calc(100cqw / 390);
+    /* A wide screen would make it far too big. */
+    --u: min(100cqw / 390, 185cqh / var(--tall));
     overflow: hidden;
   }
   .tree-in {
@@ -1003,6 +1730,10 @@
   .thing:active {
     transform: translateY(-4px) scale(1.05);
   }
+  /* What sway.ts rocks, on its foot. */
+  .thing > * {
+    transform-origin: 50% 100%;
+  }
   .thing-souvenir {
     width: auto;
     max-width: 124px;
@@ -1144,20 +1875,159 @@
     color: #13241b;
   }
   .book-page {
+    --spine: linear-gradient(90deg, rgb(74 48 20 / 0.26), transparent 26px);
+    position: relative;
     display: flex;
     height: 100%;
     flex-direction: column;
-    gap: clamp(12px, 3cqh, 24px);
     padding-top: clamp(16px, 4cqh, 26px);
     container-type: size;
-    background: linear-gradient(90deg, rgb(74 48 20 / 0.26), transparent 26px);
+    background: var(--spine);
   }
   .book-page > header {
     padding: 0 16px 0 22px;
   }
-  .book-stamps {
+  .book-page > header {
+    position: relative;
+    z-index: 1;
+  }
+  /* The pad with a continent's stamps, bound at its top. A sheet turns up and over, and is gone once it
+     has passed its edge, like a page of the book. */
+  .pad {
+    position: relative;
     display: grid;
+    flex: 1 0 auto;
+    grid-template-rows: 1fr;
+  }
+  .pad[data-several] {
+    margin-top: clamp(9px, 2cqh, 14px);
+    padding-bottom: 9px;
+    background: #cdb588;
+    touch-action: none;
+  }
+  /* The edges of the sheets underneath. */
+  .pad[data-more] {
+    background: linear-gradient(#0000 calc(100% - 9px), #efe0bd 0 calc(100% - 6px), #a98f62 0 calc(100% - 5px), #efe0bd 0 calc(100% - 2px), #a98f62 0) #cdb588;
+  }
+  .pad-sheet {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    grid-area: 1 / 1;
+    padding: clamp(10px, 3cqh, 24px) 0 clamp(10px, 3cqh, 24px);
+    backface-visibility: hidden;
+  }
+  .pad[data-several] > .pad-sheet {
+    --turn: 520ms cubic-bezier(0.4, 0.05, 0.3, 1);
+    padding-top: 24px;
+    background: var(--spine), #f8eed7;
+    box-shadow: 0 1px 0 #a98f62, 0 4px 7px rgb(60 38 12 / 0.28);
+    transform: perspective(2200px) rotateX(var(--lift, 0deg));
+    transform-origin: 50% 0;
+    transition: transform var(--turn), visibility 0s;
+  }
+  /* It gets darker as it leans out of the light. */
+  .pad[data-several] > .pad-sheet::after {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    background: linear-gradient(rgb(60 38 12 / 0.12), rgb(60 38 12 / 0.5));
+    content: "";
+    opacity: var(--dim, 0);
+    pointer-events: none;
+    transition: opacity var(--turn);
+  }
+  .pad[data-several] > .pad-sheet[data-turned] {
+    --lift: 104deg;
+    --dim: 1;
+    visibility: hidden;
+    transition: transform var(--turn), visibility 0s 520ms;
+  }
+  .pad[data-several] > .pad-sheet[data-held] {
+    animation: none;
+    transition: none;
+    visibility: visible;
+    &::after {
+      transition: none;
+    }
+  }
+  .pad-foot {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 34cqh;
+    cursor: pointer;
+  }
+  .pad-foot:focus-visible {
+    outline-offset: -4px;
+  }
+  .pad-rings {
+    position: absolute;
+    z-index: 99;
+    top: -9px;
+    right: 0;
+    left: 0;
+    display: flex;
+    height: 28px;
+    align-items: flex-start;
+    justify-content: space-evenly;
+    padding: 0 14px 0 24px;
+    cursor: pointer;
+  }
+  .pad-rings::before {
+    position: absolute;
+    inset: -12px 0 -4px;
+    content: "";
+  }
+  .pad-rings:disabled {
+    cursor: default;
+  }
+  .pad-rings > i {
+    position: relative;
+    width: 7px;
+    height: 22px;
+    border: 2.5px solid #7c2f2a;
+    border-radius: 4px;
+    box-shadow: 0 7px 0 -1px rgb(60 38 12 / 0.16);
+  }
+  /* The sheets that have been turned, folded over the top. */
+  .pad[data-back] > .pad-rings::after {
+    position: absolute;
+    z-index: -1;
+    top: 3px;
+    right: 0;
+    left: 0;
+    height: 7px;
+    background: linear-gradient(#efe0bd 0 3px, #a98f62 0 4px, #e6d4ab 0);
+    content: "";
+  }
+  @media (hover: hover) {
+    .pad[data-more] > .pad-sheet:has(> .pad-foot:hover) {
+      --lift: 9deg;
+      --dim: 0.12;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :is(.book-leaf, .spread-side):not([inert]) .pad[data-hint] > .pad-sheet:not([data-turned], [inert]) {
+      animation: pad-hint 1100ms 900ms ease-in-out;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pad[data-several] > .pad-sheet,
+    .pad[data-several] > .pad-sheet::after {
+      transition: none;
+    }
+  }
+  .book-stamps {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    pointer-events: none;
     padding: 0 10px 0 16px;
+    & a {
+      pointer-events: auto;
+    }
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: clamp(8px, 2.6cqh, 24px) 6px;
   }
@@ -1182,22 +2052,42 @@
     padding: 0 14px;
     border: 2px dashed #b9a582;
     border-radius: 14px;
-    color: #6f5c44;
+    color: #54432f;
     font-size: 13px;
     line-height: 1.35;
   }
-  .book-scene {
+  .book-view {
+    position: relative;
+    display: flex;
+    height: 150px;
     min-height: 0;
-    max-height: 150px;
+    flex: 0 1 auto;
+  }
+  .book-scene {
     flex: 1;
-    margin-top: auto;
     border-top: 2px solid #3b2b21;
+  }
+  /* At the foot of a sheet, behind the stamps. */
+  .book-land {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: block;
+    padding-top: 22cqh;
+    & > svg {
+      display: block;
+      width: 100%;
+    }
   }
   .book-scene img {
     object-position: 50% 62%;
   }
   /* A small screen has no room left for more than a strip of the picture. */
   @container (max-height: 470px) {
+    .book-view {
+      height: 0;
+    }
     .book-scene {
       display: none;
     }
@@ -1221,13 +2111,600 @@
     opacity: 0.35;
     cursor: default;
   }
+  @variant tablet {
+    .book-stamp {
+      width: min(43cqw, 26cqh, 230px);
+    }
+    .book-slot {
+      width: min(38cqw, 23cqh, 204px);
+    }
+    .book-view {
+      height: 270px;
+    }
+  }
+  /* Open on two pages, for wide screens. */
+  .passport-forest {
+    --bg: #2f5c47;
+    position: absolute;
+    bottom: -70px;
+    left: -60px;
+    width: 5200px;
+    max-width: none;
+    height: 382px;
+  }
+  main:has(.spread-page) {
+    container-type: size;
+  }
+  .spread-page {
+    --tall: min(100cqh - 124px, 780px);
+    --page: min((100cqw - 230px) / 2, var(--tall) * 0.62);
+    display: grid;
+    height: 100%;
+    align-content: center;
+    align-items: center;
+    justify-content: center;
+    gap: 16px clamp(18px, 3cqw, 46px);
+    grid-template-columns: auto auto auto;
+  }
+  .spread-page > .book-turn {
+    width: 60px;
+    height: 60px;
+  }
+  .spread-name {
+    width: fit-content;
+    padding: 7px 18px;
+    border-radius: 999px;
+    background: #13241b;
+    color: #f3f5ee;
+    font-size: 15px;
+    font-weight: 600;
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  .spread {
+    position: relative;
+    width: calc(var(--page) * 2);
+    height: var(--tall);
+    perspective: 2600px;
+    /* The sheets lie over each other by their real height, which a turning sheet rises above on its own. */
+    transform-style: preserve-3d;
+    touch-action: pan-y;
+    transition: transform 700ms cubic-bezier(0.4, 0.05, 0.25, 1);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  /* Shut, it is only half as wide, and stands in the middle just the same. */
+  .spread[data-shut] {
+    transform: translateX(-25%);
+  }
+  /* The back cover, under the pages. On the left there is only the shadow of the front cover, which is on
+     the first sheet. */
+  .spread::before,
+  .spread::after {
+    position: absolute;
+    top: -9px;
+    right: -11px;
+    bottom: -9px;
+    left: 50%;
+    border-radius: 0 20px 20px 0;
+    background: #7c2f2a;
+    box-shadow: 0 22px 40px rgb(0 0 0 / 0.4);
+    content: "";
+  }
+  .spread::before {
+    right: 50%;
+    left: -11px;
+    border-radius: 20px 0 0 20px;
+    background: none;
+    transition: opacity 260ms 440ms;
+  }
+  .spread[data-shut]::before {
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+  .spread-sheet {
+    position: absolute;
+    inset: 0 0 0 50%;
+    transform: translateZ(var(--up)) rotateY(0deg);
+    transform-origin: 0 50%;
+    transform-style: preserve-3d;
+    transition: transform 700ms cubic-bezier(0.4, 0.05, 0.25, 1);
+  }
+  .spread-sheet[data-turned] {
+    transform: translateZ(var(--up)) rotateY(-180deg);
+  }
+  /* The front cover, between the two sides of the first sheet. */
+  .spread-board {
+    position: absolute;
+    inset: -9px -11px -9px 0;
+    border-radius: 0 20px 20px 0;
+    background: #7c2f2a;
+  }
+  .spread[data-still="true"],
+  .spread[data-still="true"]::before,
+  .spread[data-still="true"] .spread-sheet {
+    transition: none;
+  }
+  .spread-side {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 0 14px 14px 0;
+    background: #f8eed7;
+    color: #3b2b21;
+    backface-visibility: hidden;
+    transform: translateZ(0.2px);
+  }
+  .spread-side + .spread-side {
+    border-radius: 14px 0 0 14px;
+    transform: rotateY(180deg) translateZ(0.2px);
+    & > .book-page {
+      --spine: linear-gradient(270deg, rgb(74 48 20 / 0.26), transparent 26px);
+    }
+  }
+  .spread .book-page > header {
+    padding: 0 24px 0 28px;
+  }
+  .spread .book-stamp {
+    width: min(43cqw, 29cqh, 210px);
+  }
+  .spread .book-slot {
+    width: min(38cqw, 25cqh, 184px);
+  }
+  .spread .book-view {
+    height: 190px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spread,
+    .spread::before,
+    .spread-sheet {
+      transition: none;
+    }
+  }
   .stamp-lands {
     animation: stamp-lands 420ms cubic-bezier(0.5, 0, 0.7, 1) both;
+  }
+  /* The welcome tour: one forest, walked through from left to right. --u is one of the 390 parts a
+     stop is wide, or less when the screen is short. */
+  .tour {
+    --walk: 900ms cubic-bezier(0.6, 0.02, 0.18, 1);
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: 480px;
+    height: 100dvh;
+    max-height: none;
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: var(--bg);
+    color: var(--ink);
+    overflow: hidden;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    animation: tour-in 360ms ease-out both;
+  }
+  @variant tablet {
+    .tour {
+      inset: 0;
+      width: 540px;
+      max-width: none;
+      height: min(780px, 100dvh - 48px);
+      margin: auto;
+      border: 2px solid #13241b;
+      border-radius: 26px;
+      box-shadow: 0 26px 60px rgb(0 0 0 / 0.4);
+    }
+    .tour::backdrop {
+      background: rgb(12 18 14 / 0.62) !important;
+    }
+  }
+  .tour[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .tour::backdrop {
+    background: var(--bg);
+  }
+  .tour[data-leaving] {
+    animation: tour-out 320ms ease-in both;
+  }
+  .tour[data-leaving]::backdrop {
+    opacity: 0;
+    transition: opacity 320ms;
+  }
+  .tour-scene {
+    position: relative;
+    min-height: 0;
+    flex: 1;
+  }
+  .tour-sky,
+  .tour-layer {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#8fcbd8, #d5ead2 52%, #fff0b8 78%);
+  }
+  .tour-dusk {
+    background: linear-gradient(#d3a3cf, #fcc3a8 48%, #ffe2a4 78%);
+    transition: opacity var(--walk);
+  }
+  .tour-layer {
+    width: 400cqw;
+    height: 100%;
+    background: none;
+    transition: transform var(--walk);
+    will-change: transform;
+  }
+  .tour-walk {
+    --u: min(100cqw / 390, (100cqh - 74px) / 440);
+    position: absolute;
+    inset: 0;
+    transition: transform var(--walk);
+    will-change: transform;
+  }
+  .tour-stop {
+    position: absolute;
+    bottom: calc(14 * var(--u));
+    width: calc(390 * var(--u));
+    height: calc(440 * var(--u));
+  }
+  .tour-card {
+    position: absolute;
+    inset: auto calc(48 * var(--u)) calc(26 * var(--u));
+    overflow: hidden;
+    border: 2px solid #13241b;
+    border-radius: 16px;
+    background: var(--card);
+    box-shadow: 5px 5px 0 #13241b;
+  }
+  .tour-track {
+    display: flex;
+    align-items: center;
+    padding: 0 calc(16 * var(--u));
+  }
+  .tour-track > span {
+    width: calc(17 * var(--u));
+    height: calc(17 * var(--u));
+    border: 2px solid var(--go);
+    border-radius: 50%;
+  }
+  .tour-track > span:first-child {
+    background: var(--go);
+  }
+  .tour-track > i {
+    height: 4px;
+    flex: 1;
+    background: linear-gradient(var(--go), var(--go)) no-repeat 0 / 0 100% var(--line);
+  }
+  .tour-follow {
+    position: relative;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    font-size: calc(16 * var(--u));
+    font-weight: 600;
+  }
+  .tour-follow > span {
+    display: flex;
+    grid-area: 1 / 1;
+    width: 100%;
+    height: calc(46 * var(--u));
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 2px solid var(--ghost);
+    border-radius: inherit;
+  }
+  .tour-follow > span:first-child {
+    border: var(--sun-border);
+    background: var(--sun);
+    color: var(--on-sun);
+  }
+  .tour-follow > span:last-child {
+    background: var(--card);
+    opacity: 0;
+  }
+  .tour-tree,
+  .tour-far,
+  .tour-near {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    transform-origin: 0 0;
+  }
+  .tour-tree {
+    --fit: 0.78;
+  }
+  @container (max-aspect-ratio: 3 / 4) {
+    .tour-tree {
+      --fit: 0.85;
+    }
+  }
+  @container (max-aspect-ratio: 5 / 8) {
+    .tour-tree {
+      --fit: 1;
+    }
+  }
+  .tour-far {
+    transform: translate(calc((1 - var(--fit)) * 195 * var(--u)), calc((1 - var(--fit)) * var(--hill) * var(--u))) scale(var(--fit));
+  }
+  .tour-near {
+    transform: translate(calc((var(--fit) * var(--near-x) + 195) * var(--u)), calc((var(--fit) * var(--near-y) + var(--hill)) * var(--u))) scale(calc(var(--fit) / var(--closer)));
+    & > svg {
+      position: absolute;
+      top: calc(-420 * var(--u));
+      left: calc(-200 * var(--u));
+      width: calc(790 * var(--u));
+      height: calc(880 * var(--u));
+    }
+  }
+  [data-on] .tour-near {
+    transform: none;
+  }
+  [data-on] .tour-far {
+    transform: translate(calc(var(--far-x) * var(--u)), calc(var(--far-y) * var(--u))) scale(var(--closer));
+    visibility: hidden;
+  }
+  .tour-souvenir {
+    position: absolute;
+    top: 53.2%;
+    left: 56.6%;
+    width: 20%;
+  }
+  .tour-jar {
+    position: absolute;
+    bottom: calc(28 * var(--u));
+    left: calc(55 * var(--u));
+    width: calc(280 * var(--u));
+    height: calc(327 * var(--u));
+  }
+  .tour-letter {
+    position: absolute;
+    width: 32%;
+  }
+  .tour-lid {
+    position: absolute;
+    top: 4%;
+    left: 16.6%;
+    width: 66.6%;
+    transform-origin: 100% 88%;
+  }
+  .tour-book {
+    position: absolute;
+    inset: calc(22 * var(--u)) calc(42 * var(--u)) calc(18 * var(--u));
+    border-radius: 8px 22px 22px 8px;
+    background: #7c2f2a;
+    box-shadow: 0 10px 0 -3px rgb(29 21 9 / 0.24);
+    rotate: -2deg;
+  }
+  .tour-page {
+    --spine: linear-gradient(90deg, rgb(74 48 20 / 0.26), transparent 26px);
+    position: absolute;
+    inset: 5px 8px 8px 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 6px 18px 18px 6px;
+    background: var(--spine), #f8eed7;
+    color: #3b2b21;
+    & > header {
+      padding: calc(10 * var(--u)) calc(18 * var(--u)) max(13px, 9 * var(--u)) calc(24 * var(--u));
+    }
+  }
+  .tour-pad {
+    position: relative;
+    flex: 1;
+    /* The edges of more sheets underneath. */
+    background: linear-gradient(#0000 calc(100% - 7px), #efe0bd 0 calc(100% - 4px), #a98f62 0 calc(100% - 3px), #efe0bd 0);
+    & > .pad-rings {
+      cursor: default;
+    }
+  }
+  .tour-sheet {
+    position: absolute;
+    inset: 0 0 7px;
+    background: var(--spine), #f8eed7;
+    backface-visibility: hidden;
+    box-shadow: 0 1px 0 #a98f62, 0 4px 7px rgb(60 38 12 / 0.28);
+    transform-origin: 50% 0;
+    & > .book-land {
+      padding-top: calc(40 * var(--u));
+    }
+  }
+  .tour-scenery {
+    height: calc(96 * var(--u));
+    flex: none;
+    border-top: 2px solid #3b2b21;
+    & img {
+      object-position: 50% 62%;
+    }
+  }
+  .tour-stamp {
+    position: absolute;
+    top: calc(8px + 13 * var(--u));
+    left: calc(22 * var(--u));
+    width: calc(118 * var(--u));
+  }
+  .tour-stamp:nth-of-type(even) {
+    left: calc(154 * var(--u));
+  }
+  .tour-stamp[data-n="2"],
+  .tour-stamp[data-n="3"] {
+    top: calc(112 * var(--u));
+  }
+  .tour-sparks {
+    position: absolute;
+  }
+  .tour-sparks > svg {
+    position: absolute;
+    width: calc(20 * var(--u));
+    opacity: 0;
+  }
+  /* What happens at a stop, once the walk is nearly there. Without it everything is in its last place. */
+  @media (prefers-reduced-motion: no-preference) {
+    .tour-stop:not([data-on]) :is(.tour-souvenir, .tour-new, .tour-stamp:not([data-old])) {
+      animation: tour-gone 900ms both; /* not while it is still in sight */
+    }
+    [data-on] .tour-follow {
+      animation: tour-press 460ms 1000ms ease-in-out both;
+    }
+    [data-on] .tour-follow > span:last-child {
+      animation: tour-show 160ms 1180ms both;
+    }
+    [data-on] .tour-track > i {
+      animation: tour-fill 420ms ease-in-out 1500ms both;
+    }
+    [data-on] .tour-track > i:last-of-type {
+      animation-delay: 2050ms;
+    }
+    [data-on] .tour-track > span:nth-of-type(n + 2) {
+      animation: tour-dot 240ms 1880ms both;
+    }
+    [data-on] .tour-track > span:last-of-type {
+      animation-delay: 2430ms;
+    }
+    /* First the whole tree, and then up to this month's house. */
+    [data-on] :is(.tour-far, .tour-near) {
+      transition: transform 1250ms cubic-bezier(0.5, 0, 0.15, 1) 1250ms, visibility 0s 2500ms;
+    }
+    /* Away again, it is small once more when nobody sees it. */
+    .tour-stop:not([data-on]) .tour-tree {
+      animation: tour-away 1300ms;
+    }
+    .tour-stop:not([data-on]) :is(.tour-far, .tour-near) {
+      transition: transform 0s 1100ms, visibility 0s 1100ms;
+    }
+    [data-on] .tour-souvenir {
+      animation: tour-drop 640ms 2420ms both;
+    }
+    [data-on] .tour-sparks > svg {
+      animation: tour-spark 620ms ease-out 2780ms both;
+    }
+    [data-on] .tour-new {
+      animation: tour-letter 620ms cubic-bezier(0.5, 0, 0.75, 1) 480ms both;
+    }
+    [data-on] .tour-lid {
+      animation: tour-lid 1300ms ease-in-out 200ms both;
+    }
+    [data-on] .tour-stamp:not([data-old]) {
+      animation: stamp-lands 380ms cubic-bezier(0.5, 0, 0.7, 1) 560ms both;
+    }
+    [data-on] .tour-stamp[data-n="1"] {
+      animation-delay: 860ms;
+    }
+    [data-on] .tour-stamp[data-n="2"] {
+      animation-delay: 1160ms;
+    }
+    [data-on] .tour-stamp[data-n="3"] {
+      animation-delay: 1460ms;
+    }
+    /* The full sheet goes up and over, with room for more under it. */
+    [data-on] .tour-sheet[data-top] {
+      animation: tour-flip 620ms cubic-bezier(0.4, 0.05, 0.3, 1) 2900ms both;
+    }
+    .tour-stop:not([data-on]) .tour-sheet[data-top] {
+      animation: tour-flipped 900ms;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tour-follow > span:last-child {
+      opacity: 1;
+    }
+    .tour-track > i,
+    .tour-track > span {
+      background: var(--go);
+    }
+  }
+  .tour-words {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 18px;
+    padding: 22px 20px max(18px, env(safe-area-inset-bottom));
+    border-top: var(--card-border);
+    background: var(--bg);
+  }
+  .tour-text {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    grid-area: 1 / 1;
+    transition:
+      opacity 320ms 260ms ease-out,
+      transform 520ms 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .tour-text[data-side] {
+    opacity: 0;
+    transform: translateX(36px);
+    transition:
+      opacity 180ms ease-in,
+      transform 300ms ease-in;
+  }
+  .tour-text[data-side="past"] {
+    transform: translateX(-36px);
+  }
+  .tour-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--line);
+    transition:
+      width 420ms cubic-bezier(0.22, 1, 0.36, 1),
+      background 420ms;
+  }
+  .tour-dot[data-on] {
+    width: 24px;
+    background: var(--go);
   }
   .bone {
     border-radius: 8px;
     background: var(--line);
     animation: breathe 1.6s ease-in-out infinite;
+  }
+}
+
+/* The head of the list beside a story is one low row, which stays. */
+:root[data-view="list"] .discover {
+  .page-head {
+    position: sticky;
+    z-index: 6;
+    top: 0;
+    padding: 20px 14px 20px 20px;
+  }
+  .page-head > svg,
+  .page-line {
+    display: none;
+  }
+  .page-head-in {
+    flex-direction: row;
+    align-items: center;
+  }
+  .page-head-top {
+    position: static;
+    order: 1;
+    margin-left: auto;
+  }
+  .page-head h1 {
+    font-size: 26px;
+  }
+  .not-beside,
+  .topics,
+  .feed-bar:not(:has([aria-live] button)) {
+    display: none;
+  }
+  .feed-page {
+    gap: 0;
+    padding: 0;
+  }
+  .feed-bar {
+    justify-content: center;
+    padding: 12px;
   }
 }
 
@@ -1258,6 +2735,143 @@ html:has(dialog[open]) {
   }
 }
 
+@keyframes beside-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes tour-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tour-out {
+  to {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+@keyframes tour-show {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes tour-press {
+  40% {
+    transform: scale(0.9);
+  }
+  75% {
+    transform: scale(1.04);
+  }
+}
+@keyframes tour-fill {
+  to {
+    background-size: 100% 100%;
+  }
+}
+/* It grows by its shadow: as a layer of its own, which a scale would make it, it came and went. */
+@keyframes tour-dot {
+  50% {
+    box-shadow: 0 0 0 3px var(--go);
+  }
+  to {
+    background: var(--go);
+  }
+}
+@keyframes tour-flip {
+  from {
+    transform: perspective(2200px) rotateX(0deg);
+  }
+  to {
+    transform: perspective(2200px) rotateX(104deg);
+  }
+}
+@keyframes tour-flipped {
+  0%,
+  99% {
+    transform: perspective(2200px) rotateX(104deg);
+  }
+}
+@keyframes tour-gone {
+  0%,
+  99% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes tour-away {
+  30% {
+    opacity: 1;
+  }
+  65%,
+  95% {
+    opacity: 0;
+  }
+}
+@keyframes tour-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-420%) rotate(-14deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.85, 0.6);
+  }
+  16% {
+    opacity: 1;
+  }
+  58% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  78% {
+    transform: translateY(-14%) rotate(3deg);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tour-spark {
+  0% {
+    opacity: 0;
+    transform: translateX(0) scale(0.3);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(260%) scale(1);
+  }
+}
+@keyframes tour-letter {
+  0% {
+    opacity: 1;
+    transform: translateY(-420%) rotate(-24deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tour-lid {
+  0%,
+  100% {
+    transform: none;
+  }
+  22%,
+  72% {
+    transform: rotate(74deg);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
 @keyframes hop {
   0%,
   100% {
@@ -1305,6 +2919,37 @@ html:has(dialog[open]) {
     transform: scale(0);
   }
 }
+@keyframes jar-shake {
+  15% {
+    transform: rotate(-5deg);
+  }
+  35% {
+    transform: rotate(5deg);
+  }
+  55% {
+    transform: rotate(-3.5deg);
+  }
+  75% {
+    transform: rotate(2deg);
+  }
+}
+/* The top sheet of a pad lifts a little, to show that there are more. */
+@keyframes pad-hint {
+  40% {
+    transform: perspective(2200px) rotateX(15deg);
+  }
+}
+@keyframes jar-letters {
+  30% {
+    transform: translateY(-5px);
+  }
+  55% {
+    transform: none;
+  }
+  75% {
+    transform: translateY(-2px);
+  }
+}
 @keyframes house-jar {
   from {
     opacity: 0;
@@ -1320,6 +2965,16 @@ html:has(dialog[open]) {
   to {
     opacity: 0;
     transform: scale(0.88);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-away {
+  to {
+    opacity: 0;
   }
 }
 @keyframes leave-left {

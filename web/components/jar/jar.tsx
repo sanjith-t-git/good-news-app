@@ -27,6 +27,7 @@ export function Jar() {
   const [out, setOut] = useState<{ id: string; from: Spot } | null>(null);
   const [writing, setWriting] = useState<{ visit: number; id: string | null }>({ visit: 0, id: null });
   const [lidUp, setLidUp] = useState(false);
+  const whole = useRef<HTMLDivElement>(null);
   const glass = useRef<HTMLDivElement>(null);
   const lid = useRef<HTMLButtonElement>(null);
   const sparks = useRef<HTMLDivElement>(null);
@@ -84,6 +85,19 @@ export function Jar() {
     const p = new Pile(glass.current!, (id) => pickNow.current(id));
     const waiting = timers.current;
     pile.current = p;
+    // It is set down on the table: a short fall, and one small bounce.
+    if (!calm()) {
+      whole.current!.animate(
+        [
+          { transform: "translateY(-34px)", easing: "cubic-bezier(0.5, 0, 0.9, 0.6)" },
+          { transform: "translateY(0) scale(1.012, 0.985)", offset: 0.42, easing: "cubic-bezier(0.2, 0.6, 0.5, 1)" },
+          { transform: "translateY(-8px)", offset: 0.64, easing: "cubic-bezier(0.5, 0, 0.8, 0.5)" },
+          { transform: "translateY(0) scale(1.005, 0.994)", offset: 0.86, easing: "ease-out" },
+          { transform: "none" },
+        ],
+        { id: "set-down", duration: 620 },
+      );
+    }
     return () => {
       p.stop();
       pile.current = null;
@@ -178,7 +192,7 @@ export function Jar() {
         )}
       </div>
       <div className="jar-table" />
-      <div className="jar">
+      <div ref={whole} className="jar">
         <svg viewBox="0 0 300 350" aria-hidden="true" className="absolute inset-0 size-full">
           <path d={GLASS} fill="#dcebe4" opacity={0.34} />
         </svg>

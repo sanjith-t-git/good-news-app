@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { followers, isCompleted, placeName, standingOf, timeAgo, topicLabel } from "@/lib/present";
+import { useBeside } from "@/lib/beside";
+import { useLook } from "@/lib/layout";
+import { isCompleted, placeName, standingOf, timeAgo, topicLabel } from "@/lib/present";
 import { useSeen } from "@/lib/seen";
 import type { Card, Story } from "@/lib/stories";
 import type { StoryStatus } from "@/lib/taxonomy";
 import { Art } from "./art";
+import { FollowCount } from "./follow-count";
 import { Icon } from "./icons";
 import { Completed, StoryAction } from "./story-action";
 
@@ -26,23 +29,38 @@ export function Meta({ story, extra, short = false }: { story: Pick<Story, "coun
   );
 }
 
-const activity = (s: Card, now: number) => followers(s.follower_count) ?? timeAgo(s.last_update_at, now);
+/** A completed story says so. Any other says how many follow it, or when something last happened. */
+function Activity({ story, now }: { story: Card; now: number }) {
+  if (isCompleted(story)) return <Completed />;
+  return <FollowCount id={story.id} known={story.followers} otherwise={timeAgo(story.last_update_at, now)} className="text-[13px] leading-[1.35] text-muted" />;
+}
+
+/** Whether this is the story that stands open beside the list. */
+function useOpen(id: number) {
+  const beside = useLook() === "list";
+  const open = useBeside().id === id;
+  return beside && open;
+}
+
+// The same two cards make the phone's list, the grid and the rows beside an open story. Where their
+// parts go is decided in app/globals.css.
 
 export function HeroCard({ story, now }: { story: Card; now: number }) {
   const seen = useSeen(story.id);
+  const open = useOpen(story.id);
   return (
-    <article ref={seen} className="card relative">
-      <Art name={story.picture} className="art-hero h-[212px]" eager />
-      <div className="flex flex-col gap-[11px] p-4">
+    <article ref={seen} data-open={open || undefined} className="card story-card story-lead">
+      <Art name={story.picture} className="art-hero" eager />
+      <div className="story-words">
         <Meta story={story} />
-        <h2 className="text-2xl leading-[1.18]">
-          <Link href={`/story/${story.id}`} className="after:absolute after:inset-0">
+        <h2>
+          <Link href={`/story/${story.id}`} aria-current={open || undefined} className="after:absolute after:inset-0">
             {story.title}
           </Link>
         </h2>
-        {story.text && <p className="text-[15px] leading-[1.45] text-muted">{story.text}</p>}
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          {isCompleted(story) ? <Completed /> : <p className="text-[13px] text-muted">{activity(story, now)}</p>}
+        {story.text && <p className="story-text">{story.text}</p>}
+        <div className="story-foot">
+          <Activity story={story} now={now} />
           <StoryAction story={story} lead />
         </div>
       </div>
@@ -52,22 +70,21 @@ export function HeroCard({ story, now }: { story: Card; now: number }) {
 
 export function SmallCard({ story, now }: { story: Card; now: number }) {
   const seen = useSeen(story.id);
+  const open = useOpen(story.id);
   return (
-    <article ref={seen} className="card relative flex flex-col gap-[11px] p-3.5">
-      <div className="flex items-start gap-[13px]">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <h2 className="text-[17px] leading-[1.25] [overflow-wrap:anywhere]">
-            <Link href={`/story/${story.id}`} className="after:absolute after:inset-0">
-              {story.title}
-            </Link>
-          </h2>
-          <Meta story={story} short />
-        </div>
-        <Art name={story.picture} className="art-thumb size-[104px] flex-none" />
+    <article ref={seen} data-open={open || undefined} className="card story-card story-small">
+      <h2>
+        <Link href={`/story/${story.id}`} aria-current={open || undefined} className="after:absolute after:inset-0">
+          {story.title}
+        </Link>
+      </h2>
+      <div className="story-meta">
+        <Meta story={story} short />
       </div>
-      {story.text && <p className="text-[15px] leading-[1.45] text-muted">{story.text}</p>}
-      <div className="flex items-center justify-between gap-2">
-        {isCompleted(story) ? <Completed /> : <p className="text-[13px] text-muted">{activity(story, now)}</p>}
+      <Art name={story.picture} className="art-thumb" />
+      {story.text && <p className="story-text">{story.text}</p>}
+      <div className="story-foot">
+        <Activity story={story} now={now} />
         <StoryAction story={story} />
       </div>
     </article>
@@ -113,19 +130,19 @@ export function Track({ status, complete }: { status: StoryStatus; complete: boo
 
 export function FeedSkeleton() {
   return (
-    <div role="status" className="flex flex-col gap-4">
+    <div role="status" className="feed feed-whole">
       <span className="sr-only">Loading stories</span>
-      <div className="card">
-        <div className="bone h-[212px] rounded-none" />
-        <div className="flex flex-col gap-3 p-4">
+      <div className="card story-card story-lead">
+        <div className="art bone rounded-none" />
+        <div className="story-words">
           <div className="bone h-4 w-2/5" />
           <div className="bone h-6 w-11/12" />
           <div className="bone h-6 w-3/5" />
           <div className="bone mt-2 h-11 w-32 self-end rounded-full" />
         </div>
       </div>
-      {[0, 1].map((i) => (
-        <div key={i} className="card flex flex-col gap-3 p-3.5">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="card flex flex-col gap-3 p-3.5 nth-[n+5]:hidden tablet:nth-[n+5]:flex">
           <div className="flex gap-3">
             <div className="flex flex-1 flex-col gap-3">
               <div className="bone h-5 w-11/12" />
@@ -143,7 +160,7 @@ export function FeedSkeleton() {
 
 export function Notice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-start gap-3 rounded-[14px] bg-soft p-4">
+    <div className="feed-whole flex flex-col items-start gap-3 rounded-[14px] bg-soft p-4">
       <h2 className="text-[17px] leading-[1.25]">{title}</h2>
       {children}
     </div>

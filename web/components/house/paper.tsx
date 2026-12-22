@@ -1,6 +1,8 @@
 // Paper shapes the treehouse is made of. Each has a flat shadow shape under it, which a phone can
 // move and zoom smoothly, unlike a blurred one.
 
+import { useWide } from "@/lib/layout";
+
 const SHADE = { fill: "#1d1509", opacity: 0.24 } as const;
 
 export function Paper({ d, fill, drop = 3 }: { d: string; fill: string; drop?: number }) {
@@ -52,12 +54,19 @@ export function Bush({ x, y, s, fill }: Spot) {
   return <Paper d={`M${x - 30 * s} ${y}${edge}z`} fill={fill} />;
 }
 
+/** How far the land and the sky go on a wide screen, where a tall tree is drawn small. A phone only
+ * ever sees the middle. The far ends are whole pairs of waves away, so that the middle stays the same. */
+const WAVE = 520;
+const FAR = [-900 - 6 * WAVE, 1180 + 6 * WAVE];
+
 /** A hill that runs across the whole picture, far past the sides of the screen. */
 export function Hill({ y, rise, fill, flip = false }: { y: number; rise: number; fill: string; flip?: boolean }) {
   const up = flip ? -rise : rise;
+  const [from, to] = useWide() ? FAR : [-900, 1700];
+  const waves = Array.from({ length: (to - from) / WAVE - 1 }, (_, i) => `T${from + (i + 2) * WAVE} ${y}`);
   return (
     <Paper
-      d={`M-900 ${y}Q-640 ${y - up} -380 ${y}T140 ${y}T660 ${y}T1290 ${y}V${y + 900}H-900Z`}
+      d={`M${from} ${y}Q${from + WAVE / 2} ${y - up} ${from + WAVE} ${y}${waves.join("")}V${y + 900}H${from}Z`}
       fill={fill}
       drop={-4}
     />
@@ -127,6 +136,7 @@ export const Glow = ({ x, y, r }: { x: number; y: number; r: number }) => (
 /** The sky is measured from the ground up, so that it looks the same over a small and a tall tree,
  * and a climb goes up into its darker part. */
 export function Sky({ ground, height }: { ground: number; height: number }) {
+  const [from, to] = useWide() ? FAR : [-900, 1290];
   return (
     <>
       <defs>
@@ -141,7 +151,7 @@ export function Sky({ ground, height }: { ground: number; height: number }) {
           <stop offset="1" stopColor="#ffd36a" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <rect x={-900} y={-900} width={2190} height={height + 900} fill="url(#house-sky)" />
+      <rect x={from} y={-900} width={to - from} height={height + 900} fill="url(#house-sky)" />
     </>
   );
 }
@@ -150,8 +160,11 @@ export function Sky({ ground, height }: { ground: number; height: number }) {
 export function Stars({ ground, n, low = 320 }: { ground: number; n: number; low?: number }) {
   const next = scatter(11);
   const r = () => next.next().value;
-  const stars = Array.from({ length: n }, () => {
-    const x = Math.round(-420 + r() * 1230);
+  const wide = useWide();
+  const stars = Array.from({ length: wide ? n * 5 : n }, (_, i) => {
+    // The first ones are over the tree, and the rest to both sides of it.
+    const across = r() * 1230;
+    const x = Math.round(i < n ? -420 + across : i % 2 ? -420 - across * 2 : 810 + across * 2);
     const y = Math.round(ground - low - r() ** 0.8 * (ground - low));
     const s = (1.2 + r() * 2).toFixed(1);
     return `M${x} ${y}a${s} ${s} 0 1 0 .1 0`;

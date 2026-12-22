@@ -24,7 +24,7 @@ export function StampArrival() {
   }, [stamp, other]);
   const { name } = placeName(stamp?.country ?? null);
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabs)+12px)] z-[9] mx-auto max-w-[480px] px-4">
+    <div role="status" className="toast z-[9]">
       {stamp && stamps && !other && (
         <div className="undo pointer-events-auto relative flex items-center gap-3.5 rounded-[14px] border-[1.5px] border-[#8fa598] bg-head p-3 pr-12 text-head-ink">
           <span className="flex h-[92px] w-[116px] flex-none items-center justify-center rounded-[4px_12px_12px_4px] bg-[#f8eed7]">

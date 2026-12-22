@@ -15,6 +15,7 @@ const people = new Map(); // email -> a person and everything saved for them
 const passes = new Map(); // one-time pass -> who it is for, and the request it answers
 const refreshes = new Map(); // refresh token -> email
 const devices = new Map(); // push address -> what that browser saved
+const counts = []; // every visit, use and follow that was counted
 const PUSH_KEY = process.env.PUSH_KEY ?? "BM4JpYQk0l9sU0mJ7PjX2lQxkMZyqgqyqO5kq5mE2qJr8cVh0tQbYp3s1uTqgqXyWm7nD4vLw9fZ2rKx6eHc8aA";
 const keys = new Map(); // access token -> email
 
@@ -37,6 +38,17 @@ function session(p) {
   return { access_token, refresh_token, token_type: "bearer", expires_in: 3600, expires_at: exp, user };
 }
 
+const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+const NUMBERS = {
+  today: day(0),
+  days: Array.from({ length: 30 }, (_, i) => ({ day: day(29 - i), all: i < 8 ? 0 : (i * 7) % 23 + i, new: i < 8 ? 0 : (i * 5) % 11 })),
+  week: 96, week_before: 71, month: 214, ever: 214,
+  returned: { next_day: { of: 190, came: 41 }, first_week: { of: 130, came: 52 }, second_week: { of: 0, came: 0 } },
+  sources: [{ source: "reddit", visits: 120 }, { source: "direct", visits: 63 }, { source: "github.com", visits: 31 }],
+  uses: { story: 64, house: 22, jar: 9, passport: 18, tour: 40, tour_skipped: 12 },
+  stories: [{ id: 2, title: "Village clinic opens its doors", status: "new", followers: 12, accounts: 3 }, { id: 1, title: "Sea turtle hatchlings return to a restored beach", status: "developing", followers: 5, accounts: 1 }],
+  accounts: 14, notified: 6,
+};
 const clean = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 function picker(query) {
   const hidden = [...query].map(([k, v]) => `<input type="hidden" name="${clean(k)}" value="${clean(v)}">`).join("");
@@ -100,6 +112,24 @@ async function accounts(req, res, pathname, query) {
   }
   const key = req.headers.authorization?.replace("Bearer ", "");
   const me = people.get(keys.get(key));
+  // Counting is open to everyone too, and is read back at /counts. Ada runs this copy of Goody.
+  if (pathname === "/counts") return answer(200, counts);
+  if (/\/rpc\/count_/.test(pathname)) {
+    counts.push({ what: pathname.split("/").at(-1), ...body });
+    for (const s of stories) {
+      s.device_follower_count ??= 0;
+      s.device_follower_count += Number(!!body.p_on?.includes(s.id)) - Number(!!body.p_off?.includes(s.id));
+    }
+    return answer(204);
+  }
+  if (pathname === "/rest/v1/rpc/other_followers") {
+    const s = stories.find((s) => s.id === body.p_story);
+    const mine = Number(!!body.p_counted);
+    return answer(200, s ? s.follower_count + (s.device_follower_count ?? 0) - mine : null);
+  }
+  if (pathname === "/rest/v1/rpc/site_numbers") {
+    return me?.email === "ada@example.com" ? answer(200, NUMBERS) : answer(403, { code: "42501", message: "no" });
+  }
   if (pathname === "/auth/v1/logout") {
     keys.delete(key);
     return answer(204);

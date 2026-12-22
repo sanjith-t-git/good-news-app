@@ -12,6 +12,7 @@ const story = (id: number, at: string, score: number | null): Story => ({
   complete: null,
   watch_for: null,
   follower_count: 0,
+  device_follower_count: 0,
   first_seen_at: at,
   last_update_at: at,
   articles: [

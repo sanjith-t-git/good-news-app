@@ -1,13 +1,19 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import { monthIndex, shelfName, type Room, type Thing } from "@/lib/house";
 import { WALLS } from "./paper";
 import { SeasonWindow } from "./season-window";
+import { watchSway } from "./sway";
 import { ThingPicture } from "./thing";
 
 /** A month's room: four shelves on the wall, one for each week. A full shelf slides sideways. */
 export function MonthRoom({ room, onPick }: { room: Room; onPick: (thing: Thing) => void }) {
   const month = monthIndex(room.key);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => watchSway(box.current!), []);
   return (
-    <div className="room" style={{ "--wall": WALLS[month] } as React.CSSProperties}>
+    <div ref={box} className="room" style={{ "--wall": WALLS[month] } as React.CSSProperties}>
       <div className="relative h-[13%] flex-none">
         <svg viewBox="0 0 120 120" aria-hidden="true" className="lamp absolute -top-16 left-0 h-[calc(100%+64px)] w-auto overflow-visible">
           <circle cx={60} cy={96} r={58} fill="#ffe9a8" opacity={0.25} />

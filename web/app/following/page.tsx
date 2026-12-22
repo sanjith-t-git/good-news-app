@@ -9,7 +9,7 @@ export default function Following() {
   return (
     <PageSlide>
       <PageHeader title="Following" line="Your stories, and where they stand." />
-      <main className="flex flex-col gap-4 px-4 pt-3 pb-6">
+      <main className="feed feed-page pt-3 tablet:min-h-[50dvh] tablet:content-start">
         <FollowingList />
       </main>
     </PageSlide>

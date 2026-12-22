@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CONTINENTS, continentOf, leafWith, leavesOf, linesOf, lookOf, newsOf, nth, tallyOf, totalOf, type Stamp } from "@/lib/passport";
+import { CONTINENTS, continentOf, leafWith, leavesOf, linesOf, lookOf, newsOf, nth, sheetWith, tallyOf, totalOf, type Stamp } from "@/lib/passport";
 import { placeName } from "@/lib/present";
 import { together } from "@/lib/stamps";
 
@@ -24,21 +24,22 @@ describe("the pages", () => {
     expect(codes.filter((c) => !continentOf(c) && !gone.includes(c))).toEqual([]);
   });
 
-  it("hold four stamps each, in the order they were earned", () => {
+  it("hold four stamps to a sheet, in the order they were earned", () => {
     const five = ["KE", "GH", "EG", "ML", "TD"].map((c, i) => stamp(c, 10 - i));
     const leaves = leavesOf([...five, stamp("JP")]);
-    const africa = leaves.filter((l) => l.continent.key === "africa");
-    expect(africa.map((l) => l.stamps.map((s) => s.country))).toEqual([["TD", "ML", "EG", "GH"], ["KE"]]);
-    expect(africa.map((l) => l.empty)).toEqual([0, 3]);
-    expect(leafWith(leaves, "KE")).toBe("africa-1");
-    expect(leaves.map((l) => l.key)).toEqual(["africa-0", "africa-1", "asia-0", "europe-0", "north-america-0", "south-america-0", "oceania-0"]);
+    const africa = leaves[0];
+    expect(africa.sheets.map((l) => l.stamps.map((s) => s.country))).toEqual([["TD", "ML", "EG", "GH"], ["KE"]]);
+    expect(africa.sheets.map((l) => l.empty)).toEqual([0, 3]);
+    expect(leafWith(leaves, "KE")).toBe("africa");
+    expect([sheetWith(africa, "TD"), sheetWith(africa, "KE"), sheetWith(africa, "JP")]).toEqual([0, 1, -1]);
+    expect(leaves.map((l) => l.key)).toEqual(["africa", "asia", "europe", "north-america", "south-america", "oceania"]);
   });
 
   it("show Antarctica only once a story came from there, and no free places on a full page", () => {
-    expect(leavesOf([]).some((l) => l.continent.key === "antarctica")).toBe(false);
-    expect(leavesOf([stamp("AQ")]).at(-1)).toMatchObject({ key: "antarctica-0", empty: 0 });
-    const south = leavesOf(page("south-america").countries.map((c) => stamp(c))).filter((l) => l.continent.key === "south-america");
-    expect(south.map((l) => l.empty)).toEqual([0, 0, 0]);
+    expect(leavesOf([]).some((l) => l.key === "antarctica")).toBe(false);
+    expect(leavesOf([stamp("AQ")]).at(-1)).toMatchObject({ key: "antarctica", sheets: [{ empty: 0 }] });
+    const south = leavesOf(page("south-america").countries.map((c) => stamp(c))).find((l) => l.key === "south-america")!;
+    expect(south.sheets.map((l) => l.empty)).toEqual([0, 0, 0]);
   });
 });
 

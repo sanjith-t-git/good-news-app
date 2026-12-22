@@ -36,7 +36,9 @@ export type Story = {
   complete: boolean | null;
   /** For an open story, what to watch for. */
   watch_for: string | null;
+  /** Followers with an account, and without one. */
   follower_count: number;
+  device_follower_count: number;
   first_seen_at: string;
   last_update_at: string;
   articles: Article[];
@@ -49,8 +51,11 @@ export type StoryPage = Story & { context: string | null; story_updates: StoryUp
 /** What a card needs, and nothing more, so lists stay small on a phone. */
 export type Card = Pick<
   Story,
-  "id" | "title" | "category" | "country" | "status" | "complete" | "follower_count" | "last_update_at"
-> & { text: string | null; outlet: string; sources: number; picture: Picture };
+  "id" | "title" | "category" | "country" | "status" | "complete" | "last_update_at"
+> & {
+  /** Everyone, with an account or without. */
+  followers: number;
+  text: string | null; outlet: string; sources: number; picture: Picture };
 /** `order` lists every story's id, so a reader's unseen stories can be put first on their device. */
 export type Feed = {
   cards: Card[];
@@ -63,8 +68,11 @@ export type Feed = {
 };
 
 const ARTICLE = "id,url,title,outlet,description,published_at,feel_good_score";
-const STORY = `id,title,description,category,country,region,status,complete,watch_for,follower_count,first_seen_at,last_update_at,articles(${ARTICLE})`;
+const STORY = `id,title,description,category,country,region,status,complete,watch_for,follower_count,device_follower_count,first_seen_at,last_update_at,articles(${ARTICLE})`;
 const LIMIT = 300;
+
+export const followersOf = (s: Pick<Story, "follower_count" | "device_follower_count">) =>
+  s.follower_count + (s.device_follower_count ?? 0);
 
 /** From this moment the pipeline saved only feel-good stories and reviewed science and health
  * picks. Older stories were let in by a looser rule, so they must earn their place by score. */
@@ -214,7 +222,7 @@ const toCard = (s: Story, picture: Picture): Card => ({
   country: s.country,
   status: s.status,
   complete: s.complete,
-  follower_count: s.follower_count,
+  followers: followersOf(s),
   last_update_at: s.last_update_at,
   text: blurb(s.description ?? s.articles.find((a) => a.description)?.description ?? null, s.title, 320),
   outlet: s.articles[0].outlet,

@@ -348,3 +348,16 @@ test("a completed story can be kept, and then stands in this month's room", asyn
   await page.getByRole("button", { name: /Town library opens reading room number 25/ }).click();
   await expect(page.getByRole("dialog").getByRole("link", { name: "Read the story" })).toHaveAttribute("href", "/story/124");
 });
+
+test("things on the shelves rock when the mouse brushes past, and stand still again", async ({ page }) => {
+  await page.goto("/house?in=2027-06");
+  const thing = page.locator(".thing").first();
+  await expect(thing).toBeVisible();
+  const lean = () => thing.locator("> *").evaluate((el) => (el as HTMLElement).style.transform);
+  expect(await lean()).toBe("");
+  const box = (await thing.boundingBox())!;
+  await page.mouse.move(box.x + 4, box.y + box.height * 0.7);
+  await page.mouse.move(box.x + box.width - 4, box.y + box.height * 0.7, { steps: 6 });
+  await expect.poll(lean).toMatch(/rotate/);
+  await expect.poll(lean, { timeout: 6000 }).toBe("");
+});

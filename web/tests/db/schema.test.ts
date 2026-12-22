@@ -46,8 +46,13 @@ describe("schema", () => {
        order by 1, 2`,
     );
     expect(res.rows).toEqual([
+      // Counters without an id for anyone (site numbers migration).
+      { role: "anon", fn: "count_follows" },
+      { role: "anon", fn: "count_use" },
+      { role: "anon", fn: "count_visit" },
       // Checks a backup token first (account backups migration).
       { role: "anon", fn: "export_accounts" },
+      { role: "anon", fn: "other_followers" },
       { role: "anon", fn: "pipeline_health" },
       { role: "anon", fn: "prediction_brier" },
       // A browser saves its own device, by the secret only it has (notifications migration).
@@ -69,16 +74,22 @@ describe("schema", () => {
       { role: "anon", fn: "reviewer_set_outlook" },
       { role: "anon", fn: "reviewer_split_article" },
       { role: "anon", fn: "save_push_device" },
+      { role: "authenticated", fn: "count_follows" },
+      { role: "authenticated", fn: "count_use" },
+      { role: "authenticated", fn: "count_visit" },
       { role: "authenticated", fn: "delete_my_account" },
       { role: "authenticated", fn: "is_admin" },
       { role: "authenticated", fn: "merge_follows" },
       { role: "authenticated", fn: "merge_moments" },
       { role: "authenticated", fn: "merge_seen" },
       { role: "authenticated", fn: "merge_stamps" },
+      { role: "authenticated", fn: "other_followers" },
       { role: "authenticated", fn: "prediction_brier" },
       { role: "authenticated", fn: "push_key" },
       { role: "authenticated", fn: "remove_push_device" },
       { role: "authenticated", fn: "save_push_device" },
+      // Looks for an admin before answering.
+      { role: "authenticated", fn: "site_numbers" },
     ]);
   });
 

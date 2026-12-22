@@ -154,15 +154,16 @@ test("readers without an account download no sign-in code and send nothing about
   await page.goto("/account");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await page.waitForLoadState("networkidle");
-  // The follow and the settings each ask whether Goody can notify, which says nothing about the reader.
-  const key = `${DB}/rest/v1/rpc/push_key`;
-  expect(asked.filter((u) => u.startsWith(DB))).toEqual([key, key]);
+  // The follow asks how many others follow the story, and it and the settings each ask whether Goody
+  // can notify. Neither says anything about the reader.
+  const [key, others] = ["push_key", "other_followers"].map((name) => `${DB}/rest/v1/rpc/${name}`);
+  expect(asked.filter((u) => u.startsWith(DB)).sort()).toEqual([others, key, key]);
 });
 
 test("pages refuse scripts and connections from elsewhere", async ({ page }) => {
   const problems: string[] = [];
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
-  for (const path of ["/", "/reels", "/following", "/story/2", "/account", "/privacy"]) await page.goto(path);
+  for (const path of ["/", "/reels", "/following", "/story/2", "/account", "/privacy", "/terms", "/numbers"]) await page.goto(path);
   expect(problems).toEqual([]);
   expect(await page.evaluate(() => fetch("https://example.com").then(() => "sent", () => "refused"))).toBe("refused");
 });

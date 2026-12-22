@@ -6,6 +6,7 @@ import { deleteAccount, signIn, signOut, useAccount, type Account, type Problem 
 import { topicLabel } from "@/lib/present";
 import { reorder } from "@/lib/seen";
 import { changeSettings, useSettings, type Theme } from "@/lib/settings";
+import { startTour } from "@/lib/tour";
 import { play } from "@/lib/sound";
 import { favorites, forgetTaste } from "@/lib/taste";
 import { Icon } from "./icons";
@@ -225,6 +226,13 @@ function Settings() {
       <div className="border-t-[1.5px] border-line">
         <InstallRow />
       </div>
+      <button type="button" onClick={startTour} className="flex min-h-[56px] w-full items-center gap-3 border-t-[1.5px] border-line text-left text-[15px]">
+        <Icon name="compass" size={22} />
+        <span className="flex-1">Take the welcome tour</span>
+        <span className="-rotate-90">
+          <Icon name="down" size={20} />
+        </span>
+      </button>
     </section>
   );
 }
@@ -286,10 +294,15 @@ export function AccountView() {
           <span className="sr-only">Loading your account</span>
         </div>
       )}
-      <Settings />
-      <div className="flex flex-col items-start px-1">
+      <div className="contents wide:order-1 wide:row-span-2 wide:block">
+        <Settings />
+      </div>
+      <div className="flex flex-col items-start px-1 wide:order-2">
         <Link href="/privacy" className={LINK}>
           Privacy: what we keep and why
+        </Link>
+        <Link href="/terms" className={LINK}>
+          Terms
         </Link>
         {account.state === "in" && <DeleteAccount />}
       </div>

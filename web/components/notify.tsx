@@ -47,7 +47,7 @@ export function PushInvite() {
 
   return (
     <>
-      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabs)+12px)] z-[9] mx-auto max-w-[480px] px-4">
+      <div role="status" className="toast z-[9]">
         {offering && (
           <div className="undo pointer-events-auto flex flex-col gap-3 rounded-[14px] border-[1.5px] border-[#8fa598] bg-head p-3.5 text-head-ink">
             <div className="flex items-center gap-3">

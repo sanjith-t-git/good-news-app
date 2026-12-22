@@ -26,6 +26,20 @@ const CLOSE = { transform: "none" };
  * hides what is below it. It comes and goes while the whole page is above it, so nobody sees that. */
 const POCKET_EDGE = { clipPath: "inset(-400px -100px 76px)" };
 
+// The envelope's whole way is always one animation. When a later one of its movements was an animation of its
+// own, Safari hid the envelope until that one began.
+/** Where the envelope rests, and where it sinks to when it is empty. */
+const WHOLE = { opacity: 1, transform: "translate(0px, 0px) scale(1, 1) rotate(0rad)" };
+const HALFWAY = { opacity: 1, transform: "translate(0px, 150px) scale(1, 1) rotate(0rad)" };
+const SUNK = { opacity: 0, transform: "translate(0px, 330px) scale(1, 1) rotate(0rad)" };
+/** The two halves of "ease-in-out", for a movement that passes through a place on its way. */
+const SETTING_OFF = "cubic-bezier(0.42, 0, 0.71, 0.5)";
+const ARRIVING = "cubic-bezier(0.29, 0.5, 0.58, 1)";
+/** The same for "ease-in", at HALFWAY. */
+const SINKING = "cubic-bezier(0.32, 0, 0.72, 0.54)";
+const SINKING_ON = "cubic-bezier(0.59, 0.53, 1, 1)";
+type Step = Keyframe & { at: number };
+
 const Picture = ({ children, height = ENVELOPE.height }: { children: ReactNode; height?: number }) => (
   <svg viewBox={`0 0 ${ENVELOPE.width} ${height}`} className="absolute inset-0 overflow-visible" width={ENVELOPE.width} height={height}>
     {children}
@@ -61,6 +75,11 @@ export function Letter({
     const all = [...dialog.current!.querySelectorAll(`[data-part="${name}"]`)];
     return all.map((e) => e.animate(frames, { fill: "backwards", easing: "ease-in-out", ...options })).at(-1);
   };
+  /** The same, as one animation whose steps say when they are, in milliseconds. */
+  const route = (name: string, steps: Step[], fill: FillMode) => {
+    const duration = steps.at(-1)!.at;
+    return go(name, steps.map(({ at, ...step }) => ({ ...step, offset: at / duration })), { duration, fill, easing: "linear" });
+  };
   const still = () => dialog.current?.getAnimations({ subtree: true }).forEach((a) => a.cancel());
 
   /** A place on the screen, as a move of the envelope from where it rests on the stage. */
@@ -90,27 +109,35 @@ export function Letter({
     since.current = performance.now();
     if (calm()) return;
     const start = placed(from);
-    const both = { duration: 660, fill: "both" } as const;
+    // Empty, it sinks away, and stays away.
+    const sinks: Step[] = [
+      { at: 660, ...WHOLE },
+      { at: 1500, ...WHOLE, easing: SINKING },
+      { at: 1852, ...HALFWAY, easing: SINKING_ON },
+      { at: 1980, ...SUNK },
+    ];
     go("shade", [{ opacity: 0 }, { opacity: 1 }], { duration: 420, delay: 220 });
     if (look.stamp) {
       // It shows its address in the jar, so it turns over on the way up.
       const edge = "translate(0px, -230px) scale(0, 0.36) rotate(0.05rad)";
       go("face", [{ opacity: 1, transform: start }, { opacity: 1, transform: edge }], { duration: 330, fill: "none", easing: "ease-in" });
-      go("envelope", [
-        { opacity: 0, transform: edge },
-        { opacity: 0, transform: edge, offset: 0.499 },
-        { opacity: 1, transform: edge, offset: 0.5, easing: "ease-out" },
-        { opacity: 1, transform: "translate(0px, 0px) scale(1, 1) rotate(0rad)" },
-      ], { ...both, easing: "linear" });
+      route("envelope", [
+        { at: 0, opacity: 0, transform: edge },
+        { at: 329, opacity: 0, transform: edge },
+        { at: 330, opacity: 1, transform: edge, easing: "ease-out" },
+        ...sinks,
+      ], "both");
     } else {
-      go("envelope", [
-        { opacity: 1, transform: start },
-        { opacity: 1, transform: "translate(0px, -230px) scale(0.34, 0.34) rotate(0.05rad)", offset: 0.5 },
-        { opacity: 1, transform: "translate(0px, 0px) scale(1, 1) rotate(0rad)" },
-      ], both);
+      route("envelope", [
+        { at: 0, opacity: 1, transform: start, easing: SETTING_OFF },
+        { at: 330, opacity: 1, transform: "translate(0px, -230px) scale(0.34, 0.34) rotate(0.05rad)", easing: ARRIVING },
+        ...sinks,
+      ], "both");
     }
-    go("shut", [{ transform: "rotateX(0deg)" }, { transform: "rotateX(90deg)" }], { duration: 190, delay: 720, easing: "ease-in" });
-    go("open", [{ transform: "rotateX(90deg)" }, { transform: "rotateX(180deg)" }], { duration: 210, delay: 910, easing: "ease-out" });
+    // Both flaps rest where they are now, shut. Resting in their last place, they showed there for a
+    // blink before they began to move.
+    go("shut", [{ transform: "rotateX(0deg)" }, { transform: "rotateX(90deg)" }], { fill: "both", duration: 190, delay: 720, easing: "ease-in" });
+    go("open", [{ transform: "rotateX(90deg)" }, { transform: "rotateX(180deg)" }], { fill: "both", duration: 210, delay: 910, easing: "ease-out" });
     go("page", [{ opacity: 0 }, { opacity: 0 }], { duration: 740 });
     go("page", [
       { ...IN_POCKET, easing: "ease-in" },
@@ -120,12 +147,6 @@ export function Letter({
     ], { duration: 1020, delay: 1060, easing: "linear" });
     go("slot", [POCKET_EDGE, POCKET_EDGE], { duration: 1600 });
     go("foot", [{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 1900 });
-    // The empty envelope sinks away, and stays away once nothing holds it.
-    go("envelope", [
-      { opacity: 1, transform: "none" },
-      { opacity: 1, transform: "translateY(150px)", offset: 0.6 },
-      { opacity: 0, transform: "translateY(330px)" },
-    ], { duration: 480, delay: 1500, fill: "forwards", easing: "ease-in" });
     return still;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- it opens once
   }, []);
@@ -149,7 +170,6 @@ export function Letter({
     const both = { fill: "both" } as const;
     const end = placed(neck());
     go("foot", [{ opacity: 1 }, { opacity: 0 }], { ...both, duration: 120 });
-    go("envelope", [{ opacity: 0, transform: "translateY(330px)" }, { opacity: 1, transform: "none" }], { ...both, duration: 260, delay: 40, easing: "ease-out" });
     go("page", [
       { ...CLOSE, easing: "ease-in-out" },
       { ...ABOVE, offset: 0.4, easing: "ease-in" },
@@ -161,14 +181,18 @@ export function Letter({
     go("shut", [{ transform: "rotateX(90deg)" }, { transform: "rotateX(0deg)" }], { ...both, duration: 130, delay: 740, easing: "ease-out" });
     go("page", [{ opacity: 1 }, { opacity: 0 }], { fill: "forwards", duration: 1, delay: 870 });
     go("shade", [{ opacity: 1 }, { opacity: 0 }], { ...both, duration: 300, delay: 880 });
-    const whole = { opacity: 1, transform: "translate(0px, 0px) scale(1, 1) rotate(0rad)" };
+    const comes: Step[] = [
+      { at: 0, ...SUNK },
+      { at: 40, ...SUNK, easing: "ease-out" },
+      { at: 300, ...WHOLE },
+    ];
     let last: Animation | undefined;
     if (look.stamp) {
       const edge = { opacity: 1, transform: "translate(0px, -60px) scale(0, 0.5) rotate(-0.05rad)" };
-      go("envelope", [whole, edge], { fill: "forwards", duration: 190, delay: 880, easing: "ease-in" });
+      route("envelope", [...comes, { at: 880, ...WHOLE, easing: "ease-in" }, { at: 1070, ...edge }], "both");
       last = go("face", [edge, { opacity: 1, transform: end }], { fill: "forwards", duration: 170, delay: 1070, easing: "ease-out" });
     } else {
-      last = go("envelope", [whole, { opacity: 1, transform: end }], { fill: "forwards", duration: 340, delay: 880 });
+      last = route("envelope", [...comes, { at: 880, ...WHOLE, easing: "ease-in-out" }, { at: 1220, opacity: 1, transform: end }], "both");
     }
     if (last) last.onfinish = gone;
     setTimeout(gone, LONGEST_MS); // a browser that is too busy to finish it doesn't keep the letter open
@@ -202,7 +226,7 @@ export function Letter({
             <Picture>
               <Inside look={look} />
             </Picture>
-            <div data-part="open" className="letter-flap" style={{ transform: "rotateX(180deg)" }}>
+            <div data-part="open" className="letter-flap" style={{ transform: "rotateX(90deg)" }}>
               <Picture height={ENVELOPE.flap}>
                 <FlapOpen look={look} line={2.5} />
               </Picture>
@@ -231,7 +255,7 @@ export function Letter({
             <Picture>
               <Pocket look={look} line={2.5} />
             </Picture>
-            <div data-part="shut" className="letter-flap" style={{ transform: "rotateX(90deg)" }}>
+            <div data-part="shut" className="letter-flap">
               <Picture height={ENVELOPE.flap}>
                 <FlapShut look={look} line={2.5} />
               </Picture>
@@ -246,7 +270,7 @@ export function Letter({
           )}
         </div>
       </div>
-      <div data-part="foot" className="relative flex flex-none gap-2.5 px-4 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
+      <div data-part="foot" className="letter-foot">
         <button type="button" onClick={onChange} className="jar-button bg-[#fffaf0]">
           Change
         </button>

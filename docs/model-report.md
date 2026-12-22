@@ -3,7 +3,7 @@
 Sections 1 to 9 describe model version `gn-2026-12-18` (`pipeline/models/artifacts/`) with labels
 made under version 1 of `docs/labeling-guide.md` on 2026-12-17. Section 10 covers
 `gn-2026-12-18-v2`, trained after the owner's spot check changed the definition of good news, and
-section 11 the candidate to replace the live model, `gn-2026-12-18-v3`, which adds a feel-good filter. Labels are in `data/labels/articles.csv` and `data/labels/pairs.csv`.
+section 11 the live model, `gn-2026-12-18-v3`, which adds a feel-good filter. Labels are in `data/labels/articles.csv` and `data/labels/pairs.csv`.
 
 ## Summary
 

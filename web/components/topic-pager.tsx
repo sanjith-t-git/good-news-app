@@ -10,21 +10,27 @@ import {
   useState,
   type PointerEvent,
 } from "react";
+import { pickBeside, startBeside } from "@/lib/beside";
+import { lookNow } from "@/lib/layout";
 import { asPlaces, asTopics, feedHref, toggleTopic, TOPIC_CHIPS } from "@/lib/present";
 import { fetchCards, freshen, layOut, learnFrom, markLed, setHistory, useHistory, useReveal, type Extra } from "@/lib/seen";
 import { play } from "@/lib/sound";
 import type { Feed } from "@/lib/stories";
 import type { StoryCategory } from "@/lib/taxonomy";
 import { markListSeen } from "@/lib/visit";
+import { Icon } from "./icons";
 import { NewStories } from "./new-stories";
 import { PlacePicker } from "./place-picker";
 import { isPulling, refreshNow, useRefresh } from "./pull-refresh";
+import { Acorn } from "./acorn";
 import { SeenBreak } from "./seen-break";
 import { FeedSkeleton, HeroCard, Notice, SmallCard } from "./story-bits";
 
 const PAGE = 20;
 const PEEK = 4; // cards drawn on the page that slides in
 const SLIDE_MS = 360;
+const GLIDE_MS = 620; // chips on their way to a new place in the row
+const GLIDE = "cubic-bezier(0.45, 0.05, 0.2, 1)";
 const EASE = `${SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
 const TABS: { slug?: StoryCategory; label: string }[] = [{ slug: undefined, label: "All" }, ...TOPIC_CHIPS];
 
@@ -39,14 +45,22 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   const params = useSearchParams();
   const topics = asTopics(params.get("topic"));
   const places = asPlaces(params.get("place"));
-  // Chosen topics stand first in the row, where they are easy to take off again. Swiping goes along
+  // Chosen topics stand first in the row, where they are easy to take off again, in the order they were
+  // chosen: a new one goes behind the others, so that none of them has to make way. Swiping goes along
   // the row as it stands, so it leaves the order alone.
   const chosen = topics.join();
   const [swiped, setSwiped] = useState<string | null>(null);
-  const [row, setRow] = useState({ chosen, front: topics });
-  if (row.chosen !== chosen) setRow({ chosen, front: swiped === chosen ? row.front : topics });
+  const [row, setRow] = useState(() => ({
+    chosen: topics,
+    front: TABS.flatMap((t) => (t.slug && topics.includes(t.slug) ? [t.slug] : [])),
+  }));
+  if (row.chosen.join() !== chosen) {
+    const had = [...row.front, ...row.chosen]; // after a swipe the chosen one may stand further back
+    const front = [...new Set([...had, ...topics])].filter((t) => topics.includes(t));
+    setRow({ chosen: topics, front: swiped === chosen ? row.front : front });
+  }
   const isFront = (t: (typeof TABS)[number]) => t.slug !== undefined && row.front.includes(t.slug);
-  const tabs = [TABS[0], ...TABS.filter(isFront), ...TABS.slice(1).filter((t) => !isFront(t))];
+  const tabs = [TABS[0], ...row.front.map((slug) => TABS.find((t) => t.slug === slug)!), ...TABS.slice(1).filter((t) => !isFront(t))];
   const only = (i: number) => (tabs[i].slug ? [tabs[i].slug] : []);
   // With one topic, or all of them, the pages sit side by side and can be swiped. Several topics
   // together make one list with no neighbors.
@@ -59,14 +73,24 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   const [peek, setPeek] = useState<Peek | null>(null);
   const side = peek?.from === index ? peek : null;
   const feedOf = (q: string) => feeds[q] ?? (q === firstQuery ? firstFeed : undefined);
-  const current = feedOf(query);
 
   const history = useHistory("discover");
   const [extra, setExtra] = useState<Extra>({});
   const [shown, setShown] = useState({ at: "", count: PAGE });
-  const at = `${query} ${history?.version ?? 0}`;
-  const list = current && layOut(current, extra, history, shown.at === at ? shown.count : PAGE);
-  const missing = list?.missing.join(",") ?? "";
+  const placeOf = (q: string) => `${q} ${history?.version ?? 0}`;
+  const listOf = (q: string) => {
+    const feed = feedOf(q);
+    return feed && layOut(feed, extra, history, shown.at === placeOf(q) ? shown.count : PAGE);
+  };
+  const missing = listOf(query)?.missing.join(",") ?? "";
+  const ready = failed[query] || (feedOf(query) !== undefined && !missing);
+  // After a tap the stories on the page stay until the new ones are here, and then make way for them.
+  // After a swipe the new ones have already slid in.
+  const [drawn, setDrawn] = useState(query);
+  if (drawn !== query && swiped === chosen) setDrawn(query);
+  const at = placeOf(drawn);
+  const current = feedOf(drawn);
+  const list = listOf(drawn);
   const lead = history && list?.fresh[0]?.id;
   useReveal(history !== null);
   useEffect(() => {
@@ -75,6 +99,10 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   useEffect(() => {
     if (lead) markLed(lead);
   }, [lead, history]);
+  const top = history ? (list?.fresh[0] ?? list?.old[0])?.id : undefined;
+  useEffect(() => {
+    if (top) startBeside(drawn, top);
+  }, [drawn, top]);
   const fill = async (ids: string) => {
     try {
       const got = await fetchCards(ids.split(",").map(Number));
@@ -99,10 +127,12 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   const load = async (q: string, again = false) => {
     if (asked.current.has(q) && !again) return;
     asked.current.add(q);
+    setFailed((f) => (f[q] ? { ...f, [q]: false } : f));
     try {
       const res = await fetch(`/api/stories?${q}&show=${PAGE}`);
       if (!res.ok) throw new Error(String(res.status));
       const feed = (await res.json()) as Feed;
+      for (const c of feed.cards.slice(0, 8)) new Image().src = `/art/${c.picture}.svg`;
       setFeeds((f) => ({ ...f, [q]: feed }));
       setFailed((f) => ({ ...f, [q]: false }));
     } catch {
@@ -165,13 +195,20 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     }
   };
 
-  /** Notes where the chips are, so that they can glide to their new places. */
-  const spots = useRef<{ scroll: number; lefts: Map<Element, number> } | null>(null);
+  /** Notes where the chips are and their colors, so that they can glide and fade to the new ones. */
+  const spots = useRef<{ scroll: number; chips: Map<Element, { left: number; on: boolean; look: Keyframe }> } | null>(null);
   const noteSpots = () => {
     const bar = chips.current;
     if (!bar) return;
-    const lefts = new Map([...bar.querySelectorAll(".chip")].map((c) => [c, c.getBoundingClientRect().left]));
-    spots.current = { scroll: bar.scrollLeft, lefts };
+    const noted = [...bar.querySelectorAll(".chip")].map((c) => {
+      const on = c.hasAttribute("aria-current");
+      const { backgroundColor, color } = getComputedStyle(c);
+      // The yellow of a single topic belongs to the pill.
+      const yellow = on && !several && !bar.dataset.moving && pill.current;
+      const look = { backgroundColor: yellow ? getComputedStyle(yellow).backgroundColor : backgroundColor, color };
+      return [c, { left: c.getBoundingClientRect().left, on, look }] as const;
+    });
+    spots.current = { scroll: bar.scrollLeft, chips: new Map(noted) };
   };
   const glideChips = () => {
     const bar = chips.current;
@@ -181,13 +218,14 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     // The row stays where the reader scrolled it, so they can go on choosing from there.
     bar.scrollTo({ left: before.scroll, behavior: "instant" });
     if (calm()) return;
-    const moves = [...before.lefts].flatMap(([chip, was]) => {
-      const by = was - chip.getBoundingClientRect().left;
-      if (Math.abs(by) < 1) return [];
-      return chip.animate([{ transform: `translateX(${by}px)` }, { transform: "none" }], {
-        duration: SLIDE_MS,
-        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-      }).finished;
+    for (const chip of before.chips.keys()) chip.getAnimations().forEach((a) => a.cancel());
+    const how = { duration: GLIDE_MS, easing: GLIDE };
+    const moves = [...before.chips].flatMap(([chip, was]) => {
+      const by = was.left - chip.getBoundingClientRect().left;
+      const all: Animation[] = [];
+      if (Math.abs(by) >= 1) all.push(chip.animate([{ transform: `translateX(${by}px)` }, { transform: "none" }], how));
+      if (was.on !== chip.hasAttribute("aria-current")) all.push(chip.animate([was.look, {}], { ...how, duration: GLIDE_MS / 2 }));
+      return all.map((a) => a.finished);
     });
     if (!moves.length) return;
     const turn = String(Number(bar.dataset.moving ?? 0) + 1);
@@ -204,19 +242,54 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     chips.current?.setAttribute("data-live", "");
     const first = settled.current === null;
     if (first) centerChip(several ? tabs.findIndex((t) => t.slug === topics[0]) : index, "instant");
-    else if (settled.current !== query && frame.current) {
-      const top = frame.current.getBoundingClientRect().top + window.scrollY - 68;
-      if (window.scrollY > top) window.scrollTo({ top, behavior: "instant" });
-    }
     glideChips();
     settled.current = query;
     busy.current = false;
   });
   useLayoutEffect(() => settle(), [index, query]);
 
-  const rest = useEffectEvent(() => paint(index, index, 0, false));
+  // The new stories are on the page: start at the top of them.
+  const stories = useRef<HTMLDivElement>(null);
+  const before = useRef(drawn);
+  useLayoutEffect(() => {
+    if (before.current === drawn) return;
+    before.current = drawn;
+    if (!frame.current) return;
+    const top = frame.current.getBoundingClientRect().top + window.scrollY - 68;
+    if (window.scrollY > top) window.scrollTo({ top, behavior: "instant" });
+  }, [drawn]);
+  // Once they are loaded, the old stories fade out and the new ones fade in.
+  useEffect(() => {
+    const box = stories.current;
+    if (drawn === query || !ready || !box) return;
+    let left = false;
+    const out = calm() ? null : box.animate([{}, { opacity: 0 }], { duration: 200, easing: "ease-in", fill: "forwards" });
+    void Promise.resolve(out?.finished).then(
+      () => {
+        if (left) return;
+        setDrawn(query);
+        if (out) box.animate([{ opacity: 0 }, {}], { duration: 380, easing: "ease-out" });
+      },
+      () => {},
+    );
+    return () => {
+      left = true;
+      out?.cancel();
+    };
+  }, [drawn, query, ready]);
+
+  /** Whether there are more topics past the right edge. */
+  const noteMore = () => {
+    const bar = chips.current;
+    bar?.toggleAttribute("data-more", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 12);
+  };
+  const rest = useEffectEvent(() => {
+    paint(index, index, 0, false);
+    noteMore();
+  });
   useEffect(() => {
     const again = () => rest();
+    again();
     window.addEventListener("resize", again);
     void document.fonts.ready.then(again);
     return () => window.removeEventListener("resize", again);
@@ -239,39 +312,31 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     tidy.current = window.setTimeout(() => setPeek(null), SLIDE_MS * 2);
   };
 
-  const slideTo = (i: number, dir: 1 | -1, tapped = false) => {
+  const slideTo = (i: number, dir: 1 | -1) => {
     busy.current = true;
     play("tick");
     const arrive = () => {
-      setSwiped(tapped ? null : only(i).join());
-      if (tapped) noteSpots();
+      setSwiped(only(i).join());
       show(i);
     };
-    if (!tapped) centerChip(i, calm() ? "instant" : "smooth");
+    centerChip(i, calm() ? "instant" : "smooth");
     if (calm()) return arrive();
     paint(index, i, dir, true);
     setTimeout(arrive, SLIDE_MS);
     putAway();
   };
 
-  /** Adds a topic or takes it off. Between single topics the page slides. */
+  /** Adds a topic or takes it off. */
   const tapChip = (tapped: number) => {
     if (busy.current) return;
     const { slug } = tabs[tapped];
     const next = slug ? toggleTopic(topics, slug) : [];
-    if (several || next.length > 1) {
-      play("tick");
-      setSwiped(null);
-      noteSpots();
-      return go(next);
-    }
-    const i = next.length ? tapped : 0;
-    if (i === index) return;
-    const dir = i > index ? 1 : -1;
-    busy.current = true;
-    aim(i, dir);
-    // Two frames: one to draw the incoming page, one to start moving.
-    requestAnimationFrame(() => requestAnimationFrame(() => slideTo(i, dir, true)));
+    if (next.join() === chosen) return;
+    play("tick");
+    setSwiped(null);
+    setPeek(null);
+    noteSpots();
+    go(next);
   };
 
   // Swiping. `drag` follows a finger or a trackpad; past a quarter of the page, or with a quick
@@ -310,12 +375,12 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   };
 
   const onDown = (e: PointerEvent) => {
-    if (e.pointerType === "mouse" || busy.current || !e.isPrimary) return;
+    if (e.pointerType === "mouse" || busy.current || !e.isPrimary || lookNow() === "list") return;
     drag.current = { on: false, x: e.clientX, y: e.clientY, t: 0, dx: 0, speed: 0, dir: 0 };
   };
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    if (e.pointerType === "mouse" || busy.current || !e.isPrimary || isPulling()) return;
+    if (e.pointerType === "mouse" || busy.current || !e.isPrimary || isPulling() || lookNow() === "list") return;
     const dx = e.clientX - d.x;
     if (!d.on) {
       if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - d.y) * 1.2) return;
@@ -335,7 +400,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   const wheel = useRef({ x: 0, spent: false, at: 0, timer: 0 });
   const onWheel = useEffectEvent((e: WheelEvent) => {
     const w = wheel.current;
-    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || lookNow() === "list") return;
     e.preventDefault();
     if (e.timeStamp - w.at > 250) w.spent = false;
     w.at = e.timeStamp;
@@ -371,7 +436,8 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
         ref={chips}
         aria-label="Topics"
         data-several={several ? "" : undefined}
-        className="sticky top-1.5 z-[5] -mt-[156px] mb-[104px] flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]"
+        onScroll={noteMore}
+        className="topics sticky top-1.5 z-[5] -mt-[156px] mb-[104px] flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] tablet:-mt-[126px] tablet:mb-[74px] tablet:px-7 desk:px-9"
       >
         <span ref={pill} aria-hidden="true" className="pill" />
         {tabs.map((t, i) => (
@@ -390,6 +456,18 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
             <span className="relative z-[2]">{t.label}</span>
           </Link>
         ))}
+        {/* For a mouse, which has no way to push the row along. */}
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          className="topics-more"
+          onClick={() => chips.current?.scrollBy({ left: chips.current.clientWidth * 0.6, behavior: calm() ? "instant" : "smooth" })}
+        >
+          <span className="-rotate-90">
+            <Icon name="down" size={22} weight={2.4} />
+          </span>
+        </button>
       </nav>
       <main
         ref={frame}
@@ -400,24 +478,49 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
         onPointerCancel={onUp}
       >
         <div ref={strip} className="relative">
-          <div className="flex flex-col gap-4 px-4 pt-3 pb-6">
-            <div className="flex items-center justify-between gap-2">
-              <PlacePicker picked={places} onPick={choose} />
+          <div className="feed-page flex flex-col gap-4 pt-3">
+            <div className="feed-bar flex items-center justify-between gap-2">
+              <div className="not-beside">
+                <PlacePicker picked={places} onPick={choose} />
+              </div>
               {current && (
                 <NewStories
-                  key={`${query} ${current.newest}`}
-                  query={query}
+                  key={`${drawn} ${current.newest}`}
+                  query={drawn}
                   newest={current.newest}
                   onShow={refreshNow}
                 />
               )}
             </div>
-            <div className="sorted flex flex-col gap-4">
+            {drawn !== query && !ready && (
+              <div role="status" className="feed-wait">
+                <div>
+                  <span className="sr-only">Loading stories</span>
+                  <span className="hop block">
+                    <Acorn size={34} />
+                  </span>
+                </div>
+              </div>
+            )}
+            <div
+              ref={stories}
+              data-waiting={(drawn !== query && !ready) || undefined}
+              className="sorted feed"
+              onClickCapture={(e) => {
+                // Beside the list there is room for the story, so it opens there and the list stays.
+                if (lookNow() !== "list" || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                const link = (e.target as Element).closest('a[href^="/story/"]');
+                if (!link) return;
+                e.preventDefault();
+                play("tick");
+                pickBeside(Number(link.getAttribute("href")!.split("/")[2]));
+              }}
+            >
               <Cards
                 feed={current}
                 list={list}
-                failed={failed[query]}
-                filtered={query !== ""}
+                failed={failed[drawn]}
+                filtered={drawn !== ""}
                 onMore={() =>
                   setShown((s) => ({ at, count: (s.at === at ? s.count : PAGE) + PAGE }))
                 }
@@ -428,10 +531,10 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
           {side && (
             <div
               inert
-              className="absolute w-full px-4 pt-[72px]"
+              className="feed-page absolute w-full pt-[72px]"
               style={{ left: `${side.side * 100}%`, top: side.top }}
             >
-              <div className="flex flex-col gap-4">
+              <div className="feed">
                 <Cards
                   feed={ahead}
                   list={ahead && layOut(ahead, extra, history, PEEK)}
@@ -504,11 +607,11 @@ function Cards({
           <FeedSkeleton />
         )
       ) : more ? (
-        <button type="button" onClick={onMore} className="btn btn-ghost self-center">
+        <button type="button" onClick={onMore} className="feed-whole btn btn-ghost self-center justify-self-center">
           Show more stories
         </button>
       ) : (
-        <p className="py-2 text-center text-sm text-muted">That&apos;s every story for now.</p>
+        <p className="feed-whole py-2 text-center text-sm text-muted">That&apos;s every story for now.</p>
       )}
     </>
   );

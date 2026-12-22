@@ -16,7 +16,7 @@ export function AccountButton() {
         play("tick");
         menuPicked();
       }}
-      className="flex size-[46px] flex-none items-center justify-center rounded-full bg-head text-head-ink"
+      className="flex size-[46px] flex-none wide:hidden items-center justify-center rounded-full bg-head text-head-ink"
       style={{ border: "var(--chip-border)" }}
     >
       <Icon name="person" size={21} weight={1.8} />

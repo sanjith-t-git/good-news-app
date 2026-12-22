@@ -571,7 +571,7 @@ test("chosen topics come to the front with dark text, and swiping keeps the row"
   expect(await tapped()).toBeGreaterThan(300);
   expect(await scrolled()).toBe(await tapped());
   await row.getByRole("link", { name: "Education" }).click();
-  await expect(row.locator("[aria-current]")).toHaveText(["Education", "Rescue"]);
+  await expect(row.locator("[aria-current]")).toHaveText(["Rescue", "Education"]);
   await still();
   expect(await tapped()).toBeGreaterThan(300);
   expect(await scrolled()).toBe(await tapped());
@@ -581,8 +581,8 @@ test("chosen topics come to the front with dark text, and swiping keeps the row"
   await still();
   await expect.poll(inks).toEqual(["rgb(19, 36, 27)"]);
   await row.getByRole("link", { name: "Science" }).click();
-  await expect(row.locator("[aria-current]")).toHaveText(["Science", "Rescue"]);
-  await expect(chips.nth(2)).toHaveText("Rescue");
+  await expect(row.locator("[aria-current]")).toHaveText(["Rescue", "Science"]);
+  await expect(chips.nth(1)).toHaveText("Rescue");
   await still();
   await expect.poll(inks).toEqual(["rgb(19, 36, 27)", "rgb(19, 36, 27)"]);
   // Taking one off leaves the other in front, and the first one goes back to its place.
@@ -601,6 +601,24 @@ test("chosen topics come to the front with dark text, and swiping keeps the row"
   await expect(row.locator("[aria-current]")).toHaveText(["All"]);
   await expect(chips.nth(1)).toHaveText("Community");
   await expect(chips.nth(2)).toHaveText("Health");
+});
+
+test("a topic that already stands next to the chosen one stays where it is", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const row = page.getByRole("navigation", { name: "Topics" });
+  const chips = row.getByRole("link");
+  const still = () => expect(row).not.toHaveAttribute("data-moving", /./);
+  await row.getByRole("link", { name: "Education" }).click();
+  await expect(chips.nth(1)).toHaveText("Education");
+  await still();
+  const before = await chips.allInnerTexts();
+  expect(before[2]).toBe("Community");
+  await row.getByRole("link", { name: "Community" }).click();
+  await expect(row.locator("[aria-current]")).toHaveText(["Education", "Community"]);
+  // Not even for a moment.
+  expect(await chips.evaluateAll((all) => all.flatMap((c) => c.getAnimations()).filter((a) => (a.effect as KeyframeEffect).getKeyframes().some((k) => "transform" in k)).length)).toBe(0);
+  expect(await chips.allInnerTexts()).toEqual(before);
 });
 
 test("opening and following move similar stories up, and a switch turns that off", async ({ page }) => {

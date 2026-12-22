@@ -13,7 +13,9 @@ export function closeSheet(sheet: HTMLDialogElement | null) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return sheet.close();
   const from = getComputedStyle(sheet).transform;
   sheet.dataset.leaving = "true";
-  const slide = sheet.animate([{ transform: from }, { transform: "translateY(100%)" }], {
+  // On a big screen it stands in the middle, and only fades.
+  const middle = getComputedStyle(sheet).marginBottom !== "0px";
+  const slide = sheet.animate([{ transform: from }, middle ? { transform: "translateY(14px)", opacity: 0 } : { transform: "translateY(100%)" }], {
     duration: LEAVE_MS,
     easing: "cubic-bezier(0.3, 0.2, 0.6, 1)", // away at once, so that the tap is felt
     fill: "forwards",
@@ -84,7 +86,7 @@ export function Sheet({
             e.currentTarget.closest("dialog")!.style.translate = "";
           }}
         >
-          <span aria-hidden="true" className="mx-auto block h-[5px] w-11 rounded-full bg-line" />
+          <span aria-hidden="true" className="mx-auto block h-[5px] w-11 rounded-full bg-line tablet:hidden" />
           <div className="flex items-center justify-between pt-1.5">
             <h2 id={id} className="text-[22px]">
               {title}

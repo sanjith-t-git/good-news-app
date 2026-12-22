@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 ALL_SETTINGS = (
     "SUPABASE_URL",
@@ -33,6 +34,18 @@ class Settings:
     # The update reviewer's restricted access (pipeline/jobs/review_queue.py).
     supabase_publishable_key: str | None = None
     reviewer_token: str | None = None
+
+
+def with_env_file(path: Path | None = None) -> dict[str, str]:
+    """The environment, filled up from the .env file, for jobs somebody starts by hand."""
+    path = path or Path(__file__).resolve().parent.parent / ".env"
+    found = {}
+    if path.is_file():
+        for line in path.read_text().splitlines():
+            name, sep, value = line.strip().removeprefix("export ").partition("=")
+            if sep and not name.startswith("#"):
+                found[name.strip()] = value.strip().strip("\"'")
+    return {**found, **{k: v for k, v in os.environ.items() if v}}
 
 
 def load_settings(

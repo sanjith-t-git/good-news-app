@@ -1,8 +1,8 @@
 import { asPlaces, asTopics } from "@/lib/present";
-import { getCards, getPlaces, getStories } from "@/lib/stories";
+import { getCards, getPlaces, getStories, getStory } from "@/lib/stories";
 import type { NextRequest } from "next/server";
 
-/** ?ids=1,2 returns those stories. ?places=1 returns the countries with stories. Anything else is
+/** ?ids=1,2 returns those stories. ?story=1 returns everything about one. ?places=1 returns the countries with stories. Anything else is
  * a feed: ?topic=&place=&show=20, where topic and place can be lists: ?topic=education,community. */
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
@@ -14,6 +14,12 @@ export async function GET(req: NextRequest) {
       }
       const wanted = [...new Set(ids.split(",").map(Number))].sort((a, b) => a - b);
       return Response.json({ cards: await getStories(wanted), now: Date.now() });
+    }
+    const one = q.get("story");
+    if (one !== null) {
+      if (!/^\d{1,12}$/.test(one)) return Response.json({ error: "Bad story" }, { status: 400 });
+      const story = await getStory(Number(one));
+      return story ? Response.json({ story, now: Date.now() }) : Response.json({ error: "No such story" }, { status: 404 });
     }
     if (q.has("places")) return Response.json(await getPlaces());
     const show = Number(q.get("show") ?? 20);

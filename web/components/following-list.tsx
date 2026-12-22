@@ -19,6 +19,7 @@ type Loaded = { cards: Card[]; now: number; asked: string };
 const UNDO_MS = 6000;
 type Gone = { id: number; at: number };
 
+type Spot = { top: number; left: number };
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Only opacity and transform move here. A phone can do both without laying the page out again
@@ -39,15 +40,15 @@ async function fadeOut(card: HTMLElement | undefined) {
 }
 
 /** Starts everything from where it was, and lets it glide to where it is now. */
-function glide(list: HTMLElement, before: Map<Element, number>) {
+function glide(list: HTMLElement, before: Map<Element, Spot>) {
   if (calm()) return;
   const items = [...list.children].filter((el) => el.getAttribute("role") !== "status");
   for (const el of items) for (const a of el.getAnimations()) if (a.id === "glide") a.cancel();
   const now = items.map((el) => el.getBoundingClientRect());
   items.forEach((el, i) => {
-    const top = now[i]!.top;
+    const { top, left, height } = now[i]!;
     const was = before.get(el);
-    if (Math.min(top, was ?? top) > innerHeight || Math.max(top, was ?? top) + now[i]!.height < 0) return;
+    if (Math.min(top, was?.top ?? top) > innerHeight || Math.max(top, was?.top ?? top) + height < 0) return;
     if (was === undefined) {
       el.animate([{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "none" }], {
         id: "glide",
@@ -56,8 +57,8 @@ function glide(list: HTMLElement, before: Map<Element, number>) {
         easing: "ease-out",
         fill: "backwards",
       });
-    } else if (Math.abs(was - top) > 0.5) {
-      el.animate([{ transform: `translateY(${was - top}px)` }, { transform: "none" }], {
+    } else if (Math.abs(was.top - top) + Math.abs(was.left - left) > 0.5) {
+      el.animate([{ transform: `translate(${was.left - left}px, ${was.top - top}px)` }, { transform: "none" }], {
         id: "glide",
         duration: 360,
         easing: "cubic-bezier(0.22, 1, 0.36, 1)",
@@ -69,9 +70,9 @@ function glide(list: HTMLElement, before: Map<Element, number>) {
 /** Says where the list is kept. */
 function Saved() {
   const { state } = useAccount();
-  if (state === "in") return <p className="text-[13px] text-muted">Saved in your account.</p>;
+  if (state === "in") return <p className="feed-whole text-[13px] text-muted">Saved in your account.</p>;
   return (
-    <p className="text-[13px] text-muted">
+    <p className="feed-whole text-[13px] text-muted">
       Saved on this device only.{" "}
       {state === "out" && (
         <Link href="/account" className="font-semibold text-ink underline underline-offset-2">
@@ -118,15 +119,15 @@ export function FollowingList() {
   useEffect(() => () => setGone(null), []);
 
   // Where everything was just before the list changed.
-  const before = useRef<{ list: HTMLElement; tops: Map<Element, number> } | null>(null);
+  const before = useRef<{ list: HTMLElement; spots: Map<Element, Spot> } | null>(null);
   const remember = (list: HTMLElement | null | undefined) => {
     if (!list) return;
-    before.current = { list, tops: new Map([...list.children].map((el) => [el, el.getBoundingClientRect().top])) };
+    before.current = { list, spots: new Map([...list.children].map((el) => [el, el.getBoundingClientRect()])) };
   };
   useLayoutEffect(() => {
     const was = before.current;
     before.current = null;
-    if (was) glide(was.list, was.tops);
+    if (was) glide(was.list, was.spots);
   }, [key]);
 
   const unfollow = async (id: number) => {
@@ -141,7 +142,7 @@ export function FollowingList() {
   };
 
   const undo = (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabs)+12px)] z-[9] mx-auto max-w-[480px] px-4">
+    <div role="status" className="toast z-[9]">
       {gone && (
         <div key={gone.id} className="undo pointer-events-auto flex items-center justify-between gap-3 rounded-[14px] border-[1.5px] border-[#8fa598] bg-head py-1.5 pr-1.5 pl-4 text-head-ink">
           <p className="text-[15px]">Story unfollowed</p>
@@ -199,7 +200,8 @@ export function FollowingList() {
             if (el) cardsOf.current.set(s.id, el);
             else cardsOf.current.delete(s.id);
           }}
-          className="card relative flex flex-col gap-[13px] p-3.5">
+          className="card relative flex flex-col gap-[13px] p-3.5 tablet:justify-between tablet:p-[18px]"
+        >
           <div className="flex gap-[13px]">
             <Art name={s.picture} className="art-thumb size-[84px] flex-none" />
             <div className="flex min-w-0 flex-1 flex-col gap-[7px]">
@@ -224,7 +226,7 @@ export function FollowingList() {
         </article>
       ))}
       {shown.length < follows.length && (
-        <p className="text-sm text-muted">Some stories you followed are no longer here.</p>
+        <p className="feed-whole text-sm text-muted">Some stories you followed are no longer here.</p>
       )}
       <Saved />
       {undo}

@@ -445,8 +445,8 @@ const night: Look = {
   name: "Night",
   Sky: ({ ground: g }) => (
     <>
-      <path d={`M-700 ${g - 180}L1100 ${g - 1480}V${g - 1200}L-700 ${g + 20}Z`} fill="#8fa6e0" opacity={0.1} />
-      <path d={`M-700 ${g - 130}L1100 ${g - 1410}V${g - 1270}L-700 ${g - 40}Z`} fill="#cfd6ff" opacity={0.1} />
+      <path d={`M-700 ${g - 180}L4700 ${g - 4080}V${g - 3640}L-700 ${g + 20}Z`} fill="#8fa6e0" opacity={0.1} />
+      <path d={`M-700 ${g - 130}L4700 ${g - 3970}V${g - 3730}L-700 ${g - 40}Z`} fill="#cfd6ff" opacity={0.1} />
       <Stars ground={g} n={240} low={230} />
       <circle cx={392} cy={g - 530} r={110} fill="url(#house-glow)" opacity={0.35} />
       <path d={`M384 ${g - 572}a44 44 0 1 0 28 62a36 36 0 1 1-28-62z`} fill="#fdf0cb" />

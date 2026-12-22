@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { dayName, monthName, roomsOf, tally, timeOfDay, type Thing, type TimeOfDay } from "@/lib/house";
 import { placeName } from "@/lib/present";
 import { goingToJar } from "@/lib/jar-visit";
+import { useWide } from "@/lib/layout";
 import { play } from "@/lib/sound";
 import { markListSeen } from "@/lib/visit";
 import { Icon } from "../icons";
@@ -15,6 +16,7 @@ import { Climb, forgetSpot } from "./climb";
 import { JarPicture } from "./jar-picture";
 import { LOOKS } from "./looks";
 import { MonthRoom } from "./month-room";
+import { RoomEdge } from "./room-edge";
 import { pictureOf, ThingPicture } from "./thing";
 
 // Where the reader is, kept in the address: "" is in front of the whole tree, "tree" is close up, and
@@ -84,6 +86,57 @@ function Plaque({ thing, close }: { thing: Thing; close: () => void }) {
 
 const ROUND = "house-round";
 const DOOR_MS = 260;
+const DIVE_MS = 240;
+
+/** The way to the jar. Its lid opens under a mouse, and a tap goes in through the opening. */
+function JarLink() {
+  const router = useRouter();
+  const going = useRef(0);
+  useEffect(() => () => {
+    clearTimeout(going.current);
+    going.current = 0;
+  }, []);
+  return (
+    <Link
+      href="/house/jar"
+      prefetch
+      aria-label="Your jar of good moments"
+      className="house-jar"
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse" && !going.current) play("lidLoose");
+      }}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        if (going.current) return;
+        play("jar");
+        const enter = () => {
+          going.current = 0;
+          if (location.pathname !== "/house") return;
+          goingToJar();
+          menuPicked();
+          router.push("/house/jar");
+        };
+        if (calm()) return enter();
+        const jar = e.currentTarget;
+        jar.dataset.open = "";
+        const dive = jar.querySelector("svg")!.animate(
+          [{ transform: "none", opacity: 1 }, { transform: "scale(1.12)", opacity: 1, offset: 0.4 }, { transform: "translateY(18px) scale(2.3)", opacity: 0 }],
+          { duration: DIVE_MS + 60, easing: "ease-in", fill: "forwards" },
+        );
+        going.current = window.setTimeout(enter, DIVE_MS);
+        // As it was, for the way back.
+        setTimeout(() => {
+          dive.cancel();
+          delete jar.dataset.open;
+        }, 1200);
+      }}
+    >
+      <JarPicture />
+      <span aria-hidden="true">Your jar</span>
+    </Link>
+  );
+}
 
 export function House({ things, today, hint }: { things: Thing[]; today: string; hint?: string }) {
   const rooms = roomsOf(things, today);
@@ -114,6 +167,8 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
   const now = useSyncExternalStore(clock.watch, clock.now, () => null);
   const look = chosen ?? now;
 
+  // On a wide screen a room opens at the side, and the tree beside it can still be used.
+  const wide = useWide() ?? false;
   const house = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDialogElement>(null);
   const opening = useRef(false); // a door is swinging, so a second tap has nothing to add
@@ -155,7 +210,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
 
   // The door swings open first, and the room comes out of it. Only the door moves, never the tree.
   const enter = async (to: string, el: Element) => {
-    if (!house.current || room || opening.current) return;
+    if (!house.current || (room && !wide) || room === to || opening.current) return;
     play("tick");
     const door = el.querySelector("[data-door]");
     const spot = middleOf(door ?? el, house.current);
@@ -178,7 +233,8 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
       setTimeout(() => swing.cancel(), 800); // shut again, once the room lies over it
       if (left || location.pathname !== "/house") return;
     }
-    move(to, "in", spot);
+    if (room) move(to, to < room ? "before" : "next");
+    else move(to, "in", spot);
   };
 
   const inside = (key: string) => {
@@ -200,12 +256,13 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
 
   const index = rooms.findIndex((r) => r.key === room);
   const title = room ? monthName(room) : "Your treehouse";
-  const line = hint && (room || !at) ? hint : room ? tally(rooms[index].weeks.flat()) : at ? "Tap a month to go in" : "Tap a month, or pinch closer";
+  const outside = at && !room ? "Tap a month to go in" : wide ? "Click a month to open it" : "Tap a month, or pinch closer";
+  const line = hint && (room || !at) ? hint : room ? tally(rooms[index].weeks.flat()) : outside;
 
   return (
-    <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.moving || undefined} style={{ "--origin": step?.origin ?? "50% 60%" } as CSSProperties}>
+    <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.moving || undefined} data-room={room ? "" : undefined} style={{ "--origin": step?.origin ?? "50% 60%" } as CSSProperties}>
       {look && (
-        <div inert={room !== null} className="place" data-behind={(room !== null && !shown.moving) || undefined}>
+        <div inert={room !== null && !wide} className="place place-tree" data-behind={(room !== null && !shown.moving && !wide) || undefined}>
           <Climb rooms={rooms} look={look} closer={closer} room={room} onZoom={zoomTo} onEnter={(key, el) => void enter(key, el)} />
         </div>
       )}
@@ -226,11 +283,20 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
           ),
       )}
 
+      {room && wide && <RoomEdge hidden={shown.moving} />}
+      {room && wide && (
+        <div className="house-bar house-bar-tree">
+          <div className="house-sign">
+            <p className="text-[17px] leading-[1.2] font-semibold">Your treehouse</p>
+            <p className="text-[13px] leading-[1.25]">Click a month to open it</p>
+          </div>
+        </div>
+      )}
       <div className="house-bar">
         {at && (
           <button
             type="button"
-            aria-label={room ? "Back to the tree" : "See the whole tree"}
+            aria-label={room ? (wide ? "Close this month" : "Back to the tree") : "See the whole tree"}
             className={ROUND}
             onClick={() => {
               play("tick");
@@ -238,7 +304,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
               else zoomTo(false);
             }}
           >
-            <Icon name="back" weight={2.2} />
+            <Icon name={room && wide ? "close" : "back"} weight={2.2} />
           </button>
         )}
         <div className="house-sign" role="status">
@@ -268,21 +334,8 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
             );
           })}
       </div>
-      {look && !room && !shown.moving && (
-        <Link
-          href="/house/jar"
-          prefetch
-          aria-label="Your jar of good moments"
-          className="house-jar"
-          onNavigate={() => {
-            play("jar");
-            goingToJar();
-            menuPicked();
-          }}
-        >
-          <JarPicture />
-          <span aria-hidden="true">Your jar</span>
-        </Link>
+      {look && (wide || (!room && !shown.moving)) && (
+        <JarLink />
       )}
       <Sheet sheet={sheet} id="plaque" title={picked ? LINES[picked.kind].name : ""}>
         {picked && <Plaque thing={picked} close={() => closeSheet(sheet.current)} />}
