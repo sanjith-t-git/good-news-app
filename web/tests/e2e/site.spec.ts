@@ -49,7 +49,7 @@ test("a story page shows its progress, updates and sources", async ({ page }) =>
   expect(await page.content()).not.toContain("Volunteers counted hatchlings");
   expect(await (await page.request.get("/api/stories?story=1")).text()).not.toContain("Volunteers counted hatchlings");
   await expect(page.getByText("Where it stands: developing")).toBeVisible();
-  const source = page.getByRole("link", { name: /First turtles reach the sea/ });
+  const source = page.locator("section", { has: page.getByRole("heading", { name: "Read the full stories" }) }).getByRole("link", { name: /First turtles reach the sea/ });
   await expect(source).toHaveAttribute("href", "https://example.org/11");
   await expect(source).toHaveAttribute("rel", /noopener/);
   await fitsScreen(page);
@@ -692,4 +692,40 @@ test("an opened story is remembered on this device with what it was about", asyn
   await page.goto("/story/2");
   const rows = () => page.evaluate(() => JSON.parse(localStorage.getItem("goody.taste") ?? "[]") as unknown[][]);
   await expect.poll(async () => (await rows())[0]?.slice(0, 5)).toEqual([2, null, "health_medicine", "KE", 1]);
+});
+
+test("every card says when and where a story stands, in the same two places", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("article").nth(8)).toBeVisible();
+  const cards = await page.getByRole("article").evaluateAll((all) =>
+    all.map((card) => ({
+      top: card.querySelector(".story-meta, .story-words > p")!.textContent!,
+      foot: card.querySelector(".story-foot > p")!.textContent!,
+      button: card.querySelector(".story-foot button")!.textContent!,
+    })),
+  );
+  const kinds = new Set<string>();
+  for (const { top, foot, button } of cards) {
+    expect(top).toMatch(/ · (\d+\w+\sago|just\snow)$/);
+    expect(foot).toBe(/Keep/.test(button) ? "Story completed" : "Developing");
+    kinds.add(foot);
+  }
+  expect(kinds.size).toBe(2);
+});
+
+test("every step of a story opens its own article", async ({ page, context }) => {
+  await context.route(/^https?:\/\/(?!localhost)/, (route) => route.fulfill({ contentType: "text/html", body: "an article" }));
+  await page.goto("/story/1");
+  const steps = page.locator("section", { has: page.getByRole("heading", { name: "How it unfolded" }) }).getByRole("listitem");
+  await expect(steps).toHaveCount(2);
+  const opened: string[] = [];
+  for (const step of await steps.all()) {
+    // Anywhere on it, not just on the headline.
+    const [tab] = await Promise.all([page.waitForEvent("popup"), step.locator("p").last().click({ force: true })]);
+    await tab.waitForURL(/^https?:/);
+    opened.push(tab.url());
+    expect(tab.url()).toBe(new URL((await step.getByRole("link").getAttribute("href"))!).href);
+    await tab.close();
+  }
+  expect(new Set(opened).size).toBe(2);
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { othersFollowing } from "@/lib/count";
 import { useFollows } from "@/lib/follows";
 import { followers, withYou } from "@/lib/present";
@@ -10,8 +10,8 @@ export function FollowCount({ id, known, otherwise = null, ask = false, classNam
   id: number;
   /** The number as it was when the page was made, some minutes ago. */
   known: number;
-  /** What to say while nobody follows it. */
-  otherwise?: string | null;
+  /** What to show instead of the number, until the reader has just followed it. */
+  otherwise?: ReactNode;
   /** Also look the others up for a story that was followed before. A list doesn't, to ask for less. */
   ask?: boolean;
   className?: string;
@@ -34,14 +34,16 @@ export function FollowCount({ id, known, otherwise = null, ask = false, classNam
     };
   }, [ready, on, id, ask]);
 
-  const text = on && others !== null ? withYou(others) : (followers(known) ?? otherwise);
+  const joined = on && others !== null;
+  const text = joined ? withYou(others) : otherwise ? null : followers(known);
   return (
     <p aria-live="polite" className={className}>
       {text && (
-        <span key={text} className={on && others !== null ? "arrive" : undefined}>
+        <span key={text} className={joined ? "arrive" : undefined}>
           {text}
         </span>
       )}
+      {!joined && otherwise}
     </p>
   );
 }

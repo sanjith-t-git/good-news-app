@@ -5,7 +5,7 @@
 
 import { HOUSE_OPEN } from "@/lib/house-open";
 import { toggleKeep, useKeeps } from "@/lib/keeps";
-import { isCompleted } from "@/lib/present";
+import { isCompleted, isOver, standingOf } from "@/lib/present";
 import type { Card } from "@/lib/stories";
 import { meet } from "@/lib/taste";
 import { FollowButton } from "./follow-button";
@@ -13,12 +13,28 @@ import { Icon } from "./icons";
 
 type Acted = Pick<Card, "id" | "title" | "status" | "complete">;
 
-export function Completed({ large = false }: { large?: boolean }) {
+export function Completed({ large = false, children = "Story completed" }: { large?: boolean; children?: string }) {
   return (
-    <p className={`flex items-center gap-1.5 font-semibold whitespace-nowrap text-go ${large ? "text-base" : "text-[13px]"}`}>
+    <span className={`flex items-center gap-1.5 font-semibold whitespace-nowrap text-go ${large ? "text-base" : "text-[13px]"}`}>
       <Icon name="check" size={large ? 20 : 16} weight={2.4} />
-      Story completed
-    </p>
+      {children}
+    </span>
+  );
+}
+
+/** Where a story stands, in the same place on every card. One that can still be followed is developing. */
+export function StandingTag({ story, following = 0 }: { story: Pick<Card, "status" | "complete">; following?: number }) {
+  if (isCompleted(story)) return <Completed />;
+  if (story.status === "resolved") return <Completed>Resolved</Completed>;
+  const over = isOver(story);
+  return (
+    <span className="flex items-center gap-[7px] text-[13px] leading-[1.35] font-semibold text-ink">
+      {!over && <span aria-hidden="true" className="ml-[3px] size-2.5 flex-none rounded-full bg-sun" />}
+      <span className={over ? "text-muted first-letter:uppercase" : undefined}>
+        {over ? standingOf(story).name : "Developing"}
+        {following > 0 && <span className="font-normal text-muted"> · {following.toLocaleString("en")} following</span>}
+      </span>
+    </span>
   );
 }
 

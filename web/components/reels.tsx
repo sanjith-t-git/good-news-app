@@ -13,7 +13,7 @@ import { LivingArt } from "./living";
 import { useRefresh } from "./pull-refresh";
 import { ShareButton } from "./share-button";
 import { FollowCount } from "./follow-count";
-import { Completed, StoryAction } from "./story-action";
+import { StandingTag, StoryAction } from "./story-action";
 import { Meta } from "./story-bits";
 
 const MORE = 12;
@@ -42,14 +42,14 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
       <div className="reel-words relative flex flex-none flex-col gap-2.5 px-5 pt-1 pb-5 tablet:gap-4 tablet:px-10 tablet:pb-10">
         {/* The words open the story too, all but the buttons. */}
         <Link href={`/story/${story.id}`} tabIndex={-1} aria-hidden="true" className="reel-open absolute inset-0" />
-        <Meta story={story} short extra={timeAgo(story.at, now)} />
+        <Meta story={story} short extra={timeAgo(story.at, now, true)} />
         <h2 className="line-clamp-4 text-[27px] leading-[1.15] [overflow-wrap:anywhere] tablet:text-[36px]">{story.title}</h2>
         {story.text && <p className="line-clamp-4 text-[15px] leading-[1.45] text-muted tablet:text-lg">{story.text}</p>}
         <p className="text-[13px] text-muted">
           {outletName(story.outlet)}
           {story.sources > 1 && ` and ${story.sources - 1} more`}
         </p>
-        {isCompleted(story) ? <Completed /> : <FollowCount id={story.id} known={story.followers} className="text-[13px] text-muted empty:hidden" />}
+        <FollowCount id={story.id} known={story.followers} otherwise={<StandingTag story={story} following={story.followers} />} className="text-[13px] text-muted" />
         <div className="flex gap-2.5 pt-1">
           {/* Keep's long label leaves no room for Read story beside it. */}
           <StoryAction story={story} lead={!isCompleted(story)} large />

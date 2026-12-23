@@ -276,16 +276,18 @@ const units: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
 ];
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "always" });
+const brief = new Intl.RelativeTimeFormat("en", { numeric: "always", style: "narrow" });
 
 /** The time a cached page is made. Pages are remade every five minutes, so "2 hours ago" stays
  * close enough. */
 export const clock = () => Date.now();
 
-export function timeAgo(iso: string | null, now: number): string {
+/** "19 hours ago", or "19h ago" where it stands in a line with other things. */
+export function timeAgo(iso: string | null, now: number, short = false): string {
   if (!iso) return "";
   const seconds = (Date.parse(iso) - now) / 1000;
   for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size) return relative.format(Math.trunc(seconds / size), unit);
+    if (Math.abs(seconds) >= size) return (short ? brief : relative).format(Math.trunc(seconds / size), unit);
   }
   return "just now";
 }

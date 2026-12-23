@@ -193,6 +193,7 @@ describe("text", () => {
     expect(timeAgo("2026-12-18T09:30:00Z", now)).toBe("2 hours ago");
     expect(timeAgo("2026-12-17T11:00:00Z", now)).toBe("1 day ago");
     expect(timeAgo("2026-12-18T11:59:40Z", now)).toBe("just now");
+    expect(timeAgo("2026-12-17T17:00:00Z", now, true)).toBe("19h ago");
     expect(timeAgo(null, now)).toBe("");
   });
   it("hides a follower count of zero", () => {

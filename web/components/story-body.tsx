@@ -14,6 +14,9 @@ import { Meta, Track } from "./story-bits";
 
 type Step = { key: string; when: string; title: string; text: string | null; sources: Article[] };
 
+/** The report a step opens. */
+const linkOf = (s: Step) => s.sources.map((a) => safeUrl(a.url)).find((url) => url !== null);
+
 const published = (a: Article) => Date.parse(a.published_at ?? "") || 0;
 
 /** Every update, newest first, ending with the report that started the story. */
@@ -123,6 +126,7 @@ export function StoryBody({ story, now, beside = false }: { story: StoryPage; no
             <ol>
               {steps.map((s, i) => {
                 const last = i === steps.length - 1;
+                const url = linkOf(s);
                 return (
                   <li key={s.key} className="flex gap-3.5">
                     <span aria-hidden="true" className="flex w-[18px] flex-none flex-col items-center">
@@ -131,9 +135,22 @@ export function StoryBody({ story, now, beside = false }: { story: StoryPage; no
                       />
                       {!last && <span className="mt-1 w-[3px] flex-1 rounded-sm bg-line" />}
                     </span>
-                    <div className={`flex min-w-0 flex-1 flex-col gap-1 ${last ? "" : "pb-[22px]"}`}>
+                    <div className={`group relative flex min-w-0 flex-1 flex-col gap-1 ${last ? "" : "pb-[22px]"}`}>
                       <p className="text-[13px] text-muted">{timeAgo(s.when, now)}</p>
-                      <h3 className="text-[17px] leading-[1.25]">{s.title}</h3>
+                      <h3 className="text-[17px] leading-[1.25]">
+                        {url ? (
+                          // It covers the whole step.
+                          <a href={url} target="_blank" rel="noopener noreferrer" className="flex items-start justify-between gap-3 underline-offset-[3px] group-hover:underline after:absolute after:inset-0">
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{s.title}</span>
+                            <span className="text-muted">
+                              <Icon name="out" size={20} />
+                            </span>
+                            <span className="sr-only">(opens in a new tab)</span>
+                          </a>
+                        ) : (
+                          s.title
+                        )}
+                      </h3>
                       {s.text && <p className="text-[15px] leading-[1.45] text-muted">{s.text}</p>}
                       <p className="text-sm text-muted">{s.sources.map((a) => outletName(a.outlet)).join(", ")}</p>
                     </div>

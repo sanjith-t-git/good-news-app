@@ -12,7 +12,7 @@ import { Art } from "./art";
 import { FollowCount } from "./follow-count";
 import { Icon } from "./icons";
 import { HoverArt } from "./living";
-import { Completed, StoryAction } from "./story-action";
+import { StandingTag, StoryAction } from "./story-action";
 
 export function Meta({ story, extra, short = false }: { story: Pick<Story, "country" | "category">; extra?: string | null; short?: boolean }) {
   const { name, flag } = placeName(story.country);
@@ -26,15 +26,21 @@ export function Meta({ story, extra, short = false }: { story: Pick<Story, "coun
       ) : (
         <Icon name="globe" size={17} />
       )}
-      <span>{[name, topic, extra].filter(Boolean).join(" · ")}</span>
+      <span>{[name, topic, extra?.replaceAll(" ", "\u00a0")].filter(Boolean).join(" · ")}</span>
     </p>
   );
 }
 
-/** A completed story says so. Any other says how many follow it, or when something last happened. */
-function Activity({ story, now }: { story: Card; now: number }) {
-  if (isCompleted(story)) return <Completed />;
-  return <FollowCount id={story.id} known={story.followers} otherwise={timeAgo(story.at, now)} className="text-[13px] leading-[1.35] text-muted" />;
+/** Where the story stands. Whoever has just followed it reads there how many others do. */
+function Activity({ story }: { story: Card }) {
+  return (
+    <FollowCount
+      id={story.id}
+      known={story.followers}
+      otherwise={<StandingTag story={story} following={story.followers} />}
+      className="text-[13px] leading-[1.35] text-muted"
+    />
+  );
 }
 
 /** Whether this is the story that stands open beside the list. */
@@ -56,7 +62,7 @@ export function HeroCard({ story, now }: { story: Card; now: number }) {
     <article ref={seen} data-open={open || undefined} className="card story-card story-lead">
       <CardArt name={story.picture} className="art-hero" eager />
       <div className="story-words">
-        <Meta story={story} />
+        <Meta story={story} extra={timeAgo(story.at, now, true)} />
         <h2>
           <Link href={`/story/${story.id}`} aria-current={open || undefined} className="after:absolute after:inset-0">
             {story.title}
@@ -64,7 +70,7 @@ export function HeroCard({ story, now }: { story: Card; now: number }) {
         </h2>
         {story.text && <p className="story-text">{story.text}</p>}
         <div className="story-foot">
-          <Activity story={story} now={now} />
+          <Activity story={story} />
           <StoryAction story={story} lead />
         </div>
       </div>
@@ -83,12 +89,12 @@ export function SmallCard({ story, now }: { story: Card; now: number }) {
         </Link>
       </h2>
       <div className="story-meta">
-        <Meta story={story} short />
+        <Meta story={story} short extra={timeAgo(story.at, now, true)} />
       </div>
       <CardArt name={story.picture} className="art-thumb" />
       {story.text && <p className="story-text">{story.text}</p>}
       <div className="story-foot">
-        <Activity story={story} now={now} />
+        <Activity story={story} />
         <StoryAction story={story} />
       </div>
     </article>

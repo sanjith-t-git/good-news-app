@@ -438,7 +438,7 @@
   }
   .story-small {
     display: grid;
-    grid-template: "title art" auto "meta art" 1fr "text text" auto "foot foot" auto / minmax(0, 1fr) 104px;
+    grid-template: "meta meta" auto "title art" 1fr "text text" auto "foot foot" auto / minmax(0, 1fr) 104px;
     padding: 14px;
     column-gap: 13px;
     & > h2 {
@@ -448,7 +448,7 @@
     }
     & > .story-meta {
       grid-area: meta;
-      margin-top: 8px;
+      margin-bottom: 9px;
     }
     & > .art {
       grid-area: art;
@@ -515,7 +515,7 @@
       }
       .story-small > .story-meta {
         order: -1;
-        margin-top: 14px;
+        margin: 14px 0 0;
       }
       .story-small > h2 {
         margin-top: 7px;
