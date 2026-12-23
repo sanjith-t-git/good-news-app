@@ -44,7 +44,7 @@ jobs:
           path: .cache/fastembed
           key: fastembed-${{ hashFiles('pipeline/models/embed.py') }}
       # Exact versions with their fingerprints, because this job holds the database key.
-      - run: pip install --require-hashes --only-binary :all: -r requirements.txt
+      - run: "pip install --require-hashes --only-binary :all: -r requirements.txt"
       - run: python -m pipeline.jobs.run --max-files "$MAX_FILES" --max-minutes 10
         env:
           MAX_FILES: ${{ inputs.max_files || '48' }}

@@ -25,7 +25,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       # The versions the live jobs use, then the tools for tests.
-      - run: pip install --require-hashes --only-binary :all: -r requirements.txt
+      - run: "pip install --require-hashes --only-binary :all: -r requirements.txt"
       - run: pip install -e ".[dev]"
       - run: pip check
       - run: ruff check .
