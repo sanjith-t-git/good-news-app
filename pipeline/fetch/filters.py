@@ -238,7 +238,9 @@ def story_country(
     Maryland under Syria. So a country other than the outlet's own needs better evidence. Either
     the headline names it, or the summary names it and it is mentioned at least twice, or the text
     points to it and it is mentioned clearly. Otherwise the story is filed under the outlet's home
-    country. Outlets without a known home use the most mentioned country.
+    country. For an outlet without a known home nothing says which mentions are mistakes, so the
+    country stays open unless the text or a great many mentions back it. American places are
+    recognized reliably and need no backing. The reviewer settles the rest when reading the article.
     """
     home = outlet_country(outlet)
     text = f"{title} {description or ''}"
@@ -246,13 +248,18 @@ def story_country(
     if not country_counts:
         return home
     top = most_mentioned(country_counts, home)
-    if home is None or top == home:
+    if top == home:
         return top
     for part, needed in ((title, 1), (description, 2)):
         named = {c: country_counts.get(c, 0) for c in named_countries(part)}
         named = {c: n for c, n in named.items() if n >= needed}
         if named:
             return most_mentioned(named, home)
+    if home is None:
+        backed = top in named_countries(text) | hinted_countries(text)
+        return (
+            top if top == "US" or backed or country_counts[top] >= OVERWHELMING_MENTIONS else None
+        )
     n, own = country_counts[top], country_counts.get(home, 0)
     if n >= CLEAR_MENTIONS and top in hinted_countries(text):
         return top

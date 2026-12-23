@@ -35,6 +35,15 @@ const queue = async () =>
 const write = async (id: number, text: string | null) =>
   (await asReviewer<{ ok: boolean }>(`select public.reviewer_set_context($1, $2, $3) as ok`, [TOKEN, id, text]))
     .rows[0].ok;
+const place = async (id: number, country: string | null, region: string | null, token = TOKEN) =>
+  (
+    await asReviewer<{ ok: boolean }>(`select public.reviewer_set_country($1, $2, $3, $4) as ok`, [
+      token,
+      id,
+      country,
+      region,
+    ])
+  ).rows[0].ok;
 const saved = async (id: number) =>
   (await db.query<{ context: string | null }>(`select context from public.stories where id = $1`, [id])).rows[0]
     .context;
@@ -81,6 +90,31 @@ describe("the story so far", () => {
     await db.query(`update public.articles set feel_good_score = 0.86 where story_id = $1`, [id]);
     expect(await queue()).toContain(id);
     await db.query(`delete from public.stories where id = $1`, [id]);
+  });
+
+  it("lets the country be set while a story waits, and only then", async () => {
+    const at = async (id: number) =>
+      (await db.query(`select country, region from public.stories where id = $1`, [id])).rows[0];
+    expect(await place(warmer, "DE", "europe")).toBe(true);
+    const shown = await asReviewer<{ q: { country: string } }>(
+      `select q from public.reviewer_context_queue($1, 1) q`,
+      [TOKEN],
+    );
+    expect(shown.rows[0].q.country).toBe("DE");
+    expect(await place(warmer, null, null)).toBe(true);
+    expect(await at(warmer)).toEqual({ country: null, region: null });
+    expect(await place(warmer, "US", "north_america")).toBe(true);
+
+    await expect(place(warmer, "US", null)).rejects.toThrow(/needs its region/);
+    await expect(place(warmer, "Germany", "europe")).rejects.toThrow(/country_code/);
+    await expect(place(warmer, "DE", "europe", "x".repeat(40))).rejects.toThrow(/invalid reviewer token/);
+    expect(await at(warmer)).toEqual({ country: "US", region: "north_america" });
+
+    await db.exec("begin");
+    await write(warmer, TEXT);
+    expect(await place(warmer, "DE", "europe")).toBe(false);
+    expect(await at(warmer)).toEqual({ country: "US", region: "north_america" });
+    await db.exec("rollback");
   });
 
   it("saves a text once", async () => {
@@ -140,7 +174,7 @@ describe("the story so far", () => {
 
   it("stays closed to visitors, who can still read the text", async () => {
     for (const role of ["anon", "authenticated"] as const) {
-      for (const sql of [`select * from public.context_queue(5)`, `select public.set_context(1, null)`])
+      for (const sql of [`select * from public.context_queue(5)`, `select public.set_context(1, null)`, `select public.set_country(1, null, null)`])
         await expect(as(db, role, null, () => db.query(sql))).rejects.toThrow(/permission denied/);
       const res = await as(db, role, null, () =>
         db.query<{ context: string }>(`select context from public.stories where id = $1`, [warmer]),

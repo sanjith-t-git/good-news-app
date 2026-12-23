@@ -38,10 +38,12 @@ Science and health picks, checked after updates: likely advances, health and med
     python -m pipeline.jobs.review_queue skip ID --note "Product launch"
 
 Story texts, written last: stories waiting for "The story so far" on their page. The text comes
-from standard input, so that the shell leaves amounts like $5,000 alone.
+from standard input, so that the shell leaves amounts like $5,000 alone. The country the story
+happens in is saved with it, as a two-letter code, "none" when it belongs to no single country, or
+"unsure" to leave the pipeline's choice as it is.
 
     python -m pipeline.jobs.review_queue texts [--limit 20]
-    python -m pipeline.jobs.review_queue write STORY_ID <<'END_OF_TEXT'
+    python -m pipeline.jobs.review_queue write STORY_ID --country US <<'END_OF_TEXT'
     python -m pipeline.jobs.review_queue notext STORY_ID
 
 Access: with REVIEWER_TOKEN set (plus SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY) it uses the
@@ -58,6 +60,7 @@ import sys
 
 from pipeline.config import load_settings
 from pipeline.db import Supabase
+from pipeline.fetch.countries import ISO_REGION
 
 NOTE_MAX = 300
 KINDS = {"health": "health_medicine", "science": "science_space"}
@@ -67,6 +70,23 @@ def tidy(text: str) -> str:
     """Paragraphs split by one blank line, each on a single line."""
     parts = re.split(r"\n\s*\n", text.replace("\r\n", "\n"))
     return "\n\n".join(p for p in (" ".join(part.split()) for part in parts) if p)
+
+
+UNSURE = "UNSURE"
+
+
+def country_code(value: str) -> str | None:
+    code = value.strip().upper()
+    if code == UNSURE:
+        return UNSURE
+    if code == "NONE":
+        return None
+    code = {"UK": "GB"}.get(code, code)
+    if code not in ISO_REGION:
+        raise argparse.ArgumentTypeError(
+            f"{value!r} is not a two-letter country code, 'none' or 'unsure'"
+        )
+    return code
 
 
 class Queue:
@@ -146,6 +166,12 @@ def main(argv: list[str] | None = None) -> int:
     tx.add_argument("--limit", type=int, default=20)
     wr = sub.add_parser("write", help="save a story's text, read from standard input")
     wr.add_argument("story_id", type=int)
+    wr.add_argument(
+        "--country",
+        type=country_code,
+        required=True,
+        help="where the story happens: a two-letter code such as US or GB, none or unsure",
+    )
     nt = sub.add_parser("notext", help="leave a story without a new text")
     nt.add_argument("story_id", type=int)
     for name in ("approve", "reject"):
@@ -215,6 +241,14 @@ def main(argv: list[str] | None = None) -> int:
         text = tidy(sys.stdin.read()) if args.command == "write" else None
         if text == "":
             raise SystemExit("no text on standard input")
+        if text and args.country != UNSURE:
+            # First, because a story with its text saved no longer waits and cannot change.
+            q.call(
+                "set_country",
+                p_story_id=args.story_id,
+                p_country=args.country,
+                p_region=ISO_REGION[args.country] if args.country else None,
+            )
         ok = q.call("set_context", p_story_id=args.story_id, p_text=text)
         done = "text saved" if text else "passed over"
         print(f"story {args.story_id} {done if ok else 'is not waiting for a text'}")

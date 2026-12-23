@@ -141,6 +141,17 @@ def test_outlets_that_report_on_everywhere_have_no_home():
     assert filters.story_country({"US": 2}, "finanznachrichten.de", "Employees volunteer") == "US"
 
 
+def test_an_unknown_outlets_story_needs_more_than_a_mention():
+    country = filters.story_country
+    local, wire = "whidbeynewstimes.com", "finanznachrichten.de"
+    assert filters.outlet_country(local) is None
+    assert country({"DE": 2}, local, "Oak Harbor boy faces long wait for a new heart") is None
+    assert country({"US": 1}, local, "Oak Harbor boy faces long wait for a new heart") == "US"
+    assert country({"JP": 2}, wire, "Japanese office building shifts solar to winter") == "JP"
+    assert country({"CN": 1, "PE": 1}, wire, "Peru uncovers 677 live tarantulas") == "PE"
+    assert country({"QA": 21}, wire, "Municipality opens a beach for women") == "QA"
+
+
 def test_sponsored_posts_are_recognized_by_their_label():
     ad = filters.is_sponsored
     assert ad("Pet of the Week: Meet Cocoa!", "SPONSORED: Cocoa, 5, is in foster care.")

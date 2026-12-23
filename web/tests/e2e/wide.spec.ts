@@ -208,6 +208,7 @@ test.describe("a laptop", () => {
   test("the stories stay until the next ones are here", async ({ page }) => {
     await page.goto("/");
     const feed = page.locator(".sorted.feed");
+    await expect(feed.getByRole("article").first()).toBeVisible();
     const before = await feed.getByRole("article").count();
     let letGo = () => {};
     const held = new Promise<void>((go) => (letGo = go));

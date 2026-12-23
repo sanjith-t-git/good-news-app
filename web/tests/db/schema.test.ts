@@ -71,6 +71,7 @@ describe("schema", () => {
       { role: "anon", fn: "reviewer_queue" },
       { role: "anon", fn: "reviewer_science_queue" },
       { role: "anon", fn: "reviewer_set_context" },
+      { role: "anon", fn: "reviewer_set_country" },
       { role: "anon", fn: "reviewer_set_outlook" },
       { role: "anon", fn: "reviewer_split_article" },
       { role: "anon", fn: "save_push_device" },
