@@ -252,12 +252,12 @@ function sentenceEnd(t: string): number | null {
   return null;
 }
 
-/** The first whole sentence of the article's own preview text. Never part of one: a story
+/** The first whole sentence of the article's own preview text. The database picks it by the same
+ * rules (first_sentence), so a change here needs one there. Never part of a sentence: a story
  * without a whole sentence shows its headline alone until it has a summary. */
 export function blurb(text: string | null, title: string): string | null {
   if (!text) return null;
-  const t = withoutEcho(text.trim(), title)
-    .replace(/\s+/g, " ")
+  const t = withoutEcho(text.replace(/\s+/g, " ").trim(), title)
     .replace(/^[A-Z][\w .,'’]{1,40}(\([A-Z0-9 ./-]{2,20}\))? ?[–—-]{1,2} (?=[A-Z])/, "")
     .trim();
   if (t.length < 20 || words(title).includes(words(t))) return null;

@@ -23,6 +23,7 @@ import requests
 from pipeline.fetch.gdelt import USER_AGENT
 
 MAX_BYTES = 300_000
+MAX_ROBOTS_BYTES = 500_000
 TIMEOUT = (4, 6)  # connect, read
 MAX_DESCRIPTION = 400
 _TAG = re.compile(r"<[^>]*>?")
@@ -67,6 +68,16 @@ def extract_description(page: str) -> str | None:
     return desc
 
 
+def _start_of(response: requests.Response, most: int) -> str:
+    """The first part of an answer, so that an endless one can't fill the memory."""
+    found = b""
+    for chunk in response.iter_content(16_384):
+        found += chunk
+        if len(found) >= most:
+            break
+    return found[:most].decode("utf-8", errors="replace")
+
+
 class PreviewFetcher:
     def __init__(self, per_outlet_limit: int = 20, workers: int = 16) -> None:
         self.per_outlet_limit = per_outlet_limit
@@ -98,13 +109,14 @@ class PreviewFetcher:
         if not known:
             rp = RobotFileParser()
             try:
-                r = self._session().get(origin + "/robots.txt", timeout=TIMEOUT)
-                if r.status_code in (401, 403):
-                    rp = None  # robots.txt itself refused: treat the site as off limits
-                elif r.status_code >= 400:
-                    rp.parse([])
-                else:
-                    rp.parse(r.text.splitlines())
+                url_robots = origin + "/robots.txt"
+                with self._session().get(url_robots, timeout=TIMEOUT, stream=True) as r:
+                    if r.status_code in (401, 403):
+                        rp = None  # robots.txt itself refused: treat the site as off limits
+                    elif r.status_code >= 400:
+                        rp.parse([])
+                    else:
+                        rp.parse(_start_of(r, MAX_ROBOTS_BYTES).splitlines())
             except requests.RequestException:
                 rp.parse([])
             with self._lock:

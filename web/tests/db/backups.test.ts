@@ -47,8 +47,8 @@ beforeAll(async () => {
     ]);
     await db.query(`select public.merge_moments('[{"id":"bbbbbbbb-0000-4000-8000-000000000000","at":"2026-12-20T11:00:00Z","removed":true}]')`);
     await db.query(`update public.profiles set theme = 'dark', sounds = false, settings_at = now()`);
-    await db.query(`insert into public.push_subscriptions (endpoint, keys) values ('https://push.example/a', '{"p256dh":"k","auth":"s"}')`);
   });
+  await db.query(`insert into public.push_subscriptions (user_id, endpoint, keys) values ($1, 'https://push.example/a', '{"p256dh":"k","auth":"s"}')`, [ada]);
   await as(db, "authenticated", ben, () => db.query(`select public.merge_follows(array[${one}]::bigint[])`));
   await db.exec(`
     insert into public.questions (story_id, text, yes_rule, no_rule, deciding_source, lock_at, deadline)

@@ -76,10 +76,31 @@ describe("who may do what", () => {
     await expect(save("k", { key: "short" })).rejects.toThrow(/check constraint/);
   });
   it("stops a flood of made-up devices", async () => {
-    await db.query(`insert into public.push_devices (endpoint, p256dh, auth) select $1 || n, $2, $3 from generate_series(1, 500) n`, [at("f"), KEY, SECRET]);
+    const flood = (from: number, to: number, age: string, who: string | null = null) =>
+      db.query(`insert into public.push_devices (user_id, endpoint, p256dh, auth, created_at) select $6, $1 || n, $2, $3, now() - $7::interval from generate_series($4::int, $5::int) n`, [at("f"), KEY, SECRET, from, to, who, age]);
+    const user = await createUser(db);
+    await flood(1, 200, "1 minute");
     await expect(save("new")).rejects.toThrow(/too many/);
     await save("f1"); // one that is already known still gets through
+    await save("mine", { who: user }); // and so does someone who is signed in
+    await flood(201, 15_000, "2 days");
+    await db.exec(`update public.push_devices set created_at = now() - interval '2 days'`);
+    await expect(save("new")).rejects.toThrow(/too many/);
+    await save("mine2", { who: user });
+    await flood(15_001, 20_000, "2 days", await createUser(db));
+    await expect(save("mine3", { who: user })).rejects.toThrow(/too many/);
     await expect(save("f1", { stories: Array.from({ length: 201 }, (_, i) => i) })).rejects.toThrow(/200/);
+  });
+  it("keeps the ten latest devices of an account", async () => {
+    const [user, other] = [await createUser(db), await createUser(db)];
+    await save("other", { who: other });
+    for (let i = 0; i < 12; i++) {
+      await save(`d${i}`, { who: user });
+      await db.query(`update public.push_devices set seen_at = now() - interval '1 day' + $2 * interval '1 minute' where endpoint = $1`, [at(`d${i}`), i]);
+    }
+    const left = (await db.query<{ endpoint: string }>(`select endpoint from public.push_devices where user_id = $1 order by seen_at`, [user])).rows;
+    expect(left.map((r) => r.endpoint)).toEqual(Array.from({ length: 10 }, (_, i) => at(`d${i + 2}`)));
+    expect(await count("push_devices")).toBe(11);
   });
   it("ties a device to the account while signed in, and goes with it", async () => {
     const user = await createUser(db);

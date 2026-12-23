@@ -82,6 +82,8 @@ python3 -m venv .venv
 .venv/bin/python -m pipeline.jobs.make_admin      # let an account open the numbers page (/numbers)
 ```
 
+The live jobs install the exact versions in `requirements.txt`, checked by their hashes. Its first lines say how to renew it.
+
 The database tests run every migration in an in-memory Postgres ([PGlite](https://pglite.dev) with pgvector), so they need neither Docker nor a live Supabase project.
 
 Secrets never go in the repository. Copy `.env.example` to `.env` (pipeline) and `web/.env.example` to `web/.env.local` (web app).

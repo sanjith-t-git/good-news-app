@@ -15,7 +15,7 @@ beforeAll(async () => {
   await db.query(`update public.profiles set is_admin = true where user_id = $1`, [admin]);
   today = (await db.query<{ d: string }>(`select public.site_day()::text as d`)).rows[0].d;
 }, 60_000);
-beforeEach(() => db.exec(`delete from public.visit_days; delete from public.visit_sources; delete from public.use_days; delete from public.follows; delete from public.stories;`));
+beforeEach(() => db.exec(`delete from public.visit_days; delete from public.visit_sources; delete from public.use_days; delete from public.follow_days; delete from public.follows; delete from public.stories;`));
 
 const call = (sql: string, args: unknown[] = [], role: Role = "anon", who: string | null = null) => as(db, role, who, () => db.query(sql, args));
 const visit = (age: number | null, gap: number | null, source: string | null = null) => call(`select public.count_visit($1, $2, $3)`, [age, gap, source]);
@@ -149,15 +149,34 @@ describe("followers", () => {
     expect(await others(999_999)).toBeNull();
   });
 
-  it("never goes below zero, and stops at a limit", async () => {
+  it("never goes below zero, and takes no endless lists", async () => {
     const a = await createStory(db);
     await follows([], [a]);
     expect(await others(a)).toBe(0);
     await expect(follows(null, [a])).rejects.toThrow(/400/);
     await expect(follows(Array.from({ length: 401 }, (_, i) => i), [])).rejects.toThrow(/400/);
-    await db.exec(`update public.use_days set uses = 20000`);
-    await follows([a], []);
+    await follows([a, a], [a]); // on and off at once says nothing
     expect(await others(a)).toBe(0);
+  });
+
+  it("moves one story's count only so far in a day", async () => {
+    const [a, b] = [await createStory(db), await createStory(db)];
+    for (let i = 0; i < 105; i++) await follows([a], []);
+    expect(await others(a)).toBe(100);
+    await follows([a, b], []); // another story still counts
+    expect([await others(a), await others(b)]).toEqual([100, 1]);
+    for (let i = 0; i < 15; i++) await follows([], [a]);
+    expect(await others(a)).toBe(90);
+    // The next day, and for a story that many follow already.
+    await db.exec(`update public.follow_days set day = day - 1; update public.stories set device_follower_count = 1000 where id = ${a}`);
+    await follows([a], []);
+    expect(await rows(`select day = public.site_day() as now, most_ups, most_downs from public.follow_days where story_id = ${a} order by day`)).toEqual([
+      { now: false, most_ups: 100, most_downs: 10 },
+      { now: true, most_ups: 500, most_downs: 250 },
+    ]);
+    await db.exec(`update public.follow_days set day = day - 2`);
+    await follows([b], []);
+    expect(await rows(`select story_id from public.follow_days`)).toEqual([{ story_id: b }]);
   });
 
   it("keeps a story's count when a list has empty places in it", async () => {

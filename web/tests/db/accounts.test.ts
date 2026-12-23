@@ -264,8 +264,8 @@ describe("two accounts", () => {
   });
 
   it("deleting an account erases all of it, and nothing of anyone else's", async () => {
-    await asUser(alice, `insert into public.push_subscriptions (endpoint, keys) values ('https://push.example/a', '{"p256dh":"k","auth":"s"}')`);
-    await asUser(alice, `insert into public.events (type) values ('app_open')`);
+    await db.query(`insert into public.push_subscriptions (user_id, endpoint, keys) values ($1, 'https://push.example/a', '{"p256dh":"k","auth":"s"}')`, [alice]);
+    await db.query(`insert into public.events (user_id, type) values ($1, 'app_open')`, [alice]);
     for (const id of [alice, bob]) {
       await db.query(`insert into auth.audit_log_entries (payload) values ($1)`, [JSON.stringify({ actor_id: id })]);
     }

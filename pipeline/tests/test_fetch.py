@@ -187,3 +187,45 @@ def test_extract_description_strips_markup():
     assert previews.extract_description(page) == (
         "A local nonprofit fulfilled wish lists for children Read more"
     )
+
+
+class FakeAnswer:
+    """An answer that never ends, or a short one."""
+
+    def __init__(self, first: bytes, *, endless: bool = False, status: int = 200) -> None:
+        self.status_code, self.first, self.endless, self.given = status, first, endless, 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return None
+
+    def iter_content(self, size: int):
+        yield self.first
+        while self.endless:
+            self.given += size
+            yield b"#" * size
+
+
+def allowed(monkeypatch, answer: FakeAnswer) -> bool:
+    fetcher = previews.PreviewFetcher()
+
+    class Session:
+        def get(self, url, **options):
+            assert url == "https://a.org/robots.txt" and options["stream"]
+            return answer
+
+    monkeypatch.setattr(fetcher, "_session", Session)
+    return fetcher._allowed("https://a.org/private/1")
+
+
+def test_robots_file_is_respected_and_never_read_without_end(monkeypatch):
+    rules = b"User-agent: *\nDisallow: /private\n"
+    assert not allowed(monkeypatch, FakeAnswer(rules))
+    assert allowed(monkeypatch, FakeAnswer(b"User-agent: *\nDisallow: /other\n"))
+    assert allowed(monkeypatch, FakeAnswer(rules, status=404))
+    assert not allowed(monkeypatch, FakeAnswer(b"", status=403))
+    endless = FakeAnswer(rules, endless=True)
+    assert not allowed(monkeypatch, endless)
+    assert endless.given <= previews.MAX_ROBOTS_BYTES + 16_384

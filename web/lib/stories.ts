@@ -67,8 +67,10 @@ export type Feed = {
   now: number;
 };
 
-const ARTICLE = "id,url,title,outlet,description,published_at,feel_good_score";
-const STORY = `id,title,description,category,country,region,status,complete,watch_for,follower_count,device_follower_count,first_seen_at,last_update_at,articles(${ARTICLE})`;
+/** Of the outlets' own words, visitors may read one sentence. The database keeps the rest to itself. */
+const WORDS = "description:opening";
+const ARTICLE = `id,url,title,outlet,${WORDS},published_at,feel_good_score`;
+const STORY = `id,title,${WORDS},category,country,region,status,complete,watch_for,follower_count,device_follower_count,first_seen_at,last_update_at,articles(${ARTICLE})`;
 /** What putting stories in order needs. Every story is read for that, so it leaves out the texts. */
 const LISTED = "id,title,category,country,region,status,complete,first_seen_at,last_update_at,articles(outlet,feel_good_score)";
 export type Listed = Pick<
@@ -145,6 +147,10 @@ async function read<T>(params: Record<string, string>): Promise<T[]> {
     headers: { apikey: key },
     signal: AbortSignal.timeout(8000),
   });
+  // Until the migration "tighter_limits" has run, the database doesn't know that column yet.
+  if (res.status === 400 && params.select.includes(WORDS)) {
+    return read({ ...params, select: params.select.replaceAll(WORDS, "description") });
+  }
   if (!res.ok) throw new Error(`The story database answered ${res.status}.`);
   return res.json();
 }

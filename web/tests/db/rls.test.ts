@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { as, createStory, createUser, freshDatabase } from "./harness";
@@ -47,6 +49,34 @@ describe("public content", () => {
       (await db.query<{ title: string }>(`select title from public.articles`)).rows.map((r) => r.title),
     );
     expect(titles).toEqual(["In a story"]);
+  });
+
+  it("gives away one sentence of an outlet's text, and none of the pipeline's own notes", async () => {
+    const text = "Volunteers opened a free clinic in Kisumu on Monday. It has ten beds. It will be open every day.";
+    await db.query(`update public.stories set description = $2 where id = $1`, [openStory, text]);
+    await db.query(`update public.articles set description = $1 where url = 'https://news.example/1'`, [text]);
+    for (const role of ["anon", "authenticated"] as const) {
+      const who = role === "anon" ? null : alice;
+      for (const [table, column] of [["stories", "description"], ["stories", "resolution_score"], ["stories", "*"], ["articles", "description"], ["articles", "good_news_score"], ["articles", "*"]]) {
+        await expect(as(db, role, who, () => db.query(`select ${column} from public.${table}`)), `${role}: ${table}.${column}`).rejects.toThrow(PERMISSION);
+      }
+      for (const sql of [`select opening from public.stories where id = ${openStory}`, `select opening from public.articles`]) {
+        expect((await as(db, role, who, () => db.query(sql))).rows).toEqual([{ opening: "Volunteers opened a free clinic in Kisumu on Monday." }]);
+      }
+    }
+  });
+
+  it("can give the site every column it asks for", async () => {
+    const asked = readFileSync(join(import.meta.dirname, "..", "..", "lib", "stories.ts"), "utf8");
+    const [, article] = asked.match(/const ARTICLE = `(.*)`/)!;
+    const [, story] = asked.match(/const STORY = `(.*),articles\(/)!;
+    const [, listed] = asked.match(/const LISTED = "(.*),articles\(/)!;
+    const columns = (list: string) => list.replace("${WORDS}", "opening");
+    for (const sql of [
+      `select ${columns(article)}, story_id from public.articles`,
+      `select ${columns(story)}, context from public.stories`,
+      `select ${listed} from public.stories`,
+    ]) expect((await as(db, "anon", null, () => db.query(sql))).rows.length, sql).toBeGreaterThan(0);
   });
 
   it("shows only approved support links", async () => {
@@ -141,10 +171,16 @@ describe("follows", () => {
 describe("profiles", () => {
   it("lets users change their own settings", async () => {
     await as(db, "authenticated", alice, () =>
-      db.query(`update public.profiles set time_zone = 'Asia/Kolkata', max_per_day = 2`),
+      db.query(`update public.profiles set theme = 'dark', sounds = false`),
     );
-    const res = await db.query<{ time_zone: string }>(`select time_zone from public.profiles where user_id = $1`, [alice]);
-    expect(res.rows[0].time_zone).toBe("Asia/Kolkata");
+    const res = await db.query<{ theme: string }>(`select theme from public.profiles where user_id = $1`, [alice]);
+    expect(res.rows[0].theme).toBe("dark");
+  });
+
+  it("lets them change nothing the site has no use for", async () => {
+    for (const set of ["interest_categories = array_fill('community'::public.story_category, array[200000])", "display_name = 'x'", "time_zone = 'UTC'", "max_per_day = 2"]) {
+      await expect(as(db, "authenticated", alice, () => db.query(`update public.profiles set ${set}`)), set).rejects.toThrow(PERMISSION);
+    }
   });
 
   it("never lets users make themselves admin", async () => {
@@ -276,38 +312,19 @@ describe("passport", () => {
   });
 });
 
-describe("push subscriptions", () => {
-  it("lets users add and see only their own devices", async () => {
-    await as(db, "authenticated", alice, () =>
-      db.query(`insert into public.push_subscriptions (endpoint, keys) values ($1, $2)`, [
-        "https://push.example/abc",
-        JSON.stringify({ p256dh: "key", auth: "secret" }),
-      ]),
-    );
-    expect(await as(db, "authenticated", alice, () => count(`select * from public.push_subscriptions`))).toBe(1);
-    expect(await as(db, "authenticated", bob, () => count(`select * from public.push_subscriptions`))).toBe(0);
-  });
-});
-
-describe("events", () => {
-  it("lets users log their own app events but not read them back", async () => {
-    await as(db, "authenticated", alice, () =>
-      db.query(`insert into public.events (type, story_id) values ('story_view', $1)`, [openStory]),
-    );
-    await expect(as(db, "authenticated", alice, () => db.query(`select * from public.events`))).rejects.toThrow(
-      PERMISSION,
-    );
-  });
-
-  it("refuses events that only the server records, and events for other users", async () => {
-    await expect(
-      as(db, "authenticated", alice, () => db.query(`insert into public.events (type) values ('notification_sent')`)),
-    ).rejects.toThrow(PERMISSION);
-    await expect(
-      as(db, "authenticated", alice, () =>
-        db.query(`insert into public.events (user_id, type) values ($1, 'app_open')`, [bob]),
-      ),
-    ).rejects.toThrow(PERMISSION);
+describe("tables the site never came to use", () => {
+  it("let nobody add, read or delete anything", async () => {
+    for (const role of ["anon", "authenticated"] as const) {
+      for (const sql of [
+        `insert into public.events (type) values ('app_open')`,
+        `select * from public.events`,
+        `insert into public.push_subscriptions (endpoint, keys) values ('https://push.example/a', '{"p256dh":"k","auth":"s"}')`,
+        `select * from public.push_subscriptions`,
+        `delete from public.push_subscriptions`,
+      ]) {
+        await expect(as(db, role, role === "anon" ? null : alice, () => db.query(sql)), `${role}: ${sql}`).rejects.toThrow(PERMISSION);
+      }
+    }
   });
 });
 
@@ -316,6 +333,7 @@ describe("service role", () => {
     await as(db, "service_role", null, async () => {
       await db.query(`insert into public.pipeline_state (key, value) values ('last_gdelt_file', '20261218011500')`);
       await db.query(`update public.stories set status = 'developing' where id = $1`, [closedStory]);
+      await db.query(`insert into public.events (type) values ('notification_sent')`);
       expect(await count(`select * from public.events`)).toBeGreaterThan(0);
     });
   });
@@ -350,9 +368,9 @@ describe("account deletion", () => {
     const carol = await createUser(db);
     await as(db, "authenticated", carol, async () => {
       await db.query(`insert into public.follows (story_id) values ($1)`, [openStory]);
-      await db.query(`insert into public.events (type) values ('app_open')`);
       await db.query(`select public.merge_stamps(array[$1]::bigint[], array[now()])`, [openStory]);
     });
+    await db.query(`insert into public.events (user_id, type) values ($1, 'app_open')`, [carol]);
     await db.query(`delete from auth.users where id = $1`, [carol]);
     for (const table of ["profiles", "follows", "events", "passport_stamps"]) {
       expect(await count(`select * from public.${table} where user_id = $1`, [carol]), table).toBe(0);
