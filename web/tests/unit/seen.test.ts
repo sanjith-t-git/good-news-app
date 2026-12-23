@@ -21,7 +21,7 @@ describe("a reader's order", () => {
 
 describe("laying out cards", () => {
   const card = (id: number) => ({ id }) as Card;
-  const feed: Feed = { cards: [card(1), card(2)], order: [1, 2, 3, 4], traits: {}, total: 4, newest: 4, now: 0 };
+  const feed: Feed = { cards: [card(1), card(2)], order: [1, 2, 3, 4], traits: {}, total: 4, now: 0 };
   const ids = (cards: Card[]) => cards.map((c) => c.id);
 
   it("stops at the first card that still has to be fetched", () => {

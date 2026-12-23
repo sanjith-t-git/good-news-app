@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import { Suspense } from "react";
-import { AccountButton } from "@/components/account-button";
+import { BellLink } from "@/components/bell-link";
 import { FilterPicker } from "@/components/filter-picker";
 import { HomeLogo } from "@/components/home-logo";
 import { PageSlide } from "@/components/page-slide";
@@ -43,7 +43,7 @@ export default function ReelsPage() {
         </div>
         <FilterPicker />
         <div className="flex flex-none gap-2">
-          <AccountButton />
+          <BellLink />
           <ViewSwitch view="/reels" />
         </div>
       </div>

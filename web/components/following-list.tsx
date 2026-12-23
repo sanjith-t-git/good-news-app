@@ -210,7 +210,7 @@ export function FollowingList() {
                   {s.title}
                 </Link>
               </h2>
-              <Meta story={s} short extra={timeAgo(s.last_update_at, loaded.now)} />
+              <Meta story={s} short extra={timeAgo(s.at, loaded.now)} />
             </div>
           </div>
           <Track status={s.status} complete={s.complete} />

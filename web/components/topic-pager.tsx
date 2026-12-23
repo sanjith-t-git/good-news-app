@@ -486,9 +486,9 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
               </div>
               {current && (
                 <NewStories
-                  key={`${drawn} ${current.newest}`}
+                  key={`${drawn} ${current.now}`}
                   query={drawn}
-                  newest={current.newest}
+                  shown={current.order}
                   onShow={refreshNow}
                 />
               )}

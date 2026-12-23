@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, belongs, sparing, type Story } from "@/lib/stories";
+import { arrange, belongs, newsTime, sparing, type Story } from "@/lib/stories";
 
 const story = (id: number, at: string, score: number | null): Story => ({
   id,
@@ -47,6 +47,26 @@ describe("the outlets' own words", () => {
   it("are left out when Goody tells the story itself", () => {
     const s = told("A clinic opened after two years of work.");
     expect([s.description, s.articles[0].description]).toEqual([null, null]);
+  });
+});
+
+describe("the time of a story", () => {
+  const article = (id: number, published_at: string | null) => ({ ...story(id, "", 0.9).articles[0], published_at });
+  const saved = "2026-12-23T02:30:00Z";
+  const articles = [article(1, "2026-12-22T21:16:00Z"), article(2, "2026-12-22T18:40:00-05:00"), article(3, null)];
+  it("is when the first article came out, not when it was saved", () => {
+    expect(newsTime({ last_update_at: saved, articles })).toBe("2026-12-22T21:16:00Z");
+    expect(newsTime({ last_update_at: saved, articles, story_updates: [] })).toBe("2026-12-22T21:16:00Z");
+  });
+  it("is that of the latest update once there is one", () => {
+    const story_updates = [
+      { article_ids: [2, 3], created_at: "2026-12-23T02:00:00Z" },
+      { article_ids: [1], created_at: "2026-12-22T23:00:00Z" },
+    ];
+    expect(newsTime({ last_update_at: saved, articles, story_updates })).toBe("2026-12-22T18:40:00-05:00");
+  });
+  it("falls back to when it was saved", () => {
+    expect(newsTime({ last_update_at: saved, articles: [article(1, null)] })).toBe(saved);
   });
 });
 

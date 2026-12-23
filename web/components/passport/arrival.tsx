@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
+import { cameFromHouse } from "@/lib/house-visit";
 import { newsOf } from "@/lib/passport";
 import { placeName } from "@/lib/present";
 import { usePushOffer } from "@/lib/push";
@@ -37,6 +38,7 @@ export function StampArrival() {
               href="/passport"
               onNavigate={() => {
                 play("page");
+                cameFromHouse(); // forgotten: this way leads back to the story
                 openAt(stamp.country, true);
                 closeArrival();
               }}

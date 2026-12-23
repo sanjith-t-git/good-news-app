@@ -157,10 +157,9 @@ test("readers without an account download no sign-in code and send nothing about
   await page.goto("/account");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await page.waitForLoadState("networkidle");
-  // The follow asks how many others follow the story, and it and the settings each ask whether Goody
-  // can notify. Neither says anything about the reader.
+  // The follow asks how many others follow the story, and whether Goody can notify. Neither says anything about the reader.
   const [key, others] = ["push_key", "other_followers"].map((name) => `${DB}/rest/v1/rpc/${name}`);
-  expect(asked.filter((u) => u.startsWith(DB)).sort()).toEqual([others, key, key]);
+  expect(asked.filter((u) => u.startsWith(DB)).sort()).toEqual([others, key]);
 });
 
 test("pages refuse scripts and connections from elsewhere", async ({ page }) => {
@@ -221,24 +220,31 @@ test("the privacy page says how to reach us", async ({ page }) => {
   await expect(page.getByRole("link", { name: "hello@example.com" })).toHaveAttribute("href", "mailto:hello@example.com");
 });
 
-test("the account opens from the top right of Discover only", async ({ page }) => {
-  const button = page.getByRole("link", { name: "Account", exact: true });
-  for (const path of ["/following", "/house"]) {
+test("the account has a tab, and the notifications a bell at the top right of Discover only", async ({ page }) => {
+  const menu = page.getByRole("navigation", { name: "Main" });
+  const bell = page.getByRole("link", { name: "Notifications", exact: true });
+  for (const path of ["/following", "/house", "/account"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(button).toHaveCount(0);
+    await expect(bell).toHaveCount(0);
   }
   for (const path of ["/", "/reels"]) {
     await page.goto(path);
-    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Discover", "Following", "House", "Passport"]);
-    await button.click();
+    await expect(menu.getByRole("link")).toHaveText(["Discover", "Following", "House", "Account"]);
+    await bell.click();
+    await expect(page.getByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
+    // The tab leads back out.
+    await expect(menu.locator("[aria-current=page]")).toHaveText("Discover");
+    await menu.getByRole("link", { name: "Discover" }).click();
+    await expect(page).toHaveURL(path === "/" ? /\/$/ : /\/reels$/);
+    await menu.getByRole("link", { name: "Account" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
   }
   // It sits just left of the view switch, also on a narrow phone, and nothing is squeezed out.
   await page.setViewportSize({ width: 360, height: 740 });
   for (const path of ["/", "/reels?topic=health_medicine&place=KE"]) {
     await page.goto(path);
-    const box = (await button.boundingBox())!;
+    const box = (await bell.boundingBox())!;
     const views = (await page.getByRole("navigation", { name: "View" }).boundingBox())!;
     expect(views.x - (box.x + box.width)).toBe(8);
     expect(views.x + views.width).toBeLessThanOrEqual(344);

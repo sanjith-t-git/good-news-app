@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Feed } from "@/lib/stories";
 
 const EVERY = 3 * 60 * 1000;
 
 /** Checks quietly for stories that arrived after this list was made, and offers to show them. */
-export function NewStories({ query, newest, onShow }: { query: string; newest: number; onShow: () => unknown }) {
+export function NewStories({ query, shown, onShow }: { query: string; shown: number[]; onShow: () => unknown }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -13,7 +14,11 @@ export function NewStories({ query, newest, onShow }: { query: string; newest: n
       if (document.visibilityState !== "visible") return;
       try {
         const res = await fetch(`/api/stories?${query}&show=0`);
-        if (res.ok) setReady((await res.json()).newest > newest);
+        if (!res.ok) return;
+        // Not by the highest number: a story saved earlier can get its text later than others.
+        const known = new Set(shown);
+        const { order }: Feed = await res.json();
+        setReady(order.some((id) => !known.has(id)));
       } catch {
         // Offline: the next check tries again.
       }
@@ -24,7 +29,7 @@ export function NewStories({ query, newest, onShow }: { query: string; newest: n
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [query, newest]);
+  }, [query, shown]);
 
   return (
     <div aria-live="polite" className="flex-none">

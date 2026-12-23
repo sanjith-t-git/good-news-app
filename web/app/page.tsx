@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { AccountButton } from "@/components/account-button";
+import { BellLink } from "@/components/bell-link";
 import { Beside } from "@/components/beside";
 import { FilterPicker } from "@/components/filter-picker";
 import { PageHeader } from "@/components/page-header";
@@ -29,7 +29,7 @@ export default function Discover({ searchParams }: PageProps<"/">) {
               tall
               aside={
                 <div className="flex gap-2">
-                  <AccountButton />
+                  <BellLink />
                   <div className="only-beside">
                     <FilterPicker at="/" />
                   </div>

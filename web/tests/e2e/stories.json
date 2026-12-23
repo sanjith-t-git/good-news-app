@@ -1263,5 +1263,6 @@
   ],
   "story_updates": [],
   "context": null
- }
+ },
+  {"id": 200, "title": "Bakery feeds its whole street", "description": null, "category": "health_medicine", "country": "KE", "region": "africa", "status": "new", "watch_for": "The clinic treating its first patients", "follower_count": 0, "first_seen_at": "2026-12-19T09:30:00+00:00", "last_update_at": "2026-12-19T09:30:00+00:00", "articles": [{"id": 2000, "url": "https://example.org/2000", "title": "Bakery feeds its whole street", "outlet": "example.org", "description": "A bakery gave bread to every house on its street.", "published_at": "2026-12-19T08:00:00+00:00", "feel_good_score": 0.9}], "story_updates": [], "context": null, "waiting": true}
 ]

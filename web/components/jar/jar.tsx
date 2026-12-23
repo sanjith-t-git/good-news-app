@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lookOf } from "@/lib/envelopes";
-import { cameFromHouse } from "@/lib/jar-visit";
+import { cameFromHouse } from "@/lib/house-visit";
 import { addMoment, changeMoment, inJar, longDay, removeMoment, useMoments, type Moment } from "@/lib/moments";
 import { play } from "@/lib/sound";
 import { Icon } from "../icons";

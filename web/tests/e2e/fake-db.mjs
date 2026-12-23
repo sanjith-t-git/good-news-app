@@ -195,6 +195,8 @@ createServer(async (req, res) => {
       rows = rows.filter((s) => wanted.includes(String(s[field])));
     }
   }
+  // Most of these stories have no text, and show all the same. Only one marked as waiting doesn't.
+  if (searchParams.get("context") === "not.is.null") rows = rows.filter((s) => !s.waiting);
   const any = searchParams.get("or"); // (region.in.(asia),country.in.(KE,IE))
   if (any) {
     const parts = [...any.matchAll(/(\w+)\.in\.\(([^)]*)\)/g)].map(([, field, list]) => [field, list.split(",")]);

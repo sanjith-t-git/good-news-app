@@ -1,6 +1,6 @@
 import { isLiving } from "@/lib/living";
 import { kindOf } from "@/lib/mix";
-import { isCompleted, outletName, paragraphs, safeUrl, standingOf, timeAgo } from "@/lib/present";
+import { isCompleted, outletName, paragraphs, safeUrl, standingOf, timeAgo, toldAt } from "@/lib/present";
 import type { Article, StoryPage } from "@/lib/stories";
 import { Art } from "./art";
 import { FollowCount } from "./follow-count";
@@ -25,7 +25,7 @@ function stepsOf(story: StoryPage): Step[] {
       const sources = story.articles.filter((a) => u.article_ids.includes(a.id));
       return {
         key: `u${u.id}`,
-        when: u.created_at,
+        when: toldAt(sources) ?? u.created_at,
         title: u.update_text,
         text: sources[0]?.description ?? null,
         sources,

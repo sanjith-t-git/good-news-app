@@ -1,10 +1,12 @@
 "use client";
 
-// Everything a reader sees about notifications: the question after the first follow, the settings,
-// and the bell that mutes one story.
+// Everything a reader sees about notifications: the question after the first follow, the switch
+// on their page, and the bell that mutes one story.
 
 import { useEffect, useRef, useState } from "react";
 import { useFollows } from "@/lib/follows";
+import { useInstall } from "@/lib/install";
+import { useWide } from "@/lib/layout";
 import { hourName } from "@/lib/present";
 import { closeOffer, setPrefs, toggleMuted, turnOff, turnOn, usePrefs, usePush, usePushOffer, usePushOn } from "@/lib/push";
 import { Icon } from "./icons";
@@ -12,7 +14,6 @@ import { Steps } from "./install";
 
 const WORD_MS = 6000;
 const FAILED = "That didn't work. Check your connection, then try again.";
-const BLOCKED = "Notifications are blocked for Goody. You can allow them in your phone's settings.";
 
 /** Comes up once, after the first follow. */
 export function PushInvite() {
@@ -30,7 +31,7 @@ export function PushInvite() {
   const phone = push === "install";
   const no = () => {
     closeOffer();
-    setWord("No problem. You can turn them on any time in your account settings.");
+    setWord("No problem. You can turn them on any time with the bell on Discover.");
   };
   const yes = async () => {
     if (phone) {
@@ -102,13 +103,51 @@ function Hour({ label, value, onPick }: { label: string; value: number; onPick: 
   );
 }
 
-/** In the settings. Not there at all while the site has nothing to send with. */
-export function NotifyRow() {
+/** How to allow notifications again after a no. The browser doesn't let a site ask twice. */
+function Unblock() {
+  const how = useInstall();
+  const wide = useWide();
+  const steps =
+    how === "installed" && !wide
+      ? ["Open your phone's Settings and find Goody among the apps.", "Tap Notifications and allow them.", "Come back here and turn them on."]
+      : [
+          `${wide ? "Click" : "Tap"} the small icon next to the web address at the top.`,
+          "Open the permissions or site settings, and set Notifications to Allow.",
+          "Come back here and turn them on.",
+        ];
+  return (
+    <ol className="flex flex-col gap-2.5 pb-3.5 text-[15px] leading-[1.45]">
+      {steps.map((s, i) => (
+        <li key={s} className="flex items-start gap-3">
+          <span className="flex size-7 flex-none items-center justify-center rounded-full bg-soft text-sm font-semibold">{i + 1}</span>
+          <span className="pt-0.5">{s}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** On top of the updates. Not there at all while the site has nothing to send with. */
+export function NotifyCard() {
+  const push = usePush();
+  if (push === "loading" || push === "hidden") return null;
+  return (
+    <section aria-label="Alerts on this device" className="card px-4 py-1">
+      <NotifyRow />
+      {push === "blocked" && <Unblock />}
+    </section>
+  );
+}
+
+const ROW = "flex min-h-[68px] w-full items-center gap-3 py-2.5 text-left text-[15px]";
+
+function NotifyRow() {
   const push = usePush();
   const { quiet, most } = usePrefs();
   const sheet = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [waved, setWaved] = useState(false); // closed the browser's question without a yes
   if (push === "loading" || push === "hidden") return null;
 
   const on = push === "on";
@@ -117,27 +156,26 @@ export function NotifyRow() {
     : {
         install: "Your iPhone allows them once Goody is on your home screen.",
         unsupported: "This browser can't show them.",
-        blocked: BLOCKED,
-        off: "Hear when a story you follow moves.",
+        blocked: "You said no to these before, so your browser won't let us ask again. You can allow them yourself:",
+        off: waved ? "They stay off for now. Tap to be asked again." : "Tap, and your browser asks if Goody may send them.",
         on: "Only when a story you follow really moves.",
       }[push];
   const words = (
     <>
       <Icon name="bell" size={22} />
       <span className="flex flex-1 flex-col gap-0.5">
-        Notifications
+        Alerts on this device
         <span id="notify-line" role={failed ? "alert" : undefined} className="text-[13px] leading-[1.4] text-muted">
           {line}
         </span>
       </span>
     </>
   );
-  const row = "flex min-h-[68px] w-full items-center gap-3 border-t-[1.5px] border-line py-2.5 text-left text-[15px]";
-  if (push === "unsupported" || push === "blocked") return <div className={row}>{words}</div>;
+  if (push === "unsupported" || push === "blocked") return <div className={ROW}>{words}</div>;
   if (push === "install") {
     return (
       <>
-        <button type="button" onClick={() => sheet.current?.showModal()} className={row}>
+        <button type="button" onClick={() => sheet.current?.showModal()} className={ROW}>
           {words}
           <span className="-rotate-90">
             <Icon name="down" size={20} />
@@ -152,7 +190,11 @@ export function NotifyRow() {
     setBusy(true);
     setFailed(false);
     if (on) await turnOff();
-    else setFailed((await turnOn().catch(() => "failed")) === "failed");
+    else {
+      const result = await turnOn().catch(() => "failed");
+      setFailed(result === "failed");
+      setWaved(result === "no");
+    }
     setBusy(false);
   };
   return (
@@ -161,12 +203,12 @@ export function NotifyRow() {
         type="button"
         role="switch"
         aria-checked={on}
-        aria-label="Notifications"
+        aria-label="Alerts on this device"
         aria-describedby="notify-line"
         aria-busy={busy}
         disabled={busy}
         onClick={() => void flip()}
-        className={`${row} disabled:opacity-60`}
+        className={`${ROW} disabled:opacity-60`}
       >
         {words}
         <span className={`toggle ${on ? "bg-go" : "bg-line"}`}>

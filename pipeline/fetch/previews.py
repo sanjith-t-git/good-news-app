@@ -1,6 +1,7 @@
-"""Fetch the short description publishers set for link previews.
+"""Fetch the short description publishers set for link previews, and when the article came out.
 
-Only the page head is read (og:description, twitter:description or the meta description).
+Only the page head is read (og:description, twitter:description or the meta description, and the
+publication time set for search engines).
 Full article text is never stored. The fetcher is polite: a plain user agent, short timeouts,
 a cap on pages per outlet per GDELT file, and robots.txt is respected. Any failure returns None and
 the article keeps its title only.
@@ -14,6 +15,7 @@ import re
 import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
@@ -27,10 +29,17 @@ MAX_ROBOTS_BYTES = 500_000
 TIMEOUT = (4, 6)  # connect, read
 MAX_DESCRIPTION = 400
 _TAG = re.compile(r"<[^>]*>?")
+# A full date with a time of day. A date alone would be off by up to a day.
+_TIME = r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d[^\"'<\\]{0,20}"
+_PUBLISHED = (
+    re.compile(rf'"datePublished"\s*:\s*"({_TIME})"'),
+    re.compile(rf'"published_time"\s*:\s*"({_TIME})"'),
+)
 
 
 class _HeadParser(HTMLParser):
     KEYS = ("og:description", "twitter:description", "description")
+    TIME = "article:published_time"
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -40,8 +49,10 @@ class _HeadParser(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "meta":
             a = {k.lower(): (v or "") for k, v in attrs}
-            key = (a.get("property") or a.get("name") or "").lower()
-            if key in self.KEYS and a.get("content") and key not in self.found:
+            key = (a.get("property") or a.get("name") or a.get("itemprop") or "").lower()
+            if key in ("og:article:published_time", "datepublished"):
+                key = self.TIME
+            if key in (*self.KEYS, self.TIME) and a.get("content") and key not in self.found:
                 self.found[key] = a["content"]
         elif tag == "body":
             self.done = True
@@ -68,6 +79,22 @@ def extract_description(page: str) -> str | None:
     return desc
 
 
+def extract_published(page: str) -> datetime | None:
+    """When the page says the article came out. A time without a zone is read as UTC."""
+    p = _HeadParser()
+    with contextlib.suppress(Exception):
+        p.feed(page)
+    found = [p.found.get(p.TIME, "")]
+    found += [m[1] for pattern in _PUBLISHED if (m := pattern.search(page))]
+    for text in found:
+        if not re.match(_TIME, text.strip()):
+            continue
+        with contextlib.suppress(ValueError, OverflowError):
+            at = datetime.fromisoformat(text.strip())
+            return (at if at.tzinfo else at.replace(tzinfo=UTC)).astimezone(UTC)
+    return None
+
+
 def _start_of(response: requests.Response, most: int) -> str:
     """The first part of an answer, so that an endless one can't fill the memory."""
     found = b""
@@ -82,6 +109,7 @@ class PreviewFetcher:
     def __init__(self, per_outlet_limit: int = 20, workers: int = 16) -> None:
         self.per_outlet_limit = per_outlet_limit
         self.workers = workers
+        self.published: dict[str, datetime] = {}  # by URL, for the pages that say it
         self._robots: dict[str, RobotFileParser | None] = {}
         self._lock = threading.Lock()
         self._host_counts: Counter[str] = Counter()
@@ -91,6 +119,7 @@ class PreviewFetcher:
         """Reset the per-outlet cap, so late files in a long catch-up run still get previews."""
         with self._lock:
             self._host_counts.clear()
+            self.published.clear()
 
     def _session(self) -> requests.Session:
         s = getattr(self._local, "s", None)
@@ -143,6 +172,9 @@ class PreviewFetcher:
                         break
                 enc = r.encoding if r.encoding and r.encoding.lower() != "iso-8859-1" else "utf-8"
                 page = b"".join(chunks).decode(enc, errors="replace")
+            if at := extract_published(page):
+                with self._lock:
+                    self.published[url] = at
             return extract_description(page)
         except Exception:
             return None

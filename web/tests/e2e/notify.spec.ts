@@ -35,7 +35,7 @@ const follow = async (page: Page, id: number) => {
 };
 const question = (page: Page) => page.getByText("Hear when this story moves?");
 const bell = (page: Page) => page.getByRole("button", { name: /^Notifications for this story/ });
-const toggle = (page: Page) => page.getByRole("switch", { name: "Notifications" });
+const toggle = (page: Page) => page.getByRole("switch", { name: "Alerts on this device" });
 
 test.describe("a browser that allows notifications", () => {
   test.use({ permissions: ["notifications"], timezoneId: "America/Chicago" });
@@ -67,7 +67,7 @@ test.describe("a browser that allows notifications", () => {
 
   test("the settings hold quiet hours and a daily limit, and switch it all off", async ({ page }) => {
     const { device } = await pretendPush(page);
-    await page.goto("/account");
+    await page.goto("/notifications");
     await expect(toggle(page)).toHaveAttribute("aria-checked", "false");
     await toggle(page).click();
     await expect(toggle(page)).toHaveAttribute("aria-checked", "true");
@@ -116,7 +116,7 @@ test.describe("a browser that allows notifications", () => {
 
   test("a message shows up as a notification of the story", async ({ page, context }) => {
     await pretendPush(page);
-    await page.goto("/account");
+    await page.goto("/notifications");
     await toggle(page).click();
     await expect(toggle(page)).toHaveAttribute("aria-checked", "true");
     const cdp = await context.newCDPSession(page);
@@ -156,7 +156,7 @@ test("an iPhone is shown the way to the home screen first", async ({ browser }) 
   await follow(page, 2);
   await page.getByRole("button", { name: "Show me how" }).click();
   await expect(page.getByRole("dialog", { name: "Add Goody to your phone" })).toBeVisible();
-  await page.goto("/account");
+  await page.goto("/notifications");
   await expect(page.getByText("Your iPhone allows them once Goody is on your home screen.")).toBeVisible();
   await context.close();
 });
@@ -166,7 +166,85 @@ test("a site that can't send yet doesn't offer anything", async ({ page }) => {
   await follow(page, 2);
   await page.waitForTimeout(800);
   await expect(question(page)).toHaveCount(0);
-  await page.goto("/account");
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await expect(page.getByText("Notifications", { exact: true })).toHaveCount(0);
+  await page.goto("/notifications");
+  await expect(page.getByRole("heading", { name: "Updates", exact: true })).toBeVisible();
+  await expect(page.getByText("Alerts on this device")).toHaveCount(0);
+});
+
+test.describe("asking the browser again", () => {
+  /** The browser's question, answered in turn by what is given here. */
+  const answers = (page: Page, now: string, ...given: string[]) =>
+    page.addInitScript(
+      ([first, rest]) => {
+        let permission = first as string;
+        const left = [...(rest as string[])];
+        const w = window as unknown as { asked: number };
+        w.asked = 0;
+        Object.defineProperty(Notification, "permission", { get: () => permission });
+        Notification.requestPermission = async () => {
+          w.asked++;
+          return (permission = left.shift() ?? permission) as NotificationPermission;
+        };
+      },
+      [now, given] as const,
+    );
+  const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked: number }).asked);
+
+  test("someone who missed the question gets it again with a tap", async ({ page }) => {
+    await answers(page, "default", "default", "granted");
+    const { device } = await pretendPush(page);
+    await page.goto("/");
+    await page.getByRole("link", { name: "Notifications", exact: true }).click();
+    await toggle(page).click();
+    await expect(page.getByText("They stay off for now. Tap to be asked again.")).toBeVisible();
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-checked", "true");
+    expect(await asked(page)).toBe(2);
+    await expect.poll(device).not.toBeNull();
+  });
+
+  test("someone who blocked it is shown how to allow it", async ({ page }) => {
+    await answers(page, "denied");
+    await page.goto("/notifications");
+    await expect(page.getByText("your browser won't let us ask again")).toBeVisible();
+    await expect(page.getByLabel("Alerts on this device").getByRole("listitem")).toHaveCount(3);
+    await expect(toggle(page)).toHaveCount(0);
+  });
+});
+
+test("a red dot leads to what is new in followed stories, without any permission", async ({ page }) => {
+  let more = false;
+  await page.route("**/api/stories?news=*", async (route) => {
+    const answer = await (await route.fetch()).json();
+    if (more) answer.news.unshift({ ...answer.news[0], id: 99, text: "The beach is full of turtles", at: new Date().toISOString() });
+    await route.fulfill({ json: answer });
+  });
+  const dot = page.getByRole("link", { name: "Notifications, with something new" });
+  await page.goto("/story/1");
+  const looked = page.waitForResponse(/news=1$/);
+  await page.getByRole("button", { name: /^Follow(ing| story)?: / }).click();
+  await looked;
+  // What had happened before the follow is in the list, but isn't new.
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
+  more = true;
+  await page.goto("/");
+  await expect(dot).toBeVisible();
+  // Elsewhere the tab says so.
+  const tab = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Discover with new notifications" });
+  await expect(tab).toHaveCount(0);
+  await page.goto("/house");
+  await tab.click();
+  await dot.click();
+  const updates = page.getByRole("region", { name: "Updates" }).getByRole("listitem");
+  await expect(updates).toHaveCount(2);
+  await expect(updates.first()).toContainText("New");
+  await expect(updates.nth(1)).not.toContainText("New");
+  await updates.first().getByRole("link").click();
+  await expect(page).toHaveURL(/story\/1$/);
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
+  await expect(dot).toHaveCount(0);
 });

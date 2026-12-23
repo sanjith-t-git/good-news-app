@@ -85,6 +85,14 @@ class Scored:
     probability: float
     embedding: np.ndarray  # the good-news model's embedding, reused by the stage models
     category: str | None = None  # set by the reviewer on science and health picks
+    published: datetime | None = None  # by the article's own page
+
+    @property
+    def published_at(self) -> datetime:
+        """When the article came out. GDELT's time is when it noticed the article, often hours
+        later, so it only counts when the page doesn't say or gives a time still to come."""
+        noticed = self.record.published_at
+        return self.published if self.published and self.published <= noticed else noticed
 
 
 @dataclass
@@ -127,7 +135,7 @@ def score(
     embs = embed(texts, model=model.embedding_model)
     probs = model.predict_proba(embs)
     return [
-        Scored(r, t, desc.get(r.url), float(p), e)
+        Scored(r, t, desc.get(r.url), float(p), e, published=fetcher.published.get(r.url))
         for r, t, p, e in zip(records, titles, probs, embs, strict=True)
     ]
 
@@ -171,7 +179,7 @@ def queue_science(db: Supabase, scored: list[Scored], science: ScienceModel) -> 
             "title": s.title[:500],
             "outlet": s.record.outlet,
             "description": s.description,
-            "published_at": s.record.published_at.isoformat(),
+            "published_at": s.published_at.isoformat(),
             "science_score": round(float(p), 4),
             "is_health": is_health(s.title, s.description),
             "record": pack(s.record, s.probability),
@@ -262,7 +270,7 @@ class StoryWriter:
             "outlet": r.outlet,
             "title": s.title[:500],
             "description": s.description,
-            "published_at": r.published_at.isoformat(),
+            "published_at": s.published_at.isoformat(),
             "story_country": country,
             "gkg_record_id": r.record_id,
             "gdelt_tone": r.tone,
@@ -329,7 +337,7 @@ class StoryWriter:
             )
             for e in rows
         ]
-        published = r.published_at
+        published = s.published_at
         since = (published - timedelta(hours=cfg.window_hours)).isoformat()
         recent = [
             RecentUpdate(int(u["id"]), list(u["article_ids"]), _time(u["created_at"]))

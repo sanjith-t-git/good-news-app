@@ -335,3 +335,7 @@ export function hourName(hour: number, language?: string): string {
   const twelve = new Intl.DateTimeFormat(language, { hour: "numeric" }).resolvedOptions().hour12;
   return new Intl.DateTimeFormat(language, twelve ? { hour: "numeric" } : { hour: "2-digit", minute: "2-digit" }).format(day);
 }
+
+/** When the articles say the news came out: the first of them to tell it. */
+export const toldAt = (articles: { published_at: string | null }[]) =>
+  articles.reduce<string | null>((first, { published_at: at }) => (at && (!first || Date.parse(at) < Date.parse(first)) ? at : first), null);

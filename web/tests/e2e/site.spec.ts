@@ -84,7 +84,7 @@ test("an unknown story gets a way back", async ({ page }) => {
 test("the stories address rejects bad requests", async ({ request }) => {
   expect((await request.get("/api/stories?ids=1;drop")).status()).toBe(400);
   expect((await request.get("/api/stories?show=9999")).status()).toBe(400);
-  expect(await (await request.get("/api/stories?show=0")).json()).toMatchObject({ cards: [], total: 48, newest: 144 });
+  expect(await (await request.get("/api/stories?show=0")).json()).toMatchObject({ cards: [], total: 48 });
 });
 
 /** Drags one finger across the page. */
@@ -153,6 +153,36 @@ test("reels show one story at a time, load more, and open from the picture", asy
   const address = await picture.getAttribute("href");
   await picture.click();
   await expect(page).toHaveURL(new RegExp(`${address}$`));
+});
+
+test("anywhere on a reel's words opens the story, but its buttons do their own work", async ({ page }) => {
+  const reel = cards(page).first();
+  const words = reel.locator(".reel-words");
+  const places = [
+    () => reel.getByRole("heading").boundingBox(),
+    () => words.locator("h2 + p").boundingBox(),
+    async () => ({ ...(await words.boundingBox())!, height: 16 }), // the empty strip above the words
+  ];
+  for (const place of places) {
+    await page.goto("/reels");
+    const address = await reel.locator(".reel-picture").getAttribute("href");
+    const box = (await place())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page).toHaveURL(new RegExp(`${address}$`));
+  }
+  await page.goto("/reels");
+  const button = reel.getByRole("button", { name: /^(Follow|Keep)/ }).first();
+  await button.click();
+  await expect(reel.getByRole("button", { name: /^(Following|Kept)/ }).first()).toBeVisible();
+  await expect(page).toHaveURL(/reels$/);
+});
+
+test("a story without its text waits, and opens only from its link", async ({ page, request }) => {
+  const feed = await (await request.get("/api/stories?show=300")).json();
+  expect(feed.order).not.toContain(200);
+  expect(feed.order).toContain(2);
+  await page.goto("/story/200");
+  await expect(page.getByRole("heading", { name: "Bakery feeds its whole street" })).toBeVisible();
 });
 
 test("completed stories wait at the end of Following, with Keep on the left", async ({ page }) => {

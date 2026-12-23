@@ -4,6 +4,12 @@ const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getIte
 const openPage = (page: Page) => page.locator(".book-leaf:not([inert])");
 const next = (page: Page) => page.getByRole("button", { name: "Next page" });
 
+/** On a phone the way there is in the treehouse. */
+async function toPassport(page: Page) {
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "House" }).click();
+  await page.getByRole("link", { name: "Your passport" }).click();
+}
+
 /** Puts stamps on the device before the site opens. */
 const withStamps = (page: Page, list: [country: string, story: number][]) =>
   page.addInitScript((some) => {
@@ -38,7 +44,7 @@ test("staying on a story stamps its country once, and a quick look doesn't", asy
 test("leaving early gives no stamp", async ({ page }) => {
   await page.goto("/story/2");
   await page.waitForTimeout(1500);
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Passport" }).click();
+  await toPassport(page);
   await expect(page.getByText("Read a story from anywhere to get your first stamp")).toBeVisible();
   await page.waitForTimeout(4000);
   expect(await saved(page)).toEqual([]);
@@ -61,7 +67,7 @@ test("the book turns with its buttons, a page for each continent", async ({ page
   await openPage(page).getByRole("link", { name: "Find a story from Oceania" }).click();
   await expect(page).toHaveURL(/place=oceania/);
   // It is still open there.
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Passport" }).click();
+  await toPassport(page);
   await expect(openPage(page).getByRole("heading", { name: "Oceania" })).toBeVisible();
 });
 
@@ -187,8 +193,8 @@ test("the book sounds like paper, and is silent with sounds off", async ({ page 
   });
   const sheets = () => page.evaluate(() => (window as unknown as { sheets: number }).sheets);
   const knocks = () => page.evaluate(() => (window as unknown as { knocks: number }).knocks);
-  await page.goto("/following");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Passport" }).click();
+  await page.goto("/house");
+  await page.getByRole("link", { name: "Your passport" }).click();
   await expect.poll(sheets).toBe(1);
   await next(page).click(); // the cover opens
   await expect.poll(sheets).toBe(2);
@@ -215,4 +221,28 @@ test("the book sounds like paper, and is silent with sounds off", async ({ page 
   await next(page).click();
   await page.waitForTimeout(700);
   expect(await sheets()).toBe(0);
+});
+
+test("the passport is above the jar, and leads back to the tree", async ({ page }) => {
+  await page.goto("/house");
+  const [book, jar] = [page.getByRole("link", { name: "Your passport" }), page.getByRole("link", { name: "Your jar of good moments" })];
+  const [a, b] = [(await book.boundingBox())!, (await jar.boundingBox())!];
+  expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+  await book.click();
+  await expect(page).toHaveURL(/\/passport$/);
+  await expect(page.getByRole("navigation", { name: "Main" }).locator("[aria-current=page]")).toHaveText("House");
+  await page.getByRole("link", { name: "Back to the tree" }).click();
+  await expect(page).toHaveURL(/\/house$/);
+  await expect(book).toBeVisible();
+});
+
+test("on a phone the book has a board and a binding all around its page", async ({ page }) => {
+  await page.goto("/passport");
+  await page.getByRole("button", { name: "Open your passport" }).click();
+  const board = (await page.locator(".book").boundingBox())!;
+  await expect.poll(async () => (await openPage(page).boundingBox())!.x - board.x).toBe(22); // its edge is under the binding, which is 28 wide
+  const leaf = (await openPage(page).boundingBox())!;
+  expect(board.x + board.width - leaf.x - leaf.width).toBeGreaterThan(5);
+  expect(leaf.y - board.y).toBeGreaterThan(5);
+  expect(board.x).toBeCloseTo(page.viewportSize()!.width - board.x - board.width, 0);
 });

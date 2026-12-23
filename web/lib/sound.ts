@@ -351,8 +351,7 @@ const allowed = () =>
 
 /** On a computer, opening the first sound output holds up the page for about a fifth of a second. So it
  * is opened ahead, in a quiet moment, and not by the click that also starts a movement. It stays silent. */
-function openAhead() {
-  if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+export function openAhead() {
   const open = () => {
     if (document.visibilityState === "hidden" || !settings().sounds) return;
     try {
@@ -366,13 +365,15 @@ function openAhead() {
 }
 
 if (typeof document !== "undefined") {
-  if (document.readyState === "complete") openAhead();
-  else window.addEventListener("load", openAhead, { once: true });
+  // A phone opens it with the first tap. Only the treehouse asks for it earlier.
+  const mouse = () => matchMedia("(hover: hover) and (pointer: fine)").matches && openAhead();
+  if (document.readyState === "complete") mouse();
+  else window.addEventListener("load", mouse, { once: true });
   // After a phone call, another app or a locked screen, an old output can stay silent for good
   // while it still says it is running. So it is never kept while the page is out of sight.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") drop();
-    else openAhead();
+    else mouse();
   });
   // A phone's speaker takes a moment to wake and would swallow a sound this short, so it is woken
   // when the finger lands, before the tap is complete.

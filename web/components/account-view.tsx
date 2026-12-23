@@ -11,7 +11,6 @@ import { play } from "@/lib/sound";
 import { favorites, forgetTaste } from "@/lib/taste";
 import { Icon } from "./icons";
 import { InstallRow } from "./install";
-import { NotifyRow } from "./notify";
 import { closeSheet, Sheet } from "./sheet";
 
 const PROBLEMS: Record<Problem, string> = {
@@ -234,12 +233,11 @@ function Settings() {
           <span style={{ transform: sounds ? "translateX(20px)" : undefined }} />
         </span>
       </button>
-      <NotifyRow />
       <Personal on={now?.personal ?? true} />
-      <div role="radiogroup" aria-label="Colors" className="flex min-h-[64px] items-center gap-3 border-t-[1.5px] border-line text-[15px]">
+      <div role="radiogroup" aria-label="Theme" className="flex min-h-[64px] items-center gap-3 border-t-[1.5px] border-line text-[15px]">
         <Icon name="theme" size={22} />
         <span aria-hidden="true" className="flex-1">
-          Colors
+          Theme
         </span>
         <span className="flex rounded-full bg-soft p-[3px]">
           {THEMES.map((t) => (

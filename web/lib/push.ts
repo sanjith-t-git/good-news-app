@@ -100,6 +100,8 @@ function lookUp(): Promise<void> {
     (key) => {
       publicKey = key || null;
       tell();
+      // Allowed or blocked in the browser's own menus while the page is open.
+      navigator.permissions?.query({ name: "notifications" }).then((p) => p.addEventListener("change", tell), () => {});
     },
     () => {
       looking = null; // offline, or a database without notifications: asked again the next time

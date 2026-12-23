@@ -5,18 +5,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useAcorns } from "@/lib/acorns";
 import { monthName, roomsOf, tally, timeOfDay, type Thing, type TimeOfDay } from "@/lib/house";
-import { goingToJar } from "@/lib/jar-visit";
+import { goingFromHouse } from "@/lib/house-visit";
 import { useWide } from "@/lib/layout";
 import { play } from "@/lib/sound";
 import { markListSeen } from "@/lib/visit";
 import { Acorn } from "../acorn";
 import { Icon } from "../icons";
 import { menuPicked } from "../page-slide";
-import { Climb, forgetSpot } from "./climb";
+import { Climb, type Climber, forgetSpot, Trunk } from "./climb";
 import { JarPicture } from "./jar-picture";
 import { Keepsake, type PickUp } from "./keepsake";
 import { LOOKS } from "./looks";
 import { MonthRoom } from "./month-room";
+import { PassportLink } from "./passport-link";
 import { RoomEdge } from "./room-edge";
 import { pictureOf } from "./thing";
 
@@ -83,7 +84,7 @@ function JarLink() {
         const enter = () => {
           going.current = 0;
           if (location.pathname !== "/house") return;
-          goingToJar();
+          goingFromHouse();
           menuPicked();
           router.push("/house/jar");
         };
@@ -123,7 +124,10 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
     return () => window.removeEventListener("popstate", back);
   }, []);
   const room = rooms.some((r) => r.key === asked) ? asked : null;
-  const at = room ?? (asked === TREE ? TREE : "");
+  // On a wide screen a room opens at the side, and the tree beside it can still be used. Only there does
+  // the tree have a second, closer view.
+  const wide = useWide() ?? false;
+  const at = room ?? (wide && asked === TREE ? TREE : "");
   // Which of the two views of the tree is behind the room, and is there again on the way out.
   const [closer, setCloser] = useState(at !== "");
   if (!room && closer !== (at === TREE)) setCloser(at === TREE);
@@ -148,8 +152,6 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
   const now = useSyncExternalStore(clock.watch, clock.now, () => null);
   const look = chosen ?? now;
 
-  // On a wide screen a room opens at the side, and the tree beside it can still be used.
-  const wide = useWide() ?? false;
   const house = useRef<HTMLDivElement>(null);
   const keepsake = useRef<PickUp>(null);
   const opening = useRef(false); // a door is swinging, so a second tap has nothing to add
@@ -184,6 +186,10 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
 
   // The two views of the tree share one step of the phone's history. With a step for each, pinching
   // a few times left a pile of them, and the back button had to be tapped once for every one.
+  // The button and the sign move with the camera. The page itself only hears of it once that stands still.
+  const bar = useRef<HTMLDivElement>(null);
+  const climber = useRef<Climber>(null);
+  const leaveFor = (closer: boolean) => bar.current?.toggleAttribute("data-far", !closer);
   const zoomTo = (closer: boolean) => {
     const address = addressOf(closer ? TREE : "");
     if (location.pathname + location.search !== address) history.replaceState(null, "", address);
@@ -236,14 +242,19 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
 
   const index = rooms.findIndex((r) => r.key === room);
   const title = room ? monthName(room) : "Your treehouse";
-  const outside = at && !room ? "Tap a month to go in" : wide ? "Click a month to open it" : "Tap a month, or pinch closer";
-  const line = hint && (room || !at) ? hint : room ? tally(rooms[index].weeks.flat()) : outside;
+  // Outside there is a line for each of the two views, in the same place, so that one can turn into the other.
+  const far = hint ?? (wide ? "Click a month to open it" : "Tap a month to go in");
+  const lines = room ? [hint ?? tally(rooms[index].weeks.flat())] : wide ? [far, "Tap a month to go in"] : [far];
 
   return (
     <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.moving || undefined} data-room={room ? "" : undefined}>
       {look && (
         <div inert={room !== null && !wide && !shown.moving} className="place place-tree" data-behind={(room !== null && !shown.moving && !wide) || undefined}>
-          <Climb rooms={rooms} look={look} closer={closer} room={room} onZoom={zoomTo} onEnter={(key, el) => void enter(key, el)} />
+          {wide ? (
+            <Climb rooms={rooms} look={look} closer={closer} room={room} ref={climber} onLeave={leaveFor} onZoom={zoomTo} onEnter={(key, el) => void enter(key, el)} />
+          ) : (
+            <Trunk rooms={rooms} look={look} room={room} onEnter={(key, el) => void enter(key, el)} />
+          )}
         </div>
       )}
       {[shown.leaving, shown.room].map(
@@ -273,24 +284,26 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
           </div>
         </div>
       )}
-      <div className="house-bar">
-        {at && (
-          <button
-            type="button"
-            aria-label={room ? (wide ? "Close this month" : "Back to the tree") : "See the whole tree"}
-            className={ROUND}
-            onClick={() => {
-              play("tick");
-              if (room) move(closer ? TREE : "", "out");
-              else zoomTo(false);
-            }}
-          >
-            <Icon name={room && wide ? "close" : "back"} weight={2.2} />
-          </button>
-        )}
+      <div ref={bar} className="house-bar" data-far={at ? undefined : ""}>
+        <button
+          type="button"
+          aria-label={room ? (wide ? "Close this month" : "Back to the tree") : "See the whole tree"}
+          className={`${ROUND} house-back`}
+          onClick={() => {
+            play("tick");
+            if (room) move(closer && wide ? TREE : "", "out");
+            else climber.current?.away();
+          }}
+        >
+          <Icon name={room && wide ? "close" : "back"} weight={2.2} />
+        </button>
         <div className="house-sign" role="status">
           <h1 className="text-[17px] leading-[1.2] font-semibold">{title}</h1>
-          <p className="text-[13px] leading-[1.25]">{line}</p>
+          <p className="house-lines text-[13px] leading-[1.25]">
+            {lines.map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </p>
         </div>
         {index >= 0 &&
           ([-1, 1] as const).map((d) => {
@@ -318,6 +331,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
       {look && (wide || (!room && !shown.moving)) && (
         <>
           <JarLink />
+          <PassportLink />
           {acorns > 0 && (
             <p className="house-acorns">
               <Acorn size={44} />

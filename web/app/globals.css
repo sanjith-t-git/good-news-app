@@ -212,9 +212,6 @@
       font-size: 12.5px;
     }
   }
-  .tab-account {
-    display: none; /* on a tablet it is at the top of Discover, as on a phone */
-  }
   .menu-mark {
     position: absolute;
     inset: 0 auto auto 0;
@@ -258,7 +255,6 @@
       display: none;
     }
     .menu .tab-account {
-      display: flex;
       margin-top: 12px;
     }
     .tab-account[aria-current] {
@@ -670,6 +666,23 @@
   }
   .follow:active {
     transform: scale(0.9);
+  }
+  /* Something new waits behind what it sits on. The ring keeps it apart from any color. */
+  .red-dot {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    flex: none;
+    border: 2px solid var(--head);
+    border-radius: 50%;
+    background: #ff5a45;
+  }
+  .red-dot.static {
+    position: static;
+    width: 9px;
+    height: 9px;
+    border: 0;
+    background: #d63a26;
   }
   .toggle {
     width: 48px;
@@ -1312,6 +1325,49 @@
     padding: 5px 22px 5px 16px;
     border-radius: 10px;
   }
+  /* From afar there is nothing to go back to. The sign lies where the button would be, and both slide into
+     place as the view comes closer. Only by transform and opacity, so that nothing has to be laid out. */
+  .house-back,
+  .house-bar:not(.house-bar-tree) > .house-sign {
+    will-change: transform, opacity; /* or it would be drawn anew at both ends of the way */
+    transition:
+      transform 420ms cubic-bezier(0.3, 0.1, 0.2, 1),
+      opacity 260ms ease-out,
+      visibility 0s;
+  }
+  .house-bar[data-far] {
+    & > .house-back {
+      visibility: hidden;
+      opacity: 0;
+      transform: scale(0.6);
+      transition-delay: 0s, 0s, 420ms;
+    }
+    & > .house-sign {
+      transform: translateX(-54px);
+    }
+  }
+  .house-lines {
+    display: grid;
+    & > span {
+      grid-area: 1 / 1;
+      transition:
+        opacity 260ms ease-out,
+        visibility 0s;
+    }
+    .house-bar:not([data-far]) & > span:not(:last-child),
+    .house-bar[data-far] & > span + span {
+      visibility: hidden;
+      opacity: 0;
+      transition-delay: 0s, 260ms;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .house-back,
+    .house-bar > .house-sign,
+    .house-lines > span {
+      transition: none !important;
+    }
+  }
   /* The way to the jar, standing beside the tree. */
   .house-jar {
     position: absolute;
@@ -1327,7 +1383,34 @@
     animation-name: house-jar;
     animation-duration: 200ms;
   }
+  /* The passport is above it. */
+  .house-passport {
+    position: absolute;
+    z-index: 2;
+    right: 12px;
+    bottom: 122px;
+    display: flex;
+    width: 76px;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    animation-name: house-jar;
+    animation-duration: 200ms;
+    & > svg {
+      width: 52px;
+      height: 65px;
+      flex: none;
+      filter: drop-shadow(0 3px 5px rgb(20 12 6 / 0.45));
+      transition: transform 160ms ease-out;
+    }
+    &:active > svg {
+      transform: scale(0.94);
+    }
+  }
   @variant wide {
+    .house-passport {
+      display: none;
+    }
     .house-jar {
       right: auto;
       bottom: 26px;
@@ -1423,7 +1506,8 @@
       }
     }
   }
-  .house-jar > span {
+  .house-jar > span,
+  .house-passport > span {
     padding: 3px 9px;
     border-radius: 7px;
     background: var(--sign);
@@ -1703,19 +1787,10 @@
     position: absolute;
     inset: 0;
     overflow: hidden;
-  }
-  .climb[data-zoom="whole"] {
-    touch-action: none;
-  }
-  .climb:not([data-zoom="whole"]) {
     touch-action: pan-y;
   }
-  .climb [data-scroller] {
-    touch-action: pan-y;
-  }
-  .climb[data-zoom="moving"] [data-scroller] {
-    overflow-y: hidden;
-  }
+  /* On a wide screen only the close view scrolls. Which of the two is touched is up to `inert`, so nothing here has to
+     change with the zoom: that would go through every shape of the tree. */
   .tree {
     position: relative;
     height: calc(var(--u) * var(--tall));
@@ -1735,9 +1810,13 @@
     pointer-events: auto;
   }
   .tree-near {
-    /* A wide screen would make it far too big. */
-    --u: min(100cqw / 390, 185cqh / var(--tall));
+    /* On a phone the houses are big enough to read, with a good part of the tree in view. It is never
+       lower than the screen. */
+    --u: max(100cqh / var(--tall), min(0.16cqw, 1px));
     overflow: hidden;
+    @variant wide {
+      --u: min(100cqw / 390, 185cqh / var(--tall));
+    }
   }
   .tree-in {
     position: absolute;
@@ -1761,23 +1840,23 @@
     pointer-events: none;
     will-change: transform;
   }
-  /* What lives in the tree that can't be seen now isn't there. Safari drew all of it again when the tree
-     made way for a room. */
-  [data-zoom="whole"] .tree-near .tree-live,
-  [data-zoom="close"] .tree-far .tree-live {
-    display: none;
-  }
   .live {
     position: absolute;
     overflow: visible;
   }
-  /* Only the drawing that is being looked at moves, and neither does while the view does. */
   [data-moving] .live,
-  [data-behind] .live,
-  [data-zoom="moving"] .live,
-  [data-zoom="whole"] .tree-near .live,
-  [data-zoom="close"] .tree-far .live {
+  [data-behind] .live {
     animation-play-state: paused;
+  }
+  /* Of the two drawings on a wide screen, the far one is always alive, so that a zoom can begin at once
+     (zoom.ts). */
+  @variant wide {
+    .tree-near:not([data-awake]) .live {
+      animation-play-state: paused;
+    }
+    .tree-near:not([data-awake]) .tree-live {
+      display: none;
+    }
   }
   .live-sway {
     transform-origin: 50% 0;
@@ -1976,8 +2055,8 @@
     position: relative;
     min-height: 0;
     flex: 1;
-    border-radius: 8px 22px 22px 8px;
-    background: #5f221f;
+    border-radius: 7px 16px 16px 7px;
+    background: #6b2723;
     box-shadow: 0 14px 26px rgb(12 24 17 / 0.34);
     perspective: 1500px;
     touch-action: pan-y;
@@ -1985,13 +2064,35 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
+  /* The binding, which the pages turn around. It lies over their inner edge and holds them, from the top
+     of the book to its foot. With it and the board on every other side, a single page is a whole book and
+     not the right half of one. */
+  .book::before {
+    position: absolute;
+    z-index: 99;
+    inset: 0 auto 0 0;
+    width: 28px;
+    border-radius: 7px 0 0 7px;
+    pointer-events: none;
+    /* Thick thread, standing out of a groove that is pressed into rounded leather. */
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24' viewBox='0 0 16 24'%3E%3Cdefs%3E%3ClinearGradient id='t'%3E%3Cstop offset='0' stop-color='%23ffe9a6'/%3E%3Cstop offset='.4' stop-color='%23f2be3a'/%3E%3Cstop offset='1' stop-color='%23a06a12'/%3E%3C/linearGradient%3E%3ClinearGradient id='g'%3E%3Cstop offset='0' stop-color='%231d0706' stop-opacity='.75'/%3E%3Cstop offset='.55' stop-color='%231d0706' stop-opacity='.35'/%3E%3Cstop offset='1' stop-color='%23d98a7d' stop-opacity='.4'/%3E%3C/linearGradient%3E%3CradialGradient id='p'%3E%3Cstop offset='0' stop-color='%23e79a8c' stop-opacity='.5'/%3E%3Cstop offset='1' stop-color='%23e79a8c' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect x='3' width='10' height='24' fill='url(%23g)'/%3E%3Cellipse cx='8' cy='0' rx='6' ry='4' fill='url(%23p)'/%3E%3Cellipse cx='8' cy='24' rx='6' ry='4' fill='url(%23p)'/%3E%3Cellipse cx='8' cy='4' rx='3.6' ry='2.6' fill='%23120403'/%3E%3Cellipse cx='8' cy='20' rx='3.6' ry='2.6' fill='%23120403'/%3E%3Crect x='7.2' y='5' width='5' height='16' rx='2.5' fill='%23000' fill-opacity='.5'/%3E%3Crect x='5.5' y='4' width='5' height='16' rx='2.5' fill='url(%23t)'/%3E%3Cpath d='M5.9 8.5l4.2-2M5.9 12.5l4.2-2M5.9 16.5l4.2-2' stroke='%238a5a10' stroke-opacity='.5' stroke-width='.9'/%3E%3Cpath d='M6.9 6v11.5' stroke='%23fff6d6' stroke-opacity='.9' stroke-linecap='round'/%3E%3C/svg%3E") 50% 0 / 16px 24px no-repeat round content-box,
+      linear-gradient(90deg, rgb(0 0 0 / 0.35), rgb(255 255 255 / 0.2) 22%, rgb(255 255 255 / 0.04) 55%, rgb(0 0 0 / 0.55)),
+      #6b2521;
+    box-shadow:
+      3px 0 6px rgb(40 16 8 / 0.42),
+      inset 0 2px 2px rgb(255 255 255 / 0.18),
+      inset 0 -3px 4px rgb(0 0 0 / 0.4);
+    content: "";
+  }
   .book-leaf {
     position: absolute;
-    inset: 4px 7px 7px 0;
+    inset: 7px 11px 11px 22px; /* its edge is under the binding */
     overflow: hidden;
-    border-radius: 8px 20px 20px 8px;
+    border-radius: 0 10px 10px 0;
     background: #f8eed7;
-    box-shadow: 1px 1px 0 1px #e0cfa9;
+    /* The pages underneath. */
+    box-shadow: 1px 1px 0 #b99f70, 2px 2px 0 #f3e6c6, 3px 3px 0 #b99f70, 4px 4px 0 #f3e6c6;
     color: #3b2b21;
     transform-origin: 0 50%;
     backface-visibility: hidden;
@@ -1999,6 +2100,12 @@
       transform 460ms cubic-bezier(0.35, 0.05, 0.25, 1),
       visibility 0s;
     will-change: transform;
+  }
+  /* The cover goes to the edges of the board. */
+  .book-leaf[data-leaf="0"] {
+    inset: 0 0 0 22px;
+    border-radius: 0 16px 16px 0;
+    box-shadow: none;
   }
   .book-leaf[data-side="turned"] {
     visibility: hidden;
@@ -2415,6 +2522,10 @@
     & > .book-page {
       --spine: linear-gradient(270deg, rgb(74 48 20 / 0.26), transparent 26px);
     }
+  }
+  /* The paper bends down into the binding. */
+  .book .book-page {
+    --spine: linear-gradient(90deg, rgb(74 48 20 / 0.55) 6px, rgb(74 48 20 / 0.2) 14px, rgb(255 255 255 / 0.3) 26px, transparent 42px);
   }
   .spread .book-page > header {
     padding: 0 24px 0 28px;

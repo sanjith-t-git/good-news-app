@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, type ComponentProps, type CSSProperties, type PointerEvent } from "react";
+import { HOUSE_OPEN } from "@/lib/house-open";
+import { cameFromHouse } from "@/lib/house-visit";
 import { feedHref, type Picture } from "@/lib/present";
 import { leafWith, leavesOf, PER_SHEET, sheetWith, tallyOf, totalOf, type Leaf, type PadSheet, type Stamp } from "@/lib/passport";
 import { useWide } from "@/lib/layout";
@@ -410,8 +413,28 @@ function OnePage() {
     go(turned ? at + (forward ? 1 : -1) : at);
   };
 
+  const router = useRouter();
   return (
-    <div className="mx-auto flex h-full flex-col gap-3.5 px-[22px] tablet:max-w-[700px] tablet:py-8 pt-[max(20px,env(safe-area-inset-top))] pb-4">
+    <div className="mx-auto flex h-full flex-col gap-3.5 px-[18px] tablet:max-w-[700px] tablet:py-8 pt-[max(12px,env(safe-area-inset-top))] pb-4">
+      {HOUSE_OPEN && (
+        <div className="flex flex-none items-center gap-3 text-head-ink">
+          <Link
+            href="/house"
+            aria-label="Back to the tree"
+            className="flex size-[46px] flex-none items-center justify-center rounded-full bg-head"
+            style={{ border: "var(--chip-border)" }}
+            onClick={(e) => {
+              play("tick");
+              if (!cameFromHouse() || e.metaKey || e.ctrlKey || e.shiftKey) return;
+              e.preventDefault();
+              router.back();
+            }}
+          >
+            <Icon name="back" weight={2.2} />
+          </Link>
+          <p className="text-[19px] font-semibold">Your passport</p>
+        </div>
+      )}
       <div
         ref={book}
         className="book"

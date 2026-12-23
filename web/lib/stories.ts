@@ -3,7 +3,7 @@
 
 import { cacheLife } from "next/cache";
 import { kindOf, mix, type Trait } from "./mix";
-import { blurb, dealPictures, regionLabel, type Picks, type Picture, type Pictured } from "./present";
+import { blurb, dealPictures, regionLabel, toldAt, type Picks, type Picture, type Pictured } from "./present";
 import type { StoryCategory, StoryStatus, WorldRegion } from "./taxonomy";
 
 export type Article = {
@@ -39,6 +39,7 @@ export type Story = {
   /** Followers with an account, and without one. */
   follower_count: number;
   device_follower_count: number;
+  /** When Goody saved it, and when it last moved. For putting stories in order, not for showing. */
   first_seen_at: string;
   last_update_at: string;
   articles: Article[];
@@ -51,8 +52,10 @@ export type StoryPage = Story & { context: string | null; story_updates: StoryUp
 /** What a card needs, and nothing more, so lists stay small on a phone. */
 export type Card = Pick<
   Story,
-  "id" | "title" | "category" | "country" | "status" | "complete" | "last_update_at"
+  "id" | "title" | "category" | "country" | "status" | "complete"
 > & {
+  /** When the news came out. */
+  at: string;
   /** Everyone, with an account or without. */
   followers: number;
   text: string | null; outlet: string; sources: number; picture: Picture };
@@ -63,7 +66,6 @@ export type Feed = {
   /** What each story is about, so similar ones stay apart in the reader's own order too. */
   traits: Record<number, Trait>;
   total: number;
-  newest: number;
   now: number;
 };
 
@@ -147,20 +149,18 @@ async function read<T>(params: Record<string, string>): Promise<T[]> {
     headers: { apikey: key },
     signal: AbortSignal.timeout(8000),
   });
-  // Until the migration "tighter_limits" has run, the database doesn't know that column yet.
-  if (res.status === 400 && params.select.includes(WORDS)) {
-    return read({ ...params, select: params.select.replaceAll(WORDS, "description") });
-  }
   if (!res.ok) throw new Error(`The story database answered ${res.status}.`);
   return res.json();
 }
 
-/** Every story that belongs on the site, in order. */
+/** Every story that belongs on the site, in order. A story waits until the reviewer has written its
+ * text, so that none looks empty. Its own page opens before that, for whoever has the link. */
 export async function getFeed({ topics, places }: Picks): Promise<Listed[]> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const params: Record<string, string> = {
     select: LISTED,
+    context: "not.is.null",
     order: "last_update_at.desc,id.desc",
     limit: String(BATCH),
   };
@@ -200,7 +200,7 @@ async function block(n: number): Promise<Pictured[]> {
 
 /** The picture of each story. Stories with close ids arrived close together and share a page, so
  * they get different pictures while there are enough. */
-async function picturesOf(stories: Story[]): Promise<Map<number, Picture>> {
+async function picturesOf(stories: Pictured[]): Promise<Map<number, Picture>> {
   const all = new Map<number, Picture>();
   const blocks = Map.groupBy(stories, (s) => Math.floor(s.id / BLOCK));
   await Promise.all(
@@ -242,11 +242,47 @@ export async function getStories(ids: number[]): Promise<Card[]> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   if (!ids.length) return [];
-  const rows = await read<Story>({ select: STORY, id: `in.(${ids.join(",")})` });
+  const rows = await read<Dated>({ select: `${STORY},story_updates(article_ids,created_at)`, id: `in.(${ids.join(",")})` });
   return toCards(rows.filter((s) => s.articles.length > 0));
 }
 
-const toCard = (s: Story, picture: Picture): Card => ({
+type Dated = Story & { story_updates?: Pick<StoryUpdate, "article_ids" | "created_at">[] };
+
+/** The time of a story's latest news, by the articles' own clock and not by when Goody saved them. */
+export function newsTime(s: Pick<Dated, "articles" | "story_updates" | "last_update_at">): string {
+  const last = [...(s.story_updates ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+  return toldAt(last ? s.articles.filter((a) => last.article_ids.includes(a.id)) : s.articles) ?? last?.created_at ?? s.last_update_at;
+}
+
+/** One thing that happened in a story. */
+export type News = { id: number; story: number; title: string; text: string; at: string; picture: Picture };
+const MOST_NEWS = 50;
+
+/** What happened lately in these stories, latest first. */
+export async function getNews(ids: number[]): Promise<News[]> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  if (!ids.length) return [];
+  const rows = await read<Pictured & { articles: Pick<Article, "id" | "published_at">[]; story_updates: StoryUpdate[] }>({
+    select: "id,title,category,articles(id,published_at),story_updates(id,article_ids,update_text,created_at)",
+    id: `in.(${ids.join(",")})`,
+  });
+  const latest = rows
+    .flatMap((s) => s.story_updates.map((u) => ({ s, u })))
+    .sort((a, b) => Date.parse(b.u.created_at) - Date.parse(a.u.created_at))
+    .slice(0, MOST_NEWS);
+  const pictures = await picturesOf([...new Set(latest.map(({ s }) => s))]);
+  return latest.map(({ s, u }) => ({
+    id: u.id,
+    story: s.id,
+    title: s.title,
+    text: u.update_text,
+    at: toldAt(s.articles.filter((a) => u.article_ids.includes(a.id))) ?? u.created_at,
+    picture: pictures.get(s.id)!,
+  }));
+}
+
+const toCard = (s: Dated, picture: Picture): Card => ({
   picture,
   id: s.id,
   title: s.title,
@@ -255,13 +291,13 @@ const toCard = (s: Story, picture: Picture): Card => ({
   status: s.status,
   complete: s.complete,
   followers: followersOf(s),
-  last_update_at: s.last_update_at,
+  at: newsTime(s),
   text: blurb(s.description ?? s.articles.find((a) => a.description)?.description ?? null, s.title),
   outlet: s.articles[0].outlet,
   sources: s.articles.length,
 });
 
-async function toCards(stories: Story[]): Promise<Card[]> {
+async function toCards(stories: Dated[]): Promise<Card[]> {
   const pictures = await picturesOf(stories);
   return stories.map((s) => toCard(s, pictures.get(s.id)!));
 }
@@ -277,7 +313,6 @@ export async function getCards(filters: Picks, show: number): Promise<Feed> {
     order: feed.map((s) => s.id),
     traits: traitsOf(feed),
     total: feed.length,
-    newest: feed.reduce((n, s) => Math.max(n, s.id), 0),
     now: Date.now(),
   };
 }

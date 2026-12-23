@@ -1,5 +1,6 @@
 import io
 import zipfile
+from datetime import UTC, datetime
 
 import pytest
 
@@ -187,6 +188,24 @@ def test_extract_description_strips_markup():
     assert previews.extract_description(page) == (
         "A local nonprofit fulfilled wish lists for children Read more"
     )
+
+
+def test_extract_published_reads_the_pages_own_time():
+    at = datetime(2026, 12, 22, 21, 0, tzinfo=UTC)
+    meta = '<meta property="article:published_time" content="2026-12-22T16:00:00-05:00">'
+    linked = '<script>{"datePublished": "2026-12-22T21:00:00.000Z"}</script>'
+    item = '<meta itemprop="datePublished" content="2026-12-22T21:00:00Z" />'
+    town = '<script>{"published_time":"2026-12-22T21:00:00Z"}</script>'
+    for page in (meta, linked, item, town, meta + linked.replace("22T", "20T")):
+        assert previews.extract_published(page) == at
+    no_zone = meta.replace("16:00:00-05:00", "21:00:00")
+    assert previews.extract_published(no_zone) == at
+    for page in (
+        "",
+        meta.replace("T16:00:00-05:00", ""),
+        meta.replace("2026-12-22T", "2026-13-45T"),
+    ):
+        assert previews.extract_published(page) is None
 
 
 class FakeAnswer:

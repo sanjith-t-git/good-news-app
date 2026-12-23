@@ -34,7 +34,7 @@ export function Meta({ story, extra, short = false }: { story: Pick<Story, "coun
 /** A completed story says so. Any other says how many follow it, or when something last happened. */
 function Activity({ story, now }: { story: Card; now: number }) {
   if (isCompleted(story)) return <Completed />;
-  return <FollowCount id={story.id} known={story.followers} otherwise={timeAgo(story.last_update_at, now)} className="text-[13px] leading-[1.35] text-muted" />;
+  return <FollowCount id={story.id} known={story.followers} otherwise={timeAgo(story.at, now)} className="text-[13px] leading-[1.35] text-muted" />;
 }
 
 /** Whether this is the story that stands open beside the list. */

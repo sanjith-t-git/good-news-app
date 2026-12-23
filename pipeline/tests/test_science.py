@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import numpy as np
@@ -94,6 +94,19 @@ def test_queue_keeps_likely_advances_once():
     assert job.queue_science(db, items, SCIENCE) == 1
     assert job.queue_science(db, items, SCIENCE) == 0  # the next run adds nothing
     assert [r["is_health"] for r in db.rows["science_candidates"]] == [True]
+
+
+def test_the_articles_own_time_counts_unless_it_is_still_to_come():
+    s = scored("https://a.org/1", "Cancer test", 1.0)
+    noticed = s.record.published_at
+    assert s.published_at == noticed
+    s.published = noticed - timedelta(hours=5)
+    assert s.published_at == noticed - timedelta(hours=5)
+    db = FakeDb()
+    job.queue_science(db, [s], SCIENCE)
+    assert db.rows["science_candidates"][0]["published_at"] == s.published_at.isoformat()
+    s.published = noticed + timedelta(hours=5)
+    assert s.published_at == noticed
 
 
 def test_only_approved_picks_are_published_and_only_once(monkeypatch):

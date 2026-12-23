@@ -1,80 +1,149 @@
-// The tree is seen from two distances and nothing in between: all of it, or close up. It is drawn
-// once for each, so that both are sharp. While the view moves, both drawings follow one camera and
-// cover each other exactly, so the change between them can't be seen. A pinch holds that camera
-// for as long as the fingers are down, and then it settles on one of the two.
+// On a wide screen the tree is seen from two distances and nothing in between: all of it, or close up. It is drawn
+// once for each, so that both are sharp. While the view moves, only the far drawing is seen, made
+// bigger. The close one comes in once the camera has arrived, where the two cover each other exactly.
+// The close drawing must not be seen smaller than it is: it is only as wide as the screen, so its two
+// edges would run across the picture. On a phone there is one view and no zoom (climb.tsx).
+//
+// A pinch only says which way to go. Following the fingers first and settling afterwards felt like two
+// zooms, one after the other, with a stop in between.
+//
+// While the view moves, the page around it stays as it is: a new address, or telling the browser which
+// drawing can be used, goes through everything. That waits until the camera has come to rest.
 
-const ZOOM_MS = 620;
-const EASE = "cubic-bezier(0.35, 0, 0.1, 1)";
-const FADE_MS = 90;
+/** The way from one place to another, for a part of the time from 0 to 1. It sets off with the speed it
+ * is given (in ways per whole time), and comes to rest without a jolt. */
+export function glide(from: number, to: number, speed = 0) {
+  const way = to - from;
+  // Faster than this it would shoot past the end and come back.
+  const v = way ? Math.min(2.5, Math.max(0, speed / way)) : 0;
+  return (t: number) => from + way * (v * t + (10 - 6 * v) * t ** 3 + (8 * v - 15) * t ** 4 + (6 - 3 * v) * t ** 5);
+}
+
+/** 0 is the whole tree, 1 is close up. In between, every step makes the tree bigger by the same share: a
+ * steady growth in pixels would look fast at first and slow at the end. `size` is how much bigger the
+ * close one is, and `top` how far down it is. */
+function cameraAt(u: number, size: number, top: number) {
+  const scale = size ** u;
+  return { scale, down: size === 1 ? 0 : (-top * (scale - 1)) / (size - 1) };
+}
+
+const ZOOM_MS = 780;
+const LEAST_MS = 300;
+const FADE_MS = 140;
+/** How long the camera has stood still before the page hears of it. */
+const QUIET_MS = 180;
+const HIDDEN = "0.001";
+/** How fast a pinch sets off, in ways per whole time. From a standstill it would seem to hesitate. */
+const PUSH = 0.9;
+
+/** Everything that moves in one drawing goes on from where it is in the other. Otherwise the birds, the
+ * smoke and the fireflies would jump when one drawing takes the other's place. */
+function keepTime(from: Element, to: Element) {
+  const parts = (tree: Element) => [...tree.querySelectorAll(".live")];
+  const moves = (tree: Element) => new Map(tree.getAnimations({ subtree: true }).map((m) => [(m.effect as KeyframeEffect).target, m]));
+  const [a, b] = [moves(from), moves(to)];
+  const others = parts(to);
+  parts(from).forEach((part, i) => {
+    const [now, then] = [a.get(part), b.get(others[i])];
+    if (now && then) then.currentTime = now.currentTime;
+  });
+}
 
 export type Zoom = ReturnType<typeof makeZoom>;
 
-export function makeZoom(box: HTMLElement, closer: boolean) {
+type Listener = {
+  /** The camera sets off. */
+  left: (closer: boolean) => void;
+  /** It has come to rest. */
+  arrived: (closer: boolean) => void;
+};
+
+export function makeZoom(box: HTMLElement, closer: boolean, { left, arrived }: Listener) {
   const [far, near, scroller] = [".tree-far", ".tree-near", "[data-scroller]"].map((q) => box.querySelector<HTMLElement>(q)!);
   let target = closer ? 1 : 0;
-  let at = target; // 0 is the whole tree, 1 is close up
-  let held = false; // fingers are down, and only they move the camera
-  let run: { from: number; moves: Animation[] } | null = null;
+  let at = target;
+  let run: { path: (t: number) => number; duration: number; moves: Animation[] } | null = null;
 
-  const size = () => near.offsetHeight / far.offsetHeight; // how much bigger the close one is drawn
-  const camera = (p: number) => {
-    const s = size();
-    const top = scroller.scrollTop;
-    return {
-      far: `translateY(${-top * p}px) scale(${1 + p * (s - 1)})`,
-      near: `translateY(${top * (1 - p)}px) scale(${(1 + p * (s - 1)) / s})`,
-    };
-  };
-  const state = (name: "whole" | "moving" | "close") => {
-    box.dataset.zoom = name;
+  let telling = 0;
+  const tell = () => {
+    clearTimeout(telling);
+    telling = window.setTimeout(() => arrived(target === 1), QUIET_MS);
   };
 
-  /** Stop where the camera is now. */
+  // How much bigger the close one is drawn, and how far down it is. Read once for each move, because
+  // reading them makes the browser work out the page.
+  let size = 1;
+  let top = 0;
+  const measure = () => {
+    size = near.offsetHeight / far.offsetHeight || 1;
+    top = scroller.scrollTop;
+  };
+  const camera = (u: number) => {
+    const { scale, down } = cameraAt(u, size, top);
+    return `translateY(${down}px) scale(${scale})`;
+  };
+
+  function rest(to: number) {
+    at = target = to;
+    if (to && !("awake" in near.dataset)) {
+      near.dataset.awake = "";
+      keepTime(far, near);
+    } else if (!to) delete near.dataset.awake;
+    // It stays under the close drawing, which fades in over it. And it is never without a transform: the
+    // first one would cost a few pictures.
+    far.style.transform = camera(to);
+    // Never quite gone, so that the phone has the close drawing ready before the first pinch.
+    near.style.opacity = to ? "1" : HIDDEN;
+    box.dataset.zoom = to ? "close" : "whole";
+    tell();
+  }
+
+  function draw(u: number) {
+    at = u;
+    far.style.transform = camera(u);
+    near.style.opacity = HIDDEN;
+    if (box.dataset.zoom !== "moving") box.dataset.zoom = "moving";
+  }
+
+  /** Stop where the camera is now, and say how fast it was going, per millisecond. */
   function hold() {
-    if (!run) return;
-    const { from, moves } = run;
+    if (!run) return 0;
+    const { path, duration, moves } = run;
     run = null;
-    at = from + (target - from) * (moves[0].effect?.getComputedTiming().progress ?? 1);
-    draw(at);
+    const t = moves[0].effect?.getComputedTiming().progress ?? 1;
+    draw(path(t));
     for (const m of moves) m.cancel();
+    return t < 1 ? (path(Math.min(1, t + 0.01)) - path(t)) / (0.01 * duration) : 0;
   }
 
-  function draw(p: number) {
-    at = p;
-    const resting = p === 0 || p === 1;
-    const view = camera(p);
-    far.style.transform = resting ? "" : view.far;
-    near.style.transform = resting ? "" : view.near;
-    // Never quite gone, so that the phone has the close drawing ready before the first tap.
-    near.style.opacity = p === 0 ? "0.001" : "1";
-    state(p === 0 ? "whole" : p === 1 ? "close" : "moving");
-  }
-
-  function go(to: number, calm = false) {
-    if (held || (to === target && (run || at === to))) return;
-    hold();
+  function go(to: number, { calm = false, push = 0 } = {}) {
+    if (to === target) return;
+    clearTimeout(telling);
+    if (box.dataset.zoom !== "moving") measure();
+    const speed = hold();
     target = to;
-    if (calm || at === to) return draw(to);
-    const [a, b] = [camera(at), camera(to)];
-    const duration = Math.max(240, ZOOM_MS * Math.abs(to - at) ** 0.7);
-    const timing: KeyframeAnimationOptions = { duration, easing: EASE, fill: "both" };
+    left(to === 1);
+    const way = Math.abs(to - at);
+    if (calm || way < 0.002) return rest(to);
+    const duration = Math.max(LEAST_MS, ZOOM_MS * way ** 0.6);
+    const first = speed ? speed * duration : push * (to - at);
+    const path = glide(at, to, first);
+    const steps = Array.from({ length: 31 }, (_, i) => ({ transform: camera(path(i / 30)) }));
+    const leaves = box.dataset.zoom === "close";
+    box.dataset.zoom = "moving";
     const moves = [
-      far.animate([{ transform: a.far }, { transform: b.far }], timing),
-      near.animate([{ transform: a.near }, { transform: b.near }], timing),
-      near.animate([{ opacity: at === 0 ? 0 : 1 }, { opacity: to }], {
-        duration: FADE_MS,
-        delay: to ? 0 : duration - FADE_MS,
-        fill: "both",
-      }),
+      far.animate(steps, { duration, fill: "both" }),
+      // On the way out it fades while the far drawing has hardly begun to move.
+      near.animate([{ opacity: leaves ? 1 : HIDDEN }, { opacity: HIDDEN }], { duration: 80, fill: "both" }),
     ];
-    state("moving");
-    const mine = (run = { from: at, moves });
-    Promise.all(moves.map((m) => m.finished)).then(
+    const mine = (run = { path, duration, moves });
+    moves[0].finished.then(
       () => {
         if (run !== mine) return;
         run = null;
-        draw(to);
+        rest(to);
         for (const m of moves) m.cancel();
+        if (to) near.animate([{ opacity: HIDDEN }, { opacity: 1 }], FADE_MS);
       },
       () => {},
     );
@@ -82,28 +151,25 @@ export function makeZoom(box: HTMLElement, closer: boolean) {
 
   /** Make this height on the screen the one that stays in place while the view comes closer. */
   const aim = (y: number) => {
-    if (at === 0) scroller.scrollTop = y * size() - y;
+    if (box.dataset.zoom !== "whole") return;
+    measure();
+    scroller.scrollTop = y * size - y;
+    top = scroller.scrollTop;
   };
 
-  draw(at);
+  measure();
+  rest(at);
+  clearTimeout(telling); // it hasn't been anywhere
+  // A tap on the way would go in where the house is no longer, or not yet.
+  const wait = (e: Event) => box.dataset.zoom === "moving" && e.stopPropagation();
+  box.addEventListener("click", wait, true);
   return {
     go,
     aim,
-    hold,
-    grab() {
+    stop() {
       hold();
-      held = true;
-    },
-    letGo() {
-      held = false;
-    },
-    /** Follow a pinch. The camera stops at both ends. */
-    pinch(from: number, ratio: number) {
-      const s = size();
-      draw(Math.min(1, Math.max(0, ((1 + from * (s - 1)) * ratio - 1) / (s - 1))));
-    },
-    get at() {
-      return at;
+      clearTimeout(telling);
+      box.removeEventListener("click", wait, true);
     },
     /** The view it rests on, or is on its way to. */
     get closer() {
@@ -112,11 +178,18 @@ export function makeZoom(box: HTMLElement, closer: boolean) {
   };
 }
 
-/** Two fingers on the tree. A small pinch is enough to change the view, and `settle` hears which. */
-export function watchPinch(box: HTMLElement, zoom: Zoom, settle: (closer: boolean) => void) {
-  let pinch: { from: number; apart: number } | null = null;
+/** How much further apart or closer together two fingers must be to mean something. */
+const MEANT = 1.09;
+/** And to turn around in the same pinch. Fingers draw together a little when they are lifted. */
+const TURNED = 1.3;
+
+/** Two fingers on the tree. A small pinch is enough to change the view, and `settle` hears which way. */
+export function watchPinch(box: HTMLElement, zoom: Zoom, settle: (closer: boolean, push?: number) => void) {
+  let start = 0; // how far apart the fingers were, or 0 without a pinch
+  let way = 0; // where this pinch has gone: 1 is closer, -1 is away
   const top = () => box.getBoundingClientRect().top;
-  const apart = ([a, b]: TouchList) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const apart = ([a, b]: TouchList) => Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+  const middle = ([a, b]: TouchList) => (a.clientY + b.clientY) / 2 - top();
   const stop = (e: Event) => e.cancelable && e.preventDefault();
   const stays = new AbortController();
   const on = { passive: false, signal: stays.signal };
@@ -126,28 +199,28 @@ export function watchPinch(box: HTMLElement, zoom: Zoom, settle: (closer: boolea
     (e) => {
       if (e.touches.length !== 2) return;
       stop(e);
-      zoom.grab();
-      zoom.aim((e.touches[0].clientY + e.touches[1].clientY) / 2 - top());
-      pinch = { from: zoom.at, apart: Math.max(1, apart(e.touches)) };
+      start = apart(e.touches);
+      way = 0;
+      zoom.aim(middle(e.touches));
     },
     on,
   );
   box.addEventListener(
     "touchmove",
     (e) => {
-      if (!pinch || e.touches.length !== 2) return;
+      if (!start || e.touches.length !== 2) return;
       stop(e);
-      zoom.pinch(pinch.from, apart(e.touches) / pinch.apart);
+      const now = apart(e.touches);
+      const to = now > start ? 1 : -1;
+      if (Math.max(now / start, start / now) < (way === -to ? TURNED : MEANT)) return;
+      settle(to === 1, PUSH);
+      way = to;
+      start = now; // the fingers may still change their mind
     },
     on,
   );
   const end = (e: TouchEvent) => {
-    if (!pinch || e.touches.length > 1) return;
-    const moved = zoom.at - pinch.from;
-    const closer = Math.abs(moved) < 0.12 ? pinch.from > 0.5 : moved > 0;
-    pinch = null;
-    zoom.letGo();
-    settle(closer);
+    if (e.touches.length < 2) start = 0;
   };
   box.addEventListener("touchend", end, on);
   box.addEventListener("touchcancel", end, on);

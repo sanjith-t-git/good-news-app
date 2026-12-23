@@ -243,7 +243,7 @@ test.describe("a laptop", () => {
   });
 
   test("every page fits", async ({ page }) => {
-    for (const path of ["/following", "/account", "/house/jar", "/story/1", "/about", "/privacy", "/cookies", "/terms", "/nothing-here"]) {
+    for (const path of ["/following", "/account", "/notifications", "/house/jar", "/story/1", "/about", "/privacy", "/cookies", "/terms", "/nothing-here"]) {
       await page.goto(path);
       await expect(menu(page)).toBeVisible();
       await fills(page);
@@ -267,7 +267,7 @@ test.describe("a tablet standing up", () => {
     const bar = await menu(page).boundingBox();
     expect(bar!.width).toBe(820);
     expect(Math.round(bar!.y + bar!.height)).toBe(1180);
-    await expect(menu(page).getByRole("link", { name: "Account" })).toBeHidden();
+    await expect(menu(page).getByRole("link", { name: "Account" })).toBeVisible();
     await expect(view(page).getByRole("link", { name: "List beside the story" })).toBeHidden();
     const third = await page.getByRole("article").nth(2).boundingBox();
     const second = await page.getByRole("article").nth(1).boundingBox();

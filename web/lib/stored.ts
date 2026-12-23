@@ -13,6 +13,7 @@ export const NEEDED: Stored[] = [
   { names: ["goody.settings"], what: "Your sounds, your colors, and whether stories are picked for you." },
   { names: ["goody.view", "goody.room"], what: "How you like the page laid out on a wide screen." },
   { names: ["goody.seen", "goody.led"], what: "The stories you have seen, so that new ones come first." },
+  { names: ["goody.news"], what: "Which updates of your stories you have seen, for the red dot." },
   { names: ["goody.push"], what: "Your choices for notifications." },
   { names: ["goody.tour"], what: "That you have had the welcome tour, so it doesn't come back." },
   { names: ["goody.visits", "goody.install"], what: "Whether Goody has already offered to go on your home screen, and your answer." },

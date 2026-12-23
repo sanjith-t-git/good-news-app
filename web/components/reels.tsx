@@ -39,8 +39,10 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
           <ShareButton title={story.title} path={`/story/${story.id}`} />
         </div>
       </div>
-      <div className="reel-words flex flex-none flex-col gap-2.5 px-5 pt-1 pb-5 tablet:gap-4 tablet:px-10 tablet:pb-10">
-        <Meta story={story} short extra={timeAgo(story.last_update_at, now)} />
+      <div className="reel-words relative flex flex-none flex-col gap-2.5 px-5 pt-1 pb-5 tablet:gap-4 tablet:px-10 tablet:pb-10">
+        {/* The words open the story too, all but the buttons. */}
+        <Link href={`/story/${story.id}`} tabIndex={-1} aria-hidden="true" className="reel-open absolute inset-0" />
+        <Meta story={story} short extra={timeAgo(story.at, now)} />
         <h2 className="line-clamp-4 text-[27px] leading-[1.15] [overflow-wrap:anywhere] tablet:text-[36px]">{story.title}</h2>
         {story.text && <p className="line-clamp-4 text-[15px] leading-[1.45] text-muted tablet:text-lg">{story.text}</p>}
         <p className="text-[13px] text-muted">
@@ -51,7 +53,7 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
         <div className="flex gap-2.5 pt-1">
           {/* Keep's long label leaves no room for Read story beside it. */}
           <StoryAction story={story} lead={!isCompleted(story)} large />
-          <Link href={`/story/${story.id}`} aria-label={`Read story: ${story.title}`} className="btn btn-ghost min-h-[50px]">
+          <Link href={`/story/${story.id}`} aria-label={`Read story: ${story.title}`} className="btn btn-ghost relative z-[1] min-h-[50px]">
             Read story
           </Link>
         </div>
@@ -81,7 +83,7 @@ function Filters({ onRead }: { onRead: (query: string) => void }) {
   return null;
 }
 
-const NOTHING: Feed = { cards: [], order: [], traits: {}, total: 0, newest: 0, now: 0 };
+const NOTHING: Feed = { cards: [], order: [], traits: {}, total: 0, now: 0 };
 
 export function Reels({ first }: { first: Feed }) {
   const [read, setRead] = useState<string | null>(null); // null until the address is known
