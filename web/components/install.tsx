@@ -86,7 +86,7 @@ function Invite() {
       setState("gone");
     } else no();
   };
-  const quiet = path === "/account" || path === "/account/signed-in" || path === "/privacy" || path === "/terms";
+  const quiet = ["/account", "/account/signed-in", "/about", "/privacy", "/cookies", "/terms"].includes(path);
 
   return (
     <>

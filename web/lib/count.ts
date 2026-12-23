@@ -4,6 +4,7 @@
 // for itself when it was here first and last, and once a day tells the database only how many days ago
 // that was. The database adds one to a counter (supabase/migrations/20261224000000_site_numbers.sql).
 
+import { useSyncExternalStore } from "react";
 import { callOpen, onAccount, reader } from "./account";
 import { followed, onFollows } from "./follows";
 import { now as installed } from "./install";
@@ -46,19 +47,29 @@ export function sourceOf(address: URL, referrer: string): string | undefined {
   }
 }
 
+/** In these places the law wants a yes before a browser remembers something only for counting, so there
+ * nobody is counted until they turn it on. Goody doesn't look up where someone is: this goes by the
+ * clock of their own device. The United Kingdom asks for a way to say no instead, which everyone has. */
+export const asksFirst = (zone: string) =>
+  (/^(Europe|Arctic)\//.test(zone) && !/^Europe\/(London|Belfast|Jersey|Guernsey|Isle_of_Man)$/.test(zone)) ||
+  /^(Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe|Faeroe)|Asia\/(Nicosia|Famagusta)|Africa\/Ceuta|America\/(Cayenne|Guadeloupe|Martinique|Marigot|Miquelon)|Indian\/(Reunion|Mayotte))$/.test(zone);
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+
+/** The browser itself says that its reader doesn't want to be tracked. */
+const saysNo = () => (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true || navigator.doNotTrack === "1";
+
 /** Robots, people who asked not to be tracked, our own devices and copies of the site under test. */
 function leftOut() {
+  if (saysNo()) return true;
   try {
     const set = localStorage.getItem(LEFT_OUT);
     if (set) return set === "1";
   } catch {
     return true; // nothing can be remembered, so every page would be a first visit
   }
-  const asked = navigator as Navigator & { globalPrivacyControl?: boolean };
   return (
+    asksFirst(zone()) ||
     navigator.webdriver ||
-    asked.globalPrivacyControl === true ||
-    navigator.doNotTrack === "1" ||
     /bot|crawl|spider|slurp|lighthouse|headless/i.test(navigator.userAgent) ||
     /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname)
   );
@@ -97,6 +108,7 @@ function visit() {
   // Written down first, so that two tabs don't both count it. Taken back if it couldn't be sent.
   if (now && keep(KEY, now.next)) {
     callOpen("count_visit", { p_age: now.age, p_gap: now.gap, p_source: source ?? null }).catch(() => {
+      if (leftOut()) return; // turned off meanwhile
       if (had) keep(KEY, had);
       else localStorage.removeItem(KEY);
     });
@@ -156,6 +168,56 @@ export async function othersFollowing(id: number): Promise<number> {
   const n = await callOpen<number | null>("other_followers", { p_story: id, p_counted });
   if (typeof n !== "number") throw new Error("no such story");
   return n;
+}
+
+/** Whether this browser is counted, for the switch on the cookies page. "asked": the browser itself says
+ * no, and that is final here. */
+export type Counting = "on" | "off" | "asked";
+function countingNow(): Counting {
+  if (saysNo()) return "asked";
+  try {
+    const set = localStorage.getItem(LEFT_OUT);
+    return set === "1" || (set === null && asksFirst(zone())) ? "off" : "on";
+  } catch {
+    return "off";
+  }
+}
+const watchers = new Set<() => void>();
+function watch(fn: () => void) {
+  watchers.add(fn);
+  window.addEventListener("storage", fn);
+  return () => {
+    watchers.delete(fn);
+    window.removeEventListener("storage", fn);
+  };
+}
+export const useCounting = () => useSyncExternalStore<Counting | null>(watch, countingNow, () => null);
+
+/** Turning it off also forgets what was remembered for it, and takes this browser's follows back out of
+ * the totals. */
+export function setCounting(on: boolean) {
+  if (on) {
+    try {
+      if (asksFirst(zone())) localStorage.setItem(LEFT_OUT, "0");
+      else localStorage.removeItem(LEFT_OUT);
+    } catch {
+      // Storage is blocked, so nothing is counted here.
+    }
+  } else {
+    leaveOut();
+    counting = false;
+    telling = telling.then(async () => {
+      const p_off = (read<number[]>(COUNTED) ?? []).slice(0, 200);
+      try {
+        localStorage.removeItem(KEY);
+        localStorage.removeItem(COUNTED);
+      } catch {
+        return;
+      }
+      if (p_off.length) await callOpen("count_follows", { p_on: [], p_off });
+    }).catch(() => {});
+  }
+  watchers.forEach((fn) => fn());
 }
 
 let started = false;

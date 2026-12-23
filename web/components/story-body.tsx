@@ -1,6 +1,6 @@
 import { isLiving } from "@/lib/living";
 import { kindOf } from "@/lib/mix";
-import { blurb, isCompleted, outletName, paragraphs, safeUrl, standingOf, timeAgo } from "@/lib/present";
+import { isCompleted, outletName, paragraphs, safeUrl, standingOf, timeAgo } from "@/lib/present";
 import type { Article, StoryPage } from "@/lib/stories";
 import { Art } from "./art";
 import { FollowCount } from "./follow-count";
@@ -27,7 +27,7 @@ function stepsOf(story: StoryPage): Step[] {
         key: `u${u.id}`,
         when: u.created_at,
         title: u.update_text,
-        text: blurb(sources[0]?.description ?? null, sources[0]?.title ?? ""),
+        text: sources[0]?.description ?? null,
         sources,
       };
     });
@@ -37,7 +37,7 @@ function stepsOf(story: StoryPage): Step[] {
       key: "first",
       when: first.published_at ?? story.first_seen_at,
       title: updates.length ? first.title : "The first report",
-      text: updates.length ? blurb(first.description, first.title) : null,
+      text: updates.length ? first.description : null,
       sources: [first],
     },
   ];
@@ -75,13 +75,14 @@ function Source({ article, now }: { article: Article; now: number }) {
 export function StoryBody({ story, now, beside = false }: { story: StoryPage; now: number; beside?: boolean }) {
   const Main = beside ? "div" : "main";
   const Title = beside ? "h2" : "h1";
-  const text = blurb(story.description ?? story.articles.find((a) => a.description)?.description ?? null, story.title, 320);
+  const text = story.description ?? story.articles.find((a) => a.description)?.description;
   const more = paragraphs(story.context);
   const standing = standingOf(story);
   const whole = isCompleted(story);
   const steps = stepsOf(story);
   const sources = [...story.articles].sort((a, b) => published(b) - published(a));
   return (
+    <Main>
     <article className="@container">
       <div className="relative">
         {isLiving(story.picture) ? (
@@ -94,7 +95,7 @@ export function StoryBody({ story, now, beside = false }: { story: StoryPage; no
         </div>
       </div>
       {/* With room for two columns, the second has where the story stands and its sources. */}
-      <Main className="mx-auto flex flex-col gap-[26px] px-4 pt-5 pb-7 @min-[600px]:max-w-[820px] @min-[600px]:px-11 @min-[600px]:pt-7 @min-[600px]:pb-12 @min-[1000px]:grid @min-[1000px]:max-w-[1240px] @min-[1000px]:grid-cols-[minmax(0,1fr)_370px] @min-[1000px]:items-start @min-[1000px]:gap-x-14">
+      <div className="mx-auto flex flex-col gap-[26px] px-4 pt-5 pb-7 @min-[600px]:max-w-[820px] @min-[600px]:px-11 @min-[600px]:pt-7 @min-[600px]:pb-12 @min-[1000px]:grid @min-[1000px]:max-w-[1240px] @min-[1000px]:grid-cols-[minmax(0,1fr)_370px] @min-[1000px]:items-start @min-[1000px]:gap-x-14">
         <div className="contents @min-[1000px]:flex @min-[1000px]:flex-col @min-[1000px]:gap-9">
           <div className="order-1 flex flex-col gap-3">
             <Meta story={story} />
@@ -114,7 +115,7 @@ export function StoryBody({ story, now, beside = false }: { story: StoryPage; no
                   {p}
                 </p>
               ))}
-              <p className="text-[13px] text-muted">Summarized automatically from the reports linked below.</p>
+              <p className="text-[13px] text-muted">Summarized with AI from the reports linked below.</p>
             </section>
           )}
           <section className="order-4 flex flex-col gap-4">
@@ -150,7 +151,7 @@ export function StoryBody({ story, now, beside = false }: { story: StoryPage; no
             {!whole && story.watch_for && ["new", "developing", "quiet"].includes(story.status) && (
               <p className="text-[15px] leading-[1.45]">
                 <span className="font-semibold">Watching for: </span>
-                {story.watch_for}
+                {story.watch_for} <span className="text-[13px] text-muted">(Written with AI.)</span>
               </p>
             )}
           </section>
@@ -165,8 +166,9 @@ export function StoryBody({ story, now, beside = false }: { story: StoryPage; no
             </div>
           </section>
         </div>
-      </Main>
+      </div>
     </article>
+    </Main>
   );
 }
 

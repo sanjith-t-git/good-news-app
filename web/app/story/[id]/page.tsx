@@ -6,7 +6,7 @@ import { BackButton } from "@/components/back-button";
 import { HomeLogo } from "@/components/home-logo";
 import { PageSlide } from "@/components/page-slide";
 import { StoryBody, StoryOpened } from "@/components/story-body";
-import { blurb, clock } from "@/lib/present";
+import { blurb, clock, paragraphs } from "@/lib/present";
 import { getStory, type StoryPage } from "@/lib/stories";
 
 type Props = PageProps<"/story/[id]">;
@@ -19,7 +19,9 @@ async function storyFrom(params: Props["params"]) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const story = await storyFrom(params).catch(() => null);
   if (!story) return { title: "Story" };
-  const description = blurb(story.description ?? story.articles[0].description, story.title) ?? undefined;
+  // In our own words where there are any.
+  const [ours] = paragraphs(story.context);
+  const description = (ours ? blurb(ours, story.title) : (story.description ?? story.articles[0].description)) ?? undefined;
   return { title: story.title, description, openGraph: { siteName: "Goody", type: "article", title: story.title, description } };
 }
 
@@ -59,10 +61,12 @@ export default function StoryRoute({ params }: Props) {
   return (
     <PageSlide>
     <div className="relative">
-      <BackButton />
-      <div className="absolute top-4 left-[72px] z-[2] tablet:hidden">
-        <HomeLogo small />
-      </div>
+      <header>
+        <BackButton />
+        <div className="absolute top-4 left-[72px] z-[2] tablet:hidden">
+          <HomeLogo small />
+        </div>
+      </header>
       <Suspense fallback={<Loading />}>
         <Live params={params} />
       </Suspense>

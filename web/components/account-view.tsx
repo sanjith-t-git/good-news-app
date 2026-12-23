@@ -38,7 +38,15 @@ function GoogleMark() {
 function SignedOut() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [missed, setMissed] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
   const start = async () => {
+    if (!agreed) {
+      setMissed(true);
+      box.current?.focus();
+      return;
+    }
     setBusy(true);
     setProblem(null);
     setProblem(await signIn());
@@ -52,6 +60,32 @@ function SignedOut() {
       <p className="text-[15px] leading-[1.45] text-muted">
         Sign in, and what you follow and the letters in your jar move with you. You can keep reading without an account.
       </p>
+      <label className="flex min-h-11 items-start gap-3 text-[15px] leading-[1.45]">
+        <input
+          ref={box}
+          type="checkbox"
+          checked={agreed}
+          aria-describedby={missed ? "agree-first" : undefined}
+          aria-invalid={missed || undefined}
+          onChange={(e) => {
+            setAgreed(e.target.checked);
+            setMissed(false);
+          }}
+          className="mt-px size-6 flex-none accent-(--go)"
+        />
+        <span>
+          I&apos;m 13 or older, and I agree to the{" "}
+          <Link href="/terms" className="font-semibold underline underline-offset-2">
+            terms
+          </Link>
+          .
+        </span>
+      </label>
+      {missed && (
+        <p id="agree-first" role="alert" className="text-sm leading-[1.45] font-semibold">
+          Please tick this box first.
+        </p>
+      )}
       <button
         type="button"
         onClick={() => void start()}
@@ -67,7 +101,7 @@ function SignedOut() {
         </p>
       )}
       <p className="text-[13px] leading-[1.5] text-muted">
-        For ages 13 and up. Google checks your password, so we never see it. Read{" "}
+        Google checks your password, so we never see it. We get your email address, not your name or picture. Read{" "}
         <Link href="/privacy" className="font-semibold text-ink underline underline-offset-2">
           what we keep
         </Link>
@@ -301,8 +335,14 @@ export function AccountView() {
         <Link href="/privacy" className={LINK}>
           Privacy: what we keep and why
         </Link>
+        <Link href="/cookies" className={LINK}>
+          Cookies and counting visits
+        </Link>
         <Link href="/terms" className={LINK}>
           Terms
+        </Link>
+        <Link href="/about" className={LINK}>
+          About Goody
         </Link>
         {account.state === "in" && <DeleteAccount />}
       </div>

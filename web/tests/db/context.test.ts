@@ -113,6 +113,15 @@ describe("the story so far", () => {
     expect(await saved(warm)).toBeNull();
   });
 
+  it("takes one short paragraph when the news is short", async () => {
+    await expect(write(warm, "Word ".repeat(15).trim())).rejects.toThrow(/80 to 1600/);
+    await db.exec("begin");
+    const short = "Firefighters in Reading have given $10,000 worth of gifts and supplies to families.";
+    expect(await write(warm, short)).toBe(true);
+    expect(await saved(warm)).toBe(short);
+    await db.exec("rollback");
+  });
+
   it("asks again after an approved update, and keeps the old text if passed", async () => {
     const add = (status: string) =>
       db.query(

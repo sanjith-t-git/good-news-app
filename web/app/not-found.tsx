@@ -8,7 +8,7 @@ export default function NotFound() {
       <div className="tablet:hidden">
         <HomeLogo />
       </div>
-      <Art name="forest" className="art-thumb h-[200px] w-full" />
+      <Art alt="" name="forest" className="art-thumb h-[200px] w-full" />
       <h1 className="text-[30px] leading-[1.14]">We can&apos;t find that story</h1>
       <p className="text-base leading-[1.45] text-muted">It may have been joined with another one or taken down.</p>
       <Link href="/" className="btn btn-sun">

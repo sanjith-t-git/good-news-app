@@ -88,7 +88,7 @@ Secrets never go in the repository. Copy `.env.example` to `.env` (pipeline) and
 
 ## Data and credits
 
-News metadata comes from the [GDELT Project](https://www.gdeltproject.org/). The app shows headlines, short preview descriptions and links only, and credits every outlet.
+News metadata comes from the [GDELT Project](https://www.gdeltproject.org/). The app shows headlines, at most one sentence of each preview description, and links, and credits every outlet.
 
 Country codes are mapped from GDELT's FIPS codes using [GeoNames](https://www.geonames.org/) country data ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Embeddings use the [BGE models](https://huggingface.co/BAAI/bge-base-en-v1.5) from BAAI (MIT).
 

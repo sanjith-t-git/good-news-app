@@ -55,6 +55,22 @@ describe("topics and places", () => {
 });
 
 describe("pictures", () => {
+  // The law keeps a red cross on white for the Red Cross and army medics (18 U.S.C. 706).
+  it("has no red cross", () => {
+    const red = (fill: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16));
+      return r > 150 && r > 1.6 * g && r > 1.6 * b;
+    };
+    const found = ["art", "souvenirs"].flatMap((dir) => readdirSync(`public/${dir}`).map((f) => `public/${dir}/${f}`)).filter((f) => {
+      const bars = [...readFileSync(f, "utf8").matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*? fill="(#[0-9A-F]{6})"/gi)]
+        .filter((m) => red(m[5]))
+        .map((m) => m.slice(1, 5).map(Number));
+      return bars.some(([x, y, w, h]) =>
+        bars.some(([x2, y2, w2, h2]) => w > h && h2 > w2 && Math.abs(x + w / 2 - x2 - w2 / 2) < 2 && Math.abs(y + h / 2 - y2 - h2 / 2) < 2),
+      );
+    });
+    expect(found).toEqual([]);
+  });
   it("has a landscape for every region, and the world", () => {
     expect(readdirSync("public/places").sort()).toEqual(
       ["world", ...WORLD_REGIONS.map((r) => r.slug)].map((p) => `${p}.svg`).sort(),
@@ -129,10 +145,31 @@ describe("text", () => {
     const long = "WINONA, Minn. (WXOW) – It has been one week since the shelter opened its doors. " + "More ".repeat(40);
     expect(blurb(long, "")).toBe("It has been one week since the shelter opened its doors.");
   });
-  it("cuts between words when no sentence fits", () => {
-    const cut = blurb("word ".repeat(60), "")!;
-    expect(cut.endsWith("word…")).toBe(true);
-    expect(cut.length).toBeLessThanOrEqual(161);
+  it("shows a whole sentence or nothing, never part of one", () => {
+    const long = `The charity gave ${"many ".repeat(40)}toys to children in hospital.`;
+    expect(blurb(`${long} More to come.`, "")).toBe(long);
+    expect(blurb("word ".repeat(60), "")).toBeNull();
+    expect(blurb(`The charity gave ${"many ".repeat(80)}toys.`, "")).toBeNull();
+    expect(blurb("Volunteers across the county spent the weekend wrapping gifts for fam...", "")).toBeNull();
+    expect(blurb("100 toys for children at the county hospital", "")).toBe("100 toys for children at the county hospital");
+  });
+  it("shows one sentence, and no more", () => {
+    expect(blurb("The food bank received a $10,000 grant on Monday. It will buy a van. It will also buy a fridge.", "")).toBe(
+      "The food bank received a $10,000 grant on Monday.",
+    );
+    expect(blurb("The Salvation Army needs about $70,000 by Dec. 24 to meet its goal. Bells are ringing.", "")).toBe(
+      "The Salvation Army needs about $70,000 by Dec. 24 to meet its goal.",
+    );
+    expect(blurb("Nurses, doctors and porters at St. Mary's hospital in the U.S. Virgin Islands sang together. Then they ate.", "")).toBe(
+      "Nurses, doctors and porters at St. Mary's hospital in the U.S. Virgin Islands sang together.",
+    );
+  });
+  it("doesn't end a sentence at a time of day", () => {
+    const party = "The shelter held a party for its dogs and cats from 11 a.m. to 6 p.m. with gifts from neighbors.";
+    expect(blurb(party, "")).toBe(party);
+  });
+  it("leaves out a preview that only repeats the headline", () => {
+    expect(blurb("Auxiliary donates $200,000 for new hospital equipment", "Auxiliary donates $200,000 for new hospital equipment")).toBeNull();
   });
   it("skips empty or tiny previews", () => {
     expect(blurb("They brought more than 140 toys to the annual charity drive. They also gave cards to s...", "")).toBe(

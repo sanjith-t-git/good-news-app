@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { siteDay, sourceOf, visitOn } from "@/lib/count";
+import { asksFirst, siteDay, sourceOf, visitOn } from "@/lib/count";
 import { ceiling, share } from "@/lib/numbers";
 import { withYou } from "@/lib/present";
 
@@ -42,5 +42,12 @@ describe("numbers in words", () => {
     expect(share({ of: 0, came: 0 })).toBeNull();
     expect(share({ of: 8, came: 3 })).toBe("38%");
     expect([0, 4, 5, 11, 41, 99, 100, 230].map(ceiling)).toEqual([4, 4, 5, 20, 50, 100, 100, 400]);
+  });
+});
+
+describe("where counting needs a yes first", () => {
+  it("goes by the clock of the device", () => {
+    for (const zone of ["Europe/Berlin", "Europe/Paris", "Atlantic/Canary", "Asia/Nicosia", "Atlantic/Reykjavik"]) expect(asksFirst(zone)).toBe(true);
+    for (const zone of ["Europe/London", "America/Chicago", "Asia/Tokyo", "Africa/Nairobi", "UTC", ""]) expect(asksFirst(zone)).toBe(false);
   });
 });

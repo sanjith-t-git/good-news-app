@@ -20,7 +20,7 @@ const ALL: Stop[] = [
   {
     key: "house",
     title: "Your treehouse fills up",
-    line: "Every story you follow to its end leaves a souvenir here.",
+    line: "Keep a finished story, and it gets a place here.",
     sounds: [["closer", 1300], ["lidDown", 2800]],
   },
   {

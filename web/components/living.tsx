@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ACORN_TEST, forgetAcorns, lookForAcorn } from "@/lib/acorns";
 import { MOVES } from "@/lib/living";
 import { lightShadows } from "@/lib/living-parts";
+import { pictureWords } from "@/lib/picture-words";
 import type { Picture } from "@/lib/present";
 import { play } from "@/lib/sound";
 import { Acorn } from "./acorn";
@@ -132,7 +133,7 @@ export function HoverArt({ name, className, eager }: { name: Picture; className:
     <span className={`art ${className}`}>
       <span ref={box} aria-hidden="true" className="living-moves" />
       {/* eslint-disable-next-line @next/next/no-img-element -- small SVG files need no resizing */}
-      <img src={`/art/${name}.svg`} alt="" width={360} height={220} loading={eager ? "eager" : "lazy"} />
+      <img src={`/art/${name}.svg`} alt={pictureWords(name)} width={360} height={220} loading={eager ? "eager" : "lazy"} />
     </span>
   );
 }
@@ -156,7 +157,7 @@ export function LivingArt({ name, className, story }: { name: Picture; className
     <span className={`art ${className}`}>
       <span ref={box} aria-hidden="true" className="living-moves" />
       {/* eslint-disable-next-line @next/next/no-img-element -- small SVG files need no resizing */}
-      <img src={`/art/${name}.svg`} alt="" width={360} height={220} />
+      <img src={`/art/${name}.svg`} alt={pictureWords(name)} width={360} height={220} />
       {story !== undefined && (
         <>
           <button
@@ -202,7 +203,7 @@ export function LivingThing({ name, src, width, height, framed }: { name: Pictur
     <span className={`living-thing ${framed ? "is-framed" : ""}`}>
       <span ref={box} aria-hidden="true" className="living-moves" />
       {/* eslint-disable-next-line @next/next/no-img-element -- small SVG files need no resizing */}
-      <img src={src} alt="" width={width} height={height} />
+      <img src={src} alt={pictureWords(name)} width={width} height={height} />
       <button type="button" aria-label="Play the picture" className="living-tap" onClick={tap} />
     </span>
   );

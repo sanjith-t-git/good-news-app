@@ -75,8 +75,8 @@ test.describe("a laptop", () => {
     await expect(open(page).getByRole("heading", { name: "Village clinic opens its doors" })).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
     await expect.poll(seen).toContain("2");
-    await open(page).getByRole("button", { name: "Follow: Village clinic opens its doors" }).click();
-    await expect(open(page).getByRole("button", { name: "Follow: Village clinic opens its doors" })).toHaveAttribute("aria-pressed", "true");
+    await open(page).getByRole("button", { name: /^Follow(ing| story)?: Village clinic opens its doors/ }).click();
+    await expect(open(page).getByRole("button", { name: /^Follow(ing| story)?: Village clinic opens its doors/ })).toHaveAttribute("aria-pressed", "true");
     await fills(page);
 
     await page.reload();
@@ -243,7 +243,7 @@ test.describe("a laptop", () => {
   });
 
   test("every page fits", async ({ page }) => {
-    for (const path of ["/following", "/account", "/house/jar", "/story/1", "/privacy", "/terms", "/nothing-here"]) {
+    for (const path of ["/following", "/account", "/house/jar", "/story/1", "/about", "/privacy", "/cookies", "/terms", "/nothing-here"]) {
       await page.goto(path);
       await expect(menu(page)).toBeVisible();
       await fills(page);

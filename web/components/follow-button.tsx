@@ -27,6 +27,8 @@ export function FollowButton({
   const button = useRef<HTMLButtonElement>(null);
   const width = useRef<number | null>(null); // set by a press, until the new label is in
 
+  const label = on ? "Following" : lead ? "Follow story" : "Follow";
+
   /** Goes in, springs a little past its size, and settles. */
   const press = () => {
     const el = button.current;
@@ -63,7 +65,7 @@ export function FollowButton({
       ref={button}
       type="button"
       aria-pressed={on}
-      aria-label={`Follow: ${title}`}
+      aria-label={`${label}: ${title}`}
       onClick={() => {
         press();
         if (on && onUnfollow) onUnfollow();
@@ -80,7 +82,7 @@ export function FollowButton({
           <Icon name="check" size={18} weight={2.4} />
         </span>
       )}
-      {on ? "Following" : lead ? "Follow story" : "Follow"}
+      {label}
     </button>
   );
 }

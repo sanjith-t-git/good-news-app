@@ -343,7 +343,7 @@ test("a keepsake stays in front of the room until it has slid away", async ({ pa
 test("a completed story can be kept, and then stands in this month's room", async ({ page }) => {
   await page.goto("/story/124");
   await expect(page.getByText("Story completed").first()).toBeVisible();
-  const keep = page.getByRole("button", { name: /^Keep in your treehouse: Town library/ }).first();
+  const keep = page.getByRole("button", { name: /^(Keep|Kept)( in treehouse)?: Town library/ }).first();
   await keep.click();
   await expect(keep).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "House" }).click();

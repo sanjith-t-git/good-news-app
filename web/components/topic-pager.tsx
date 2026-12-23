@@ -24,6 +24,7 @@ import { PlacePicker } from "./place-picker";
 import { isPulling, refreshNow, useRefresh } from "./pull-refresh";
 import { Acorn } from "./acorn";
 import { SeenBreak } from "./seen-break";
+import { SmallPrint } from "./small-print";
 import { FeedSkeleton, HeroCard, Notice, SmallCard } from "./story-bits";
 
 const PAGE = STORIES_AT_ONCE;
@@ -613,6 +614,7 @@ function Cards({
       ) : (
         <p className="feed-whole py-2 text-center text-sm text-muted">That&apos;s every story for now.</p>
       )}
+      <SmallPrint className="feed-whole" />
     </>
   );
 }

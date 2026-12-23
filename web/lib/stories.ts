@@ -209,6 +209,17 @@ async function picturesOf(stories: Story[]): Promise<Map<number, Picture>> {
   return all;
 }
 
+/** How much of the outlets' own words a story's page gets: a sentence each, or none when it
+ * is told in ours. Cut here, so that no more than this ever leaves the server. */
+export const sparing = <S extends Pick<StoryPage, "title" | "description" | "context" | "articles">>(s: S): S => {
+  const some = (text: string | null, title: string) => (s.context?.trim() ? null : blurb(text, title));
+  return {
+    ...s,
+    description: some(s.description, s.title),
+    articles: s.articles.map((a) => ({ ...a, description: some(a.description, a.title) })),
+  };
+};
+
 export async function getStory(id: number): Promise<StoryPage | null> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
@@ -218,7 +229,7 @@ export async function getStory(id: number): Promise<StoryPage | null> {
   });
   const story = rows[0];
   if (!story?.articles.length) return null;
-  return { ...story, picture: (await picturesOf([story])).get(id)! };
+  return { ...sparing(story), picture: (await picturesOf([story])).get(id)! };
 }
 
 export async function getStories(ids: number[]): Promise<Card[]> {
@@ -239,7 +250,7 @@ const toCard = (s: Story, picture: Picture): Card => ({
   complete: s.complete,
   followers: followersOf(s),
   last_update_at: s.last_update_at,
-  text: blurb(s.description ?? s.articles.find((a) => a.description)?.description ?? null, s.title, 320),
+  text: blurb(s.description ?? s.articles.find((a) => a.description)?.description ?? null, s.title),
   outlet: s.articles[0].outlet,
   sources: s.articles.length,
 });

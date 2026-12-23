@@ -14,6 +14,7 @@ const kept = (page: Page) => page.evaluate(() => Object.keys(localStorage).filte
 
 async function signIn(page: Page, email: string) {
   await page.goto("/account");
+  await page.getByRole("checkbox", { name: /13 or older/ }).check();
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await page.getByLabel("Someone else").fill(email);
   await page.getByRole("button", { name: "Continue", exact: true }).click();

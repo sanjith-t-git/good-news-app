@@ -8,6 +8,7 @@ const saved = (page: Page) => page.getByText("Your stories are saved in your acc
 
 async function signIn(page: Page, email: string) {
   await page.goto("/account");
+  await page.getByRole("checkbox", { name: /13 or older/ }).check();
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await page.getByLabel("Someone else").fill(email);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -16,7 +17,7 @@ async function signIn(page: Page, email: string) {
 }
 async function follow(page: Page, id: number) {
   await page.goto(`/story/${id}`);
-  const button = page.getByRole("button", { name: /^Follow: / });
+  const button = page.getByRole("button", { name: /^Follow(ing| story)?: / });
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
 }
@@ -39,7 +40,7 @@ test("what a device had moves into the account and shows up on another one", asy
   // A follow and an unfollow made later travel too.
   await follow(second, 1);
   await second.goto("/story/2");
-  await second.getByRole("button", { name: /^Follow: / }).click();
+  await second.getByRole("button", { name: /^Follow(ing| story)?: / }).click();
   await second.goto("/account");
   await expect(saved(second)).toBeVisible();
   await expect.poll(() => stored(second, "goody.outbox")).toBe('{"follow":{},"seen":[],"stamps":[],"settings":false}');
@@ -105,6 +106,7 @@ test("deleting an account asks first, then erases it", async ({ page }) => {
 
 test("stopping at Google's page, a strange answer and a missing setup all say what happened", async ({ page }) => {
   await page.goto("/account");
+  await page.getByRole("checkbox", { name: /13 or older/ }).check();
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByText("You're not signed in")).toBeVisible();
@@ -118,6 +120,7 @@ test("stopping at Google's page, a strange answer and a missing setup all say wh
   expect(sent).toEqual([]);
   await page.route(`${DB}/auth/v1/settings`, (r) => r.fulfill({ json: { external: { google: false } } }));
   await page.goto("/account");
+  await page.getByRole("checkbox", { name: /13 or older/ }).check();
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(page.getByText("Sign-in isn't switched on yet")).toBeVisible();
 });
@@ -163,7 +166,7 @@ test("readers without an account download no sign-in code and send nothing about
 test("pages refuse scripts and connections from elsewhere", async ({ page }) => {
   const problems: string[] = [];
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
-  for (const path of ["/", "/reels", "/following", "/story/2", "/account", "/privacy", "/terms", "/numbers"]) await page.goto(path);
+  for (const path of ["/", "/reels", "/following", "/story/2", "/account", "/about", "/privacy", "/cookies", "/terms", "/numbers"]) await page.goto(path);
   expect(problems).toEqual([]);
   expect(await page.evaluate(() => fetch("https://example.com").then(() => "sent", () => "refused"))).toBe("refused");
 });
@@ -266,4 +269,76 @@ test("stamps move into the account, reach another phone, and leave with the sign
   // Someone else on the same phone starts with an empty passport.
   await signIn(page, someone());
   expect(await stamps(page)).toEqual([]);
+});
+
+test("signing in needs a yes to the terms, and asks Google for the email address only", async ({ page }) => {
+  await page.goto("/account");
+  const box = page.getByRole("checkbox", { name: "I'm 13 or older, and I agree to the terms." });
+  const button = page.getByRole("button", { name: "Continue with Google" });
+  await button.press("Enter");
+  await expect(page.getByText("Please tick this box first.")).toBeVisible();
+  await expect(box).toBeFocused();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.keyboard.press("Space");
+  await expect(page.getByText("Please tick this box first.")).toHaveCount(0);
+  await button.press("Enter");
+  await expect(page).toHaveURL(/\/google\?/);
+  expect(new URL(page.url()).searchParams.get("scope")).toBe("openid email");
+});
+
+test("the small print can be reached from the stories and from every page of it", async ({ page }) => {
+  for (const path of ["/", "/about", "/privacy", "/cookies", "/terms"]) {
+    await page.goto(path);
+    const links = page.getByRole("navigation", { name: "About this site" }).getByRole("link");
+    await expect(links).toHaveText(["About Goody", "Privacy", "Cookies", "Terms"]);
+  }
+  await page.goto("/about");
+  await expect(page.getByRole("link", { name: /GDELT Project/ }).first()).toHaveAttribute("href", "https://www.gdeltproject.org/");
+});
+
+test.describe("counting visits", () => {
+  const asked = (page: Page) => {
+    const urls: string[] = [];
+    page.on("request", (r) => r.url().includes("/rpc/count_visit") && urls.push(r.url()));
+    return urls;
+  };
+  /** Looks like a reader's own browser. What it sends stays out of the totals that another test adds up. */
+  const real = async (page: Page) => {
+    await page.route(`${DB}/rest/v1/rpc/count_*`, (r) => r.fulfill({ status: 204 }));
+    await page.addInitScript(() => Object.defineProperty(navigator, "webdriver", { value: false }));
+  };
+  const counted = (page: Page) => page.getByRole("switch", { name: "Count my visits" });
+
+  test("can be turned off, which forgets what was kept for it", async ({ page }) => {
+    await real(page);
+    await page.addInitScript(() => localStorage.getItem("goody.uncounted") ?? localStorage.setItem("goody.uncounted", "0"));
+    const urls = asked(page);
+    await page.goto("/cookies");
+    await expect.poll(() => urls.length, { timeout: 8000 }).toBe(1);
+    await expect(counted(page)).toHaveAttribute("aria-checked", "true");
+    await counted(page).click();
+    await expect(counted(page)).toHaveAttribute("aria-checked", "false");
+    await expect.poll(() => stored(page, "goody.count")).toBeNull();
+    await page.reload();
+    await page.waitForTimeout(3500);
+    expect(urls).toHaveLength(1);
+    await expect(counted(page)).toHaveAttribute("aria-checked", "false");
+  });
+
+  test.describe("in Berlin", () => {
+    test.use({ timezoneId: "Europe/Berlin" });
+    test("is off until the reader turns it on", async ({ page }) => {
+      await real(page);
+      const urls = asked(page);
+      await page.goto("/cookies");
+      await page.waitForTimeout(3500);
+      expect(urls).toEqual([]);
+      expect(await stored(page, "goody.count")).toBeNull();
+      await expect(counted(page)).toHaveAttribute("aria-checked", "false");
+      await counted(page).click();
+      await expect(counted(page)).toHaveAttribute("aria-checked", "true");
+      await page.reload();
+      await expect.poll(() => urls.length, { timeout: 8000 }).toBe(1);
+    });
+  });
 });

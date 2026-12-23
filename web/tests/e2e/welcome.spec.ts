@@ -97,7 +97,7 @@ test("visits and followers are counted without saying who, and followers see how
       { what: "count_use", p_what: "story" },
     ]),
   );
-  const follow = (page: Page) => page.getByRole("button", { name: /^Follow: / });
+  const follow = (page: Page) => page.getByRole("button", { name: /^Follow(ing| story)?: / });
   await follow(one).click();
   await expect(one.getByText("You're the first to follow this")).toBeVisible();
 
@@ -142,6 +142,7 @@ test("only somebody who runs Goody sees the numbers", async ({ page, browser }) 
   await expect(page.getByText("This page is for the people who run Goody")).toBeVisible();
   const enter = async (p: Page, email: string) => {
     await p.goto("/account");
+    await p.getByRole("checkbox", { name: /13 or older/ }).check();
     await p.getByRole("button", { name: "Continue with Google" }).click();
     await p.getByLabel("Someone else").fill(email);
     await p.getByRole("button", { name: "Continue", exact: true }).click();
@@ -173,6 +174,6 @@ test("shared links bring a picture, and search engines find their way", async ({
   expect(await (await request.get("/robots.txt")).text()).toContain("Disallow: /numbers");
   expect(await (await request.get("/sitemap.xml")).text()).toContain("/story/2</loc>");
   await page.goto("/account");
-  await page.getByRole("link", { name: "Terms" }).click();
+  await page.getByRole("link", { name: "Terms", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Terms", level: 1 })).toBeVisible();
 });

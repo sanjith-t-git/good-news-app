@@ -24,11 +24,12 @@ export function Completed({ large = false }: { large?: boolean }) {
 
 export function KeepButton({ id, title, lead = false, large = false }: { id: number; title: string; lead?: boolean; large?: boolean }) {
   const on = useKeeps()?.some((k) => k.id === id) ?? false;
+  const label = on ? "Kept" : lead ? "Keep in treehouse" : "Keep";
   return (
     <button
       type="button"
       aria-pressed={on}
-      aria-label={`Keep in your treehouse: ${title}`}
+      aria-label={`${label}: ${title}`}
       onClick={() => {
         toggleKeep(id);
         meet([id]);
@@ -38,7 +39,7 @@ export function KeepButton({ id, title, lead = false, large = false }: { id: num
       <span className={on ? "pop" : ""}>
         <Icon name={on ? "check" : "house"} size={18} weight={2.2} />
       </span>
-      {on ? "Kept" : lead ? "Keep in treehouse" : "Keep"}
+      {label}
     </button>
   );
 }

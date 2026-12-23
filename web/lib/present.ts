@@ -235,21 +235,36 @@ function withoutEcho(text: string, title: string): string {
   return / \.( |$)/.test(rest) ? "" : rest;
 }
 
-/** The opening of the article's own preview text, ended at a sentence when one fits. */
-export function blurb(text: string | null, title: string, max = 160): string | null {
+/** An outlet's own words are shown one whole sentence at most. The rest is theirs to tell, on
+ * their page. */
+const LONGEST = 320;
+/** A line without a full stop counts as whole up to here. Longer ones were usually cut off. */
+const LINE = 120;
+const ABBREVIATION = /(^|[\s(.])(\p{Lu}|Mr|Mrs|Ms|Dr|St|Ste|Mt|Ft|Jr|Sr|Sgt|Lt|Capt|Col|Gen|Gov|Sen|Rep|Rev|Prof|No|vs|Inc|Co|Ltd|Jan|Feb|Aug|Sept?|Oct|Nov|Dec)\.$/u;
+
+/** Where the first sentence worth reading ends, or nothing if it doesn't end soon. */
+function sentenceEnd(t: string): number | null {
+  for (const m of t.matchAll(/[.!?]["'”’)]*(?= \P{Ll}|$)/gu)) {
+    const end = m.index + m[0].length;
+    if (end > LONGEST) return null;
+    if (end >= 40 && !/\.{3}$/.test(t.slice(0, end)) && !ABBREVIATION.test(t.slice(0, m.index + 1))) return end;
+  }
+  return null;
+}
+
+/** The first whole sentence of the article's own preview text. Never part of one: a story
+ * without a whole sentence shows its headline alone until it has a summary. */
+export function blurb(text: string | null, title: string): string | null {
   if (!text) return null;
   const t = withoutEcho(text.trim(), title)
     .replace(/\s+/g, " ")
     .replace(/^[A-Z][\w .,'’]{1,40}(\([A-Z0-9 ./-]{2,20}\))? ?[–—-]{1,2} (?=[A-Z])/, "")
     .trim();
-  if (t.length < 20) return null;
+  if (t.length < 20 || words(title).includes(words(t))) return null;
+  const end = sentenceEnd(t);
+  if (end) return t.slice(0, end);
   // Some outlets cut their own text short, often in the middle of a word.
-  const unfinished = /(\.{3}|…)$/.test(t);
-  if (t.length <= max && !unfinished) return t;
-  const cut = t.slice(0, max);
-  const stop = Math.max(...[". ", "! ", "? "].map((m) => cut.lastIndexOf(m)));
-  if (stop > 50) return cut.slice(0, stop + 1);
-  return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:–—-]+$/, "")}…`;
+  return t.length <= LINE && !/(\.{3}|…)$/.test(t) ? t : null;
 }
 
 const units: [Intl.RelativeTimeFormatUnit, number][] = [

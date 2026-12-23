@@ -6,7 +6,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const stories = await getFeed({ topics: [], places: [] }).catch(() => []);
   return [
     { url: SITE, changeFrequency: "hourly", priority: 1 },
-    ...["/reels", "/house", "/passport", "/privacy", "/terms"].map((path) => ({ url: `${SITE}${path}` })),
+    ...["/reels", "/house", "/passport", "/about", "/privacy", "/cookies", "/terms"].map((path) => ({ url: `${SITE}${path}` })),
     ...stories.map((s) => ({ url: `${SITE}/story/${s.id}`, lastModified: s.last_update_at })),
   ];
 }

@@ -179,21 +179,28 @@ Picks nobody reviews within 36 hours expire.
 
 ## Last: "The story so far"
 
-Each story page can show a short text that gives readers more than the headline and preview.
+Every story gets a short text of its own. Once a story has one, its page shows only the headline
+and this text, so a reader must understand the news from it alone.
 `python -m pipeline.jobs.review_queue texts` lists stories waiting for one, warmest first, with
-up to three articles each. For every story:
+up to three articles each. Keep going until the list is empty. For every story:
 
 1. Open the newest article's link and read it. Open a second one only if the first will not load
    or leaves the main thing unclear. Never search the web or follow other links.
-2. If no article loads, or the page says no more than the preview, run `notext`. A missing text
-   is better than a thin or guessed one.
-3. Otherwise write two short paragraphs, 400 to 700 characters in all (three paragraphs only
-   when a story has approved updates), and save them.
+2. If the article gives you enough, write two short paragraphs, 400 to 700 characters in all
+   (three paragraphs only when a story has approved updates), and save them.
+3. If no article loads, or the page says no more than the preview, write one short paragraph,
+   80 to 300 characters, from the headline and the preview alone. Say what they say in your own
+   words and stop there. Add nothing, not even something likely: short is fine, guessed is not.
+4. Run `notext` only when the headline and preview are too thin or garbled to say what
+   happened, or for the reasons at the end of the list below.
 
 What to write:
 
-- The page already shows the headline and the preview, so add to them: who is behind it, how it
-  came about, how it works, who it helps, what happens next.
+- **Start with what happened**: the first sentence tells the news itself (who did what, and
+  where), even though the headline says it too. Never open with background, or with "the
+  charity", "the event" or "it" as if the reader had already been told.
+- Then what the article adds: who is behind it, how it came about, how it works, who it helps,
+  what happens next.
 - Only facts the article states. Copy numbers, names and dates exactly, and leave out any you
   are not sure of. No guesses, and no opinion of our own.
 - **Your own words.** Never copy a sentence or a distinctive phrase, and use no quotations.
@@ -219,7 +226,7 @@ Pass the text through a quoted heredoc, exactly like this, so that amounts such 
     END_OF_TEXT
     python -m pipeline.jobs.review_queue notext 124
 
-The site marks these texts as summarized automatically and links every article. A story leaves
+The site says that these texts are summarized with AI, and links every article. A story leaves
 the list after 48 hours, with or without a text, and comes back when an update is approved.
 
 ## Access

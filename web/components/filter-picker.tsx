@@ -19,7 +19,7 @@ function Picker({ topics, places, at = "/reels" }: Picks & Where) {
   const count = subjects.length + names.length;
   const on = count > 0;
   // Between the logo and the other buttons there is room for one short name, or a number.
-  const brief = count > 1 ? `${count} filters` : (subjects[0] ?? names[0] ?? "Filter");
+  const brief = count > 1 ? `${count} filters` : (subjects[0] ?? names[0] ?? "Filters");
   const chosen = [subjects.join(", "), names.join(", ")].filter(Boolean).join(" · ") || "All stories";
 
   const choose = (next: Partial<Picks>) => {
@@ -46,7 +46,7 @@ function Picker({ topics, places, at = "/reels" }: Picks & Where) {
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-label={`Filters: ${chosen}`}
+        aria-label={count > 1 ? `${brief}: ${chosen}` : `Filters: ${chosen}`}
         onClick={() => {
           sheet.current?.showModal();
           void findPlaces();

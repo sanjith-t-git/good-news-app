@@ -31,7 +31,7 @@ async function pretendPush(page: Page) {
 }
 const follow = async (page: Page, id: number) => {
   await page.goto(`/story/${id}`);
-  await page.getByRole("button", { name: /^Follow: / }).click();
+  await page.getByRole("button", { name: /^Follow(ing| story)?: / }).click();
 };
 const question = (page: Page) => page.getByText("Hear when this story moves?");
 const bell = (page: Page) => page.getByRole("button", { name: /^Notifications for this story/ });
@@ -44,7 +44,7 @@ test.describe("a browser that allows notifications", () => {
     const { device, stories } = await pretendPush(page);
     await page.goto("/story/2");
     await expect(question(page)).toHaveCount(0);
-    await page.getByRole("button", { name: /^Follow: / }).click();
+    await page.getByRole("button", { name: /^Follow(ing| story)?: / }).click();
     await page.getByRole("button", { name: "Tell me" }).click();
     await expect(page.getByText("Done. We'll tell you when this story moves.")).toBeVisible();
     expect(await device()).toMatchObject({ p_story_ids: [2], p_time_zone: "America/Chicago", p_quiet_start: 22, p_quiet_end: 8, p_max_per_day: 3, email: null });
@@ -61,7 +61,7 @@ test.describe("a browser that allows notifications", () => {
     await expect(bell(page)).toHaveCount(2);
     await page.getByRole("button", { name: /^Notifications for this story: Sea turtle/ }).click();
     await expect.poll(stories).toEqual([1, 2]);
-    await page.getByRole("button", { name: /^Follow: Village clinic/ }).click();
+    await page.getByRole("button", { name: /^Follow(ing| story)?: Village clinic/ }).click();
     await expect.poll(stories).toEqual([1]);
   });
 
@@ -104,6 +104,7 @@ test.describe("a browser that allows notifications", () => {
     await page.getByRole("button", { name: "Tell me" }).click();
     await expect.poll(device).toMatchObject({ p_story_ids: [2], email: null });
     await page.goto("/account");
+    await page.getByRole("checkbox", { name: /13 or older/ }).check();
     await page.getByRole("button", { name: "Continue with Google" }).click();
     await page.getByLabel("Someone else").fill(email);
     await page.getByRole("button", { name: "Continue", exact: true }).click();

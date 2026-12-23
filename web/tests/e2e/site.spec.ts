@@ -44,6 +44,10 @@ test("a story page shows its progress, updates and sources", async ({ page }) =>
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Sea turtle hatchlings/);
   await expect(page.getByRole("heading", { name: "The story so far" })).toBeVisible();
   await expect(page.getByText("The first 12 nests have now hatched")).toBeVisible();
+  await expect(page.getByText("Summarized with AI from the reports linked below.")).toBeVisible();
+  // Told in our own words, so none of the outlets' own.
+  expect(await page.content()).not.toContain("Volunteers counted hatchlings");
+  expect(await (await page.request.get("/api/stories?story=1")).text()).not.toContain("Volunteers counted hatchlings");
   await expect(page.getByText("Where it stands: developing")).toBeVisible();
   const source = page.getByRole("link", { name: /First turtles reach the sea/ });
   await expect(source).toHaveAttribute("href", "https://example.org/11");
@@ -57,7 +61,8 @@ test("a followed story waits in Following", async ({ page }) => {
   await page.goto("/following");
   await expect(page.getByText("You aren't following any stories yet")).toBeVisible();
   await page.goto("/story/2");
-  const follow = page.getByRole("button", { name: /^Follow: Village clinic/ });
+  await expect(page.getByText("Watching for: The clinic treating its first patients (Written with AI.)")).toBeVisible();
+  const follow = page.getByRole("button", { name: /^Follow(ing| story)?: Village clinic/ });
   await follow.click();
   await expect(follow).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Following" }).click();
@@ -65,7 +70,7 @@ test("a followed story waits in Following", async ({ page }) => {
   await expect(cards(page)).toContainText("Village clinic");
   await fitsScreen(page);
   await page.reload();
-  await page.getByRole("button", { name: /^Follow: Village clinic/ }).click();
+  await page.getByRole("button", { name: /^Follow(ing| story)?: Village clinic/ }).click();
   await expect(page.getByText("You aren't following any stories yet")).toBeVisible();
 });
 
@@ -155,9 +160,9 @@ test("completed stories wait at the end of Following, with Keep on the left", as
   await page.goto("/following");
   const cards = page.getByRole("article");
   await expect(cards.getByRole("heading")).toHaveText([/^Village clinic/, /^Sea turtle/, /^Town library.* 25$/]);
-  const keep = page.getByRole("button", { name: /^Keep in your treehouse/ });
+  const keep = page.getByRole("button", { name: /^(Keep|Kept)( in treehouse)?: / });
   await expect(keep).toHaveCount(1);
-  const [left, right] = [(await keep.boundingBox())!, (await cards.last().getByRole("button", { name: /^Follow: / }).boundingBox())!];
+  const [left, right] = [(await keep.boundingBox())!, (await cards.last().getByRole("button", { name: /^Follow(ing| story)?: / }).boundingBox())!];
   expect(left.x + left.width).toBeLessThan(right.x);
   expect(left.x - (await cards.last().boundingBox())!.x).toBeLessThan(20);
   await keep.click();
@@ -177,7 +182,7 @@ test("following makes a sound, and so does changing page or topic", async ({ pag
     };
   });
   await page.goto("/story/2");
-  await page.getByRole("button", { name: /^Follow: Village clinic/ }).click();
+  await page.getByRole("button", { name: /^Follow(ing| story)?: Village clinic/ }).click();
   await page.waitForFunction(() => (window as unknown as { knocks: number }).knocks === 4);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Discover" }).click();
   await page.waitForFunction(() => (window as unknown as { knocks: number }).knocks === 6);
@@ -208,7 +213,7 @@ test("the bottom menu eases each page in, first visit or not", async ({ page }) 
   await page.getByRole("navigation", { name: "View" }).getByRole("link", { name: "Reels" }).click();
   await expect(cards(page).first()).toBeInViewport({ ratio: 0.95 });
   await expect.poll(eased).toBe(5);
-  await cards(page).first().getByRole("link", { name: /^Read:/ }).click();
+  await cards(page).first().getByRole("link", { name: /^Read story:/ }).click();
   await expect(page).toHaveURL(/story/);
   expect(await eased()).toBe(5);
 });
@@ -380,7 +385,7 @@ test("an unfollowed story can be brought back for a few seconds", async ({ page 
   });
   await page.goto("/following");
   await expect(cards(page)).toHaveCount(3);
-  const follow = page.getByRole("button", { name: /^Follow: Village clinic/ });
+  const follow = page.getByRole("button", { name: /^Follow(ing| story)?: Village clinic/ });
   const saved = () => page.evaluate(() => localStorage.getItem("goody.following"));
   await follow.click();
   await expect(cards(page)).toHaveCount(2);
@@ -436,7 +441,7 @@ test("reels take the same filters as the list, and switching views keeps them", 
   await sheet.getByRole("button", { name: "Kenya" }).click();
   await sheet.getByRole("button", { name: "Show stories" }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole("button", { name: "Filters: Health · Kenya" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "2 filters: Health · Kenya" })).toBeVisible();
   await expect(cards(page)).toHaveCount(1);
   await expect(cards(page).first()).toBeInViewport({ ratio: 0.95 });
   await fitsScreen(page);
@@ -451,7 +456,7 @@ test("reels take the same filters as the list, and switching views keeps them", 
   await expect(cards(page)).toHaveCount(1);
   await expect(cards(page).first()).toBeInViewport({ ratio: 0.95 });
 
-  await page.getByRole("button", { name: "Filters: Health · Kenya" }).click();
+  await page.getByRole("button", { name: "2 filters: Health · Kenya" }).click();
   await sheet.getByRole("button", { name: "Kenya" }).click();
   await sheet.getByRole("button", { name: "All of Asia" }).click();
   await sheet.getByRole("button", { name: "Close" }).click();
@@ -483,7 +488,7 @@ test("sounds come back after the page was away, and when the old output is stuck
   });
   const heard = () => page.evaluate(() => [...(window as unknown as { heard: number[] }).heard]);
   await page.goto("/story/2");
-  const follow = page.getByRole("button", { name: /^Follow: Village clinic/ });
+  const follow = page.getByRole("button", { name: /^Follow(ing| story)?: Village clinic/ });
   await follow.click();
   await expect.poll(heard).toEqual([1, 1, 1, 1]);
   // Away to another app and back: a new output is opened.
@@ -532,7 +537,7 @@ test("several topics and places can be on together, and a second tap takes one o
   // The same choice in Reels, changed there, and back.
   const view = page.getByRole("navigation", { name: "View" });
   await view.getByRole("link", { name: "Reels" }).click();
-  const filters = page.getByRole("button", { name: /^Filters:/ });
+  const filters = page.getByRole("button", { name: /^(\d+ f|F)ilters:/ });
   await expect(filters).toHaveText("4 filters");
   await expect(cards(page)).toHaveCount(2);
   await filters.click();

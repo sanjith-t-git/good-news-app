@@ -353,7 +353,7 @@ export async function signIn(): Promise<Problem> {
       client_id: CLIENT_ID,
       redirect_uri: location.origin + RETURN_TO,
       response_type: "id_token",
-      scope: "openid email profile",
+      scope: "openid email",
       prompt: "select_account",
       state,
       nonce: hashed,

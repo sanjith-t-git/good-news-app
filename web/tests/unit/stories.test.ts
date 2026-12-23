@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, belongs, type Story } from "@/lib/stories";
+import { arrange, belongs, sparing, type Story } from "@/lib/stories";
 
 const story = (id: number, at: string, score: number | null): Story => ({
   id,
@@ -31,6 +31,22 @@ describe("which stories show", () => {
   });
   it("never shows a story without an article", () => {
     expect(belongs({ ...story(1, "2026-12-19T00:30:00Z", 0.9), articles: [] })).toBe(false);
+  });
+});
+
+describe("the outlets' own words", () => {
+  const long = `The clinic opened its doors to patients on Monday. ${"It has more to tell. ".repeat(20)}`;
+  const told = (context: string | null) => {
+    const s = story(1, "2026-12-19T00:30:00Z", 0.9);
+    return sparing({ ...s, context, description: long, articles: [{ ...s.articles[0], description: long }] });
+  };
+  it("are cut to one sentence", () => {
+    const s = told(null);
+    expect([s.description, s.articles[0].description]).toEqual(Array(2).fill("The clinic opened its doors to patients on Monday."));
+  });
+  it("are left out when Goody tells the story itself", () => {
+    const s = told("A clinic opened after two years of work.");
+    expect([s.description, s.articles[0].description]).toEqual([null, null]);
   });
 });
 

@@ -51,7 +51,7 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
         <div className="flex gap-2.5 pt-1">
           {/* Keep's long label leaves no room for Read story beside it. */}
           <StoryAction story={story} lead={!isCompleted(story)} large />
-          <Link href={`/story/${story.id}`} aria-label={`Read: ${story.title}`} className="btn btn-ghost min-h-[50px]">
+          <Link href={`/story/${story.id}`} aria-label={`Read story: ${story.title}`} className="btn btn-ghost min-h-[50px]">
             Read story
           </Link>
         </div>
@@ -64,7 +64,7 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
 function Pause({ title, line, children }: { title: string; line: string; children?: ReactNode }) {
   return (
     <div className="mx-auto flex h-full max-w-[640px] snap-start snap-always flex-col items-center justify-center gap-4 px-6 text-center">
-      <Art name="forest" className="art-thumb h-[180px] w-full" />
+      <Art alt="" name="forest" className="art-thumb h-[180px] w-full" />
       <h2 className="text-[27px] leading-[1.15]">{title}</h2>
       <p className="text-base text-muted">{line}</p>
       {children}
