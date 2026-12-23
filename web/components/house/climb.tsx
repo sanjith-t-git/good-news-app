@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { Room, TimeOfDay } from "@/lib/house";
 import { play } from "@/lib/sound";
 import { Tree } from "./tree";
@@ -27,6 +27,13 @@ export function Climb(p: {
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const zoom = useRef<Zoom | null>(null);
+
+  // Always the same function for the trees, which would otherwise be drawn up again with every change.
+  const enter = useRef(p.onEnter);
+  useLayoutEffect(() => {
+    enter.current = p.onEnter;
+  });
+  const onEnter = useCallback((key: string, from: Element) => enter.current(key, from), []);
 
   const settle = useEffectEvent((to: boolean) => {
     if (zoom.current?.closer !== to) play(to ? "closer" : "away");
@@ -70,7 +77,7 @@ export function Climb(p: {
   return (
     <div ref={box} data-sound className="climb">
       <div inert={closer} className="absolute inset-0">
-        <Tree rooms={rooms} look={look} onEnter={p.onEnter} />
+        <Tree rooms={rooms} look={look} onEnter={onEnter} />
       </div>
       <div
         ref={scroller}
@@ -81,7 +88,7 @@ export function Climb(p: {
         }}
         className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:none]"
       >
-        <Tree rooms={rooms} look={look} near onEnter={p.onEnter} />
+        <Tree rooms={rooms} look={look} near onEnter={onEnter} />
       </div>
     </div>
   );

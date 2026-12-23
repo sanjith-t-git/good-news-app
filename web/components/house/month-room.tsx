@@ -8,7 +8,7 @@ import { watchSway } from "./sway";
 import { ThingPicture } from "./thing";
 
 /** A month's room: four shelves on the wall, one for each week. A full shelf slides sideways. */
-export function MonthRoom({ room, onPick }: { room: Room; onPick: (thing: Thing) => void }) {
+export function MonthRoom({ room, onPick }: { room: Room; onPick: (thing: Thing, from: DOMRect) => void }) {
   const month = monthIndex(room.key);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => watchSway(box.current!), []);
@@ -34,7 +34,7 @@ export function MonthRoom({ room, onPick }: { room: Room; onPick: (thing: Thing)
                   key={thing.story}
                   type="button"
                   aria-label={thing.title}
-                  onClick={() => onPick(thing)}
+                  onClick={(e) => onPick(thing, e.currentTarget.firstElementChild!.getBoundingClientRect())}
                   className="thing"
                 >
                   <ThingPicture thing={thing} />

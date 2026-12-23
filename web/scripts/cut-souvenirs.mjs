@@ -11,21 +11,23 @@ const TO = new URL("../public/souvenirs/", import.meta.url);
 const SURROUNDINGS = [
   "sun", "cloud", "hills", "snowflakes", "stars", "star", "rays", "lake", "sea", "sand", "waves", "soil",
   "grass", "leaves", "tracks", "window", "trees", "curtain", "carrot", "path", "doves", "floor", "far",
+  "doorknob",
 ];
 /** Pictures where the subject is only some of the parts. */
 const ONLY = {
+  basket: ["handle", "bread", "carrot", "apple", "fruit", "basket"],
   bee: ["bee", "wings"],
   books: ["book", "openbook", "apple"],
   calf: ["body", "ears", "head", "eyes", "tuft", "bell"],
   clinic: ["clinic"],
-  cottage: ["smoke", "chimney", "cottage", "door", "window"],
+  cottage: ["smoke", "chimney", "cottage", "doorway", "door", "window"],
   drums: ["drum"],
   garden: ["wateringcan"],
   gifts: ["christmastree", "star", "baubles", "gift"],
   guitar: ["guitar"],
   houses: ["house", "bunting"],
   jar: ["jar", "coins", "label"],
-  letter: ["envelope", "letter"],
+  letter: ["envelope", "letter", "front"],
   lighthouse: ["lighthouse", "rocks"],
   planet: ["planet", "ring"],
   sapling: ["sapling"],
@@ -36,6 +38,15 @@ const ONLY = {
   toybox: ["ball", "robot", "kite", "box"],
   turbines: ["tower", "blades"],
   turtle: ["turtle"],
+};
+/** Shapes without a part name that only decorate the space around the subject, as a selector for each picture. */
+const DECORATION = {
+  bandage: "*",
+  hospital: "*",
+  mountains: "*",
+  stethoscope: "*",
+  teddies: "*",
+  tooth: '[fill="#F2BE3A"]',
 };
 /** Pictures that show the subject several times, where one is enough. */
 const ONE = ["turtle"];
@@ -52,12 +63,19 @@ for (const file of readdirSync(FROM).filter((f) => f.endsWith(".svg")).sort()) {
   if (SCENES.includes(name)) continue;
   await page.setContent(`<body style="margin:0">${readFileSync(new URL(file, FROM), "utf8")}</body>`);
   const cut = await page.evaluate(
-    ({ surroundings, only, one }) => {
+    ({ surroundings, only, one, decoration }) => {
       const svg = document.querySelector("svg");
+      // Some eyes, lamps and other details have no part name. The background is drawn first, so a nameless
+      // shape drawn after the subject has begun belongs to it, unless it is ground as wide as the picture.
+      let begun = false;
       for (const el of [...svg.children]) {
         if (el.tagName === "defs") continue;
         const part = el.getAttribute("data-part");
-        if (only ? !only.includes(part) : !part || surroundings.includes(part)) el.remove();
+        const keep = part
+          ? only ? only.includes(part) : !surroundings.includes(part)
+          : begun && el.getBBox().width < 350 && !(decoration && el.matches(decoration));
+        if (!keep) el.remove();
+        else if (part) begun = true;
       }
       if (one) svg.querySelectorAll(":scope > g ~ g").forEach((el) => el.remove());
       const { x, y, width, height } = svg.getBBox();
@@ -72,7 +90,7 @@ for (const file of readdirSync(FROM).filter((f) => f.endsWith(".svg")).sort()) {
       svg.removeAttribute("preserveAspectRatio");
       return { w, h, text: new XMLSerializer().serializeToString(svg) };
     },
-    { surroundings: SURROUNDINGS, only: ONLY[name], one: ONE.includes(name) },
+    { surroundings: SURROUNDINGS, only: ONLY[name], one: ONE.includes(name), decoration: DECORATION[name] },
   );
   if (!(cut.w > 10)) throw new Error(`Nothing left of ${name}`);
   writeFileSync(new URL(file, TO), `${cut.text}\n`);

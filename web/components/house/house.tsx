@@ -2,22 +2,23 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { dayName, monthName, roomsOf, tally, timeOfDay, type Thing, type TimeOfDay } from "@/lib/house";
-import { placeName } from "@/lib/present";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useAcorns } from "@/lib/acorns";
+import { monthName, roomsOf, tally, timeOfDay, type Thing, type TimeOfDay } from "@/lib/house";
 import { goingToJar } from "@/lib/jar-visit";
 import { useWide } from "@/lib/layout";
 import { play } from "@/lib/sound";
 import { markListSeen } from "@/lib/visit";
+import { Acorn } from "../acorn";
 import { Icon } from "../icons";
 import { menuPicked } from "../page-slide";
-import { closeSheet, Sheet } from "../sheet";
 import { Climb, forgetSpot } from "./climb";
 import { JarPicture } from "./jar-picture";
+import { Keepsake, type PickUp } from "./keepsake";
 import { LOOKS } from "./looks";
 import { MonthRoom } from "./month-room";
 import { RoomEdge } from "./room-edge";
-import { pictureOf, ThingPicture } from "./thing";
+import { pictureOf } from "./thing";
 
 // Where the reader is, kept in the address: "" is in front of the whole tree, "tree" is close up, and
 // 2027-06 is that month's room. So the phone's own back button walks out of the house, and coming
@@ -53,39 +54,8 @@ const clock = {
   now: () => timeOfDay(new Date().getHours()),
 };
 
-const LINES: Record<Thing["kind"], { name: string; line: (day: string) => string }> = {
-  souvenir: { name: "Souvenir", line: (day) => `You followed this story until it was finished on ${day}.` },
-  keepsake: { name: "Keepsake", line: (day) => `You kept this story on ${day}.` },
-  parcel: {
-    name: "Still going",
-    line: (day) => `You've followed this story since ${day}. It unwraps when the story is finished.`,
-  },
-};
-
-function Plaque({ thing, close }: { thing: Thing; close: () => void }) {
-  const { name, flag } = placeName(thing.country);
-  return (
-    <div className="flex flex-col gap-4 px-1 pt-1">
-      <div className="plaque-picture">
-        <ThingPicture thing={thing} />
-      </div>
-      <div className="flex flex-col gap-2">
-        <h3 className="text-[20px] leading-[1.25] [overflow-wrap:anywhere]">{thing.title}</h3>
-        <p className="text-[14px] text-muted">
-          {flag && <span aria-hidden="true">{flag} </span>}
-          {name}
-        </p>
-        <p className="text-[15px] leading-[1.45]">{LINES[thing.kind].line(dayName(thing.day))}</p>
-      </div>
-      <Link href={`/story/${thing.story}`} onClick={close} className="btn btn-sun min-h-[50px]">
-        Read the story
-      </Link>
-    </div>
-  );
-}
-
 const ROUND = "house-round";
-const DOOR_MS = 260;
+const DOOR_MS = 150;
 const DIVE_MS = 240;
 
 /** The way to the jar. Its lid opens under a mouse, and a tap goes in through the opening. */
@@ -139,15 +109,26 @@ function JarLink() {
 }
 
 export function House({ things, today, hint }: { things: Thing[]; today: string; hint?: string }) {
-  const rooms = roomsOf(things, today);
+  const rooms = useMemo(() => roomsOf(things, today), [things, today]);
   const params = useSearchParams();
-  const asked = params.get("in") ?? "";
+  // The address reaches the page through the router, which takes a moment. A move doesn't wait for it.
+  const [ahead, setAhead] = useState<string | null>(null);
+  const known = params.get("in") ?? "";
+  if (ahead === known) setAhead(null);
+  const asked = ahead ?? known;
+  useEffect(() => {
+    // The phone's back button wins over a move that is still on its way.
+    const back = () => setAhead((to) => (to === (new URLSearchParams(location.search).get("in") ?? "") ? to : null));
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
   const room = rooms.some((r) => r.key === asked) ? asked : null;
   const at = room ?? (asked === TREE ? TREE : "");
   // Which of the two views of the tree is behind the room, and is there again on the way out.
   const [closer, setCloser] = useState(at !== "");
   if (!room && closer !== (at === TREE)) setCloser(at === TREE);
 
+  const acorns = useAcorns();
   const [step, setStep] = useState<Step | null>(null);
   // The tree is always there, and rooms open on top of it. Nothing big has to be drawn while something
   // moves, which is what made phones flicker. A room being left stays until it has gone.
@@ -170,9 +151,8 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
   // On a wide screen a room opens at the side, and the tree beside it can still be used.
   const wide = useWide() ?? false;
   const house = useRef<HTMLDivElement>(null);
-  const sheet = useRef<HTMLDialogElement>(null);
+  const keepsake = useRef<PickUp>(null);
   const opening = useRef(false); // a door is swinging, so a second tap has nothing to add
-  const [picked, setPicked] = useState<Thing | null>(null);
   // The spot each place was entered at, to step back out of the same one.
   const [entered, setEntered] = useState<Record<string, string>>({});
 
@@ -194,6 +174,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
     if (shown.moving) setShown(still);
     const spot = way === "in" ? from : entered[at];
     if (way !== "out") setEntered({ ...entered, [to]: spot ?? from });
+    setAhead(to);
     setStep(calm() ? null : { to, way, origin: spot ?? from });
     if (way === "in") history.pushState(null, "", addressOf(to));
     // Going out is the same as the phone's back button, unless the visit began inside.
@@ -224,7 +205,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
       document.addEventListener("click", tapped, true);
       const swing = door.animate([{ transform: "none" }, { transform: "scaleX(0.12)" }], {
         duration: DOOR_MS,
-        easing: "ease-in-out",
+        easing: "ease-out",
         fill: "forwards",
       });
       await swing.finished.catch(() => {});
@@ -243,11 +224,10 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
       month && (
         <MonthRoom
           room={month}
-          onPick={(thing) => {
+          onPick={(thing, from) => {
+            keepsake.current?.(thing, from);
             play("tick");
-            setPicked(thing);
             markListSeen();
-            sheet.current?.showModal();
           }}
         />
       )
@@ -260,9 +240,9 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
   const line = hint && (room || !at) ? hint : room ? tally(rooms[index].weeks.flat()) : outside;
 
   return (
-    <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.moving || undefined} data-room={room ? "" : undefined} style={{ "--origin": step?.origin ?? "50% 60%" } as CSSProperties}>
+    <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.moving || undefined} data-room={room ? "" : undefined}>
       {look && (
-        <div inert={room !== null && !wide} className="place place-tree" data-behind={(room !== null && !shown.moving && !wide) || undefined}>
+        <div inert={room !== null && !wide && !shown.moving} className="place place-tree" data-behind={(room !== null && !shown.moving && !wide) || undefined}>
           <Climb rooms={rooms} look={look} closer={closer} room={room} onZoom={zoomTo} onEnter={(key, el) => void enter(key, el)} />
         </div>
       )}
@@ -273,6 +253,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
               key={key}
               inert={i === 0}
               className="place month"
+              style={{ "--origin": step?.origin ?? "50% 60%" } as CSSProperties}
               data-move={shown.moving ? `${i ? "to" : "from"}-${step?.way}` : undefined}
               onAnimationEnd={(e) => {
                 if (e.target === e.currentTarget) setShown(still);
@@ -283,7 +264,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
           ),
       )}
 
-      {room && wide && <RoomEdge hidden={shown.moving} />}
+      {look && room && wide && <RoomEdge hidden={shown.moving} />}
       {room && wide && (
         <div className="house-bar house-bar-tree">
           <div className="house-sign">
@@ -335,11 +316,19 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
           })}
       </div>
       {look && (wide || (!room && !shown.moving)) && (
-        <JarLink />
+        <>
+          <JarLink />
+          {acorns > 0 && (
+            <p className="house-acorns">
+              <Acorn size={44} />
+              <span>
+                {acorns} hidden {acorns === 1 ? "acorn" : "acorns"} found
+              </span>
+            </p>
+          )}
+        </>
       )}
-      <Sheet sheet={sheet} id="plaque" title={picked ? LINES[picked.kind].name : ""}>
-        {picked && <Plaque thing={picked} close={() => closeSheet(sheet.current)} />}
-      </Sheet>
+      <Keepsake ref={keepsake} />
     </div>
   );
 }

@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useBeside } from "@/lib/beside";
 import { useLook } from "@/lib/layout";
-import { isCompleted, placeName, standingOf, timeAgo, topicLabel } from "@/lib/present";
+import { isLiving } from "@/lib/living";
+import { isCompleted, placeName, standingOf, timeAgo, topicLabel, type Picture } from "@/lib/present";
 import { useSeen } from "@/lib/seen";
 import type { Card, Story } from "@/lib/stories";
 import type { StoryStatus } from "@/lib/taxonomy";
 import { Art } from "./art";
 import { FollowCount } from "./follow-count";
 import { Icon } from "./icons";
+import { HoverArt } from "./living";
 import { Completed, StoryAction } from "./story-action";
 
 export function Meta({ story, extra, short = false }: { story: Pick<Story, "country" | "category">; extra?: string | null; short?: boolean }) {
@@ -42,6 +44,8 @@ function useOpen(id: number) {
   return beside && open;
 }
 
+const CardArt = (p: { name: Picture; className: string; eager?: boolean }) => (isLiving(p.name) ? <HoverArt {...p} /> : <Art {...p} />);
+
 // The same two cards make the phone's list, the grid and the rows beside an open story. Where their
 // parts go is decided in app/globals.css.
 
@@ -50,7 +54,7 @@ export function HeroCard({ story, now }: { story: Card; now: number }) {
   const open = useOpen(story.id);
   return (
     <article ref={seen} data-open={open || undefined} className="card story-card story-lead">
-      <Art name={story.picture} className="art-hero" eager />
+      <CardArt name={story.picture} className="art-hero" eager />
       <div className="story-words">
         <Meta story={story} />
         <h2>
@@ -81,7 +85,7 @@ export function SmallCard({ story, now }: { story: Card; now: number }) {
       <div className="story-meta">
         <Meta story={story} short />
       </div>
-      <Art name={story.picture} className="art-thumb" />
+      <CardArt name={story.picture} className="art-thumb" />
       {story.text && <p className="story-text">{story.text}</p>}
       <div className="story-foot">
         <Activity story={story} now={now} />

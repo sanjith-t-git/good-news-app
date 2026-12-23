@@ -307,8 +307,11 @@ test("a keepsake stays in front of the room until it has slid away", async ({ pa
       const seen: number[] = [];
       Object.assign(window, { seen });
       const look = () => {
-        if (!d.matches(":modal")) return;
-        seen.push(d.getBoundingClientRect().top);
+        if (!(d as HTMLDialogElement).open) return;
+        const { top } = d.getBoundingClientRect();
+        // Off the screen there is nothing to be in front of.
+        if (top < innerHeight - 4 && !d.contains(document.elementFromPoint(innerWidth / 2, top + 3))) return;
+        seen.push(top);
         requestAnimationFrame(look);
       };
       look();

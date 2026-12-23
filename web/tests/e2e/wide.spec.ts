@@ -31,6 +31,20 @@ test.describe("a laptop", () => {
     await fills(page);
   });
 
+  test("a click on any card's picture opens its story", async ({ page }) => {
+    await page.goto("/");
+    for (const n of [0, 1, 2]) {
+      const card = page.getByRole("article").nth(n);
+      const address = await card.getByRole("link").first().getAttribute("href");
+      await card.scrollIntoViewIfNeeded();
+      const picture = (await card.locator(".art").boundingBox())!;
+      await page.mouse.click(picture.x + picture.width / 2, picture.y + picture.height / 2);
+      await expect(page).toHaveURL(address!);
+      await page.goBack();
+      await expect(page).toHaveURL("/");
+    }
+  });
+
   test("keeps everything inside a card, however narrow the first one gets", async ({ page }) => {
     await page.goto("/");
     // The longest a card's last line gets.
@@ -112,6 +126,23 @@ test.describe("a laptop", () => {
     await page.getByRole("button", { name: "Close this month" }).click();
     await expect(page.locator(".month")).toHaveCount(0);
     await fills(page);
+  });
+
+  test("the hidden acorns stay with the tree, clear of the jar and of an open month", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("goody.acorns", JSON.stringify({ found: ["a", "b"], day: "", tried: [] })));
+    // At the narrowest wide window, with the room pulled as far as it goes.
+    for (const width of [1440, 1200, 1000]) {
+      await page.setViewportSize({ width, height: 810 });
+      await page.goto("/house?in=2027-06");
+      await page.evaluate(() => document.querySelector<HTMLElement>(".house")!.style.setProperty("--room", "2000px"));
+      const acorns = page.locator(".house-acorns");
+      await expect(acorns).toHaveText("2 hidden acorns found");
+      const edge = async (of: string) => (await page.locator(of).last().boundingBox())!;
+      await expect.poll(async () => (await edge(".house-acorns")).x + (await edge(".house-acorns")).width).toBeLessThan((await edge(".month")).x);
+      const jar = await edge(".house-jar");
+      const count = await edge(".house-acorns");
+      expect(count.x >= jar.x + jar.width || count.y + count.height <= jar.y).toBe(true);
+    }
   });
 
   test("a month's room can be pulled wider, and stays that wide", async ({ page }) => {
@@ -250,4 +281,31 @@ test("gives everything about one story", async ({ request }) => {
   expect((await good.json()).story.title).toBe("Sea turtle hatchlings return to a restored beach");
   expect((await request.get("/api/stories?story=999999")).status()).toBe(404);
   expect((await request.get("/api/stories?story=1,2")).status()).toBe(400);
+});
+
+test("the tree makes way for a month and comes back without a gap beside it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/house");
+  const left = () => page.locator(".place-tree").evaluate((e) => e.getBoundingClientRect().left - e.parentElement!.getBoundingClientRect().left);
+  expect(await left()).toBe(0);
+  await page.locator('.climb > :not([inert]) [data-room$="-05"]').click();
+  await expect.poll(left).toBe(-195);
+  await page.waitForTimeout(400);
+  const gap = page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        let widest = -Infinity;
+        const look = () => {
+          const room = document.querySelector(".month");
+          if (!room) return done(widest);
+          const tree = document.querySelector(".place-tree")!;
+          widest = Math.max(widest, room.getBoundingClientRect().left - tree.getBoundingClientRect().right);
+          requestAnimationFrame(look);
+        };
+        look();
+      }),
+  );
+  await page.getByRole("button", { name: "Close this month" }).click();
+  expect(await gap).toBeLessThan(12);
+  await expect.poll(left).toBe(0);
 });

@@ -436,6 +436,10 @@
       padding-top: 2px;
     }
   }
+  /* The link in the headline covers the whole card. The picture lies on top of it, and lets clicks through. */
+  .story-card > .art {
+    pointer-events: none;
+  }
   .story-small {
     display: grid;
     grid-template: "title art" auto "meta art" 1fr "text text" auto "foot foot" auto / minmax(0, 1fr) 104px;
@@ -835,6 +839,41 @@
         opacity 200ms;
     }
   }
+  /* A panel that isn't a modal one lies on top by its place, with a dark layer of its own. */
+  .sheet[data-light] {
+    position: fixed;
+    z-index: 61;
+    inset: 0;
+    height: fit-content;
+    transition: none; /* the keepsake's own way in is in keepsake.tsx */
+  }
+  .flying {
+    position: fixed !important;
+    z-index: 62;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .sheet-scrim {
+    position: fixed;
+    z-index: 60;
+    inset: 0;
+    background: rgb(12 18 14 / 0.55);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms;
+  }
+  .sheet[open] + .sheet-scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .sheet[data-leaving] + .sheet-scrim {
+    opacity: 0;
+    pointer-events: none;
+    transition-duration: 200ms;
+  }
   .sheet::backdrop {
     transition: background 320ms;
   }
@@ -926,6 +965,78 @@
   }
   .art-top {
     border-bottom: var(--card-border);
+  }
+  /* A picture that moves. Its drawing takes the place of the plain picture once it is ready. */
+  .living-moves {
+    position: absolute;
+    inset: 0;
+  }
+  .living-moves > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .living-moves:not(:empty) + img {
+    visibility: hidden;
+  }
+  .living-tap {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .living-tap:focus-visible {
+    outline: 3px solid var(--sun);
+    outline-offset: -5px;
+  }
+  .living-thing {
+    position: relative;
+    display: block;
+    height: 100%;
+  }
+  .living-thing > img {
+    width: auto;
+    height: 100%;
+  }
+  .living-thing.is-framed {
+    height: 92%;
+    padding: 4px;
+    border-radius: 4px;
+    background: #fffaf0;
+    box-shadow: 1px 3px 0 rgb(40 26 12 / 0.35);
+  }
+  .is-framed > .living-moves {
+    inset: 4px;
+  }
+  /* The acorn falls into the picture, hops twice and stays until the reader goes on. */
+  .found-acorn {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 16px 9px 12px;
+    border-radius: 999px;
+    background: #fffaf0;
+    box-shadow: 0 3px 8px rgb(40 26 12 / 0.35);
+    color: #3b2b21;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    animation-name: acorn-words;
+    animation-duration: 1.5s;
+    animation-fill-mode: both;
+    pointer-events: none;
+  }
+  .found-acorn > span:first-child {
+    animation-name: acorn-drop;
+    animation-duration: 1.2s;
+    animation-fill-mode: both;
   }
   /* The house. Its signs and furniture are the same paper in light and dark. */
   .house {
@@ -1078,11 +1189,10 @@
     .house {
       --side: max(360px, min(var(--room, 390px), 64%));
     }
+    /* make-way.ts moves it. */
     .place-tree {
-      transition: transform 380ms cubic-bezier(0.3, 0.1, 0.2, 1);
-    }
-    .house[data-room] .place-tree {
-      transform: translateX(calc(var(--side) / -2));
+      will-change: transform;
+      transform: translateX(var(--shift));
     }
     .month {
       left: auto;
@@ -1137,14 +1247,17 @@
       user-select: none;
       -webkit-user-select: none;
     }
-    .house[data-pulling] :is(.place-tree, .month, .room-edge, .house-bar) {
+    .house[data-pulling] :is(.month, .room-edge, .house-bar, .house-acorns) {
       transition: none !important;
     }
     .month[data-move="to-in"] {
       animation-duration: 380ms;
       animation-name: come-right;
     }
+    /* As fast as the tree comes back, or there would be a gap between them. */
     .month[data-move="from-out"] {
+      animation-duration: 380ms;
+      animation-timing-function: cubic-bezier(0.3, 0.1, 0.2, 1);
       animation-name: leave-right;
     }
     .month[data-move^="from-next"],
@@ -1226,6 +1339,52 @@
       max-width: 460px;
       margin: 0 auto;
     }
+  }
+  /* The hidden acorns the reader has found. Only a count, so it isn't a button. It keeps away
+   * from the jar, which is at the bottom right on a phone and at the bottom left on a wide screen. */
+  .house-acorns {
+    position: absolute;
+    z-index: 2;
+    top: calc(max(10px, env(safe-area-inset-top)) + 62px);
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    color: #3b2b21;
+    pointer-events: none;
+    animation-name: house-jar;
+    animation-duration: 200ms;
+  }
+  @variant wide {
+    .house-acorns {
+      top: 88px; /* a small window has no room beside the jar once a month is open */
+      right: 30px;
+      transition: right 380ms cubic-bezier(0.3, 0.1, 0.2, 1);
+    }
+    /* It stays with the tree when a month's room opens on the right. */
+    .house[data-room] .house-acorns {
+      right: calc(var(--side) + 24px);
+    }
+  }
+  @variant desk {
+    .house-acorns {
+      top: auto;
+      bottom: 26px;
+    }
+  }
+  .house-acorns > svg {
+    filter: drop-shadow(0 3px 5px rgb(20 12 6 / 0.45));
+  }
+  .house-acorns > span {
+    padding: 3px 9px;
+    border-radius: 7px;
+    background: var(--sign);
+    box-shadow: 0 0 0 1.5px var(--sign-edge);
+    color: var(--sign-ink);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
   }
   /* The picture is bigger than the jar in it, for the open lid. The margins take that room back. */
   .house-jar > svg {
@@ -1537,6 +1696,10 @@
   }
 
   .climb {
+    /* How wide the room is matters only outside the tree. Without this, every new width went through all
+       of the tree's two thousand shapes. */
+    --room: initial;
+    --side: initial;
     position: absolute;
     inset: 0;
     overflow: hidden;
@@ -1596,6 +1759,13 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
+    will-change: transform;
+  }
+  /* What lives in the tree that can't be seen now isn't there. Safari drew all of it again when the tree
+     made way for a room. */
+  [data-zoom="whole"] .tree-near .tree-live,
+  [data-zoom="close"] .tree-far .tree-live {
+    display: none;
   }
   .live {
     position: absolute;
@@ -1730,9 +1900,13 @@
   .thing:active {
     transform: translateY(-4px) scale(1.05);
   }
-  /* What sway.ts rocks, on its foot. */
+  /* What sway.ts rocks, on its foot. Each is a layer of its own, because Safari would draw the whole
+   * picture again, with its soft shadows, for every little turn. A picture must not be there for the
+   * mouse either: a press that moved a little began to drag it, and the click was lost. */
   .thing > * {
     transform-origin: 50% 100%;
+    will-change: transform;
+    pointer-events: none;
   }
   .thing-souvenir {
     width: auto;
@@ -2717,6 +2891,42 @@
   border-bottom: var(--art-edge) !important;
 }
 
+/* The words around the acorn come after it has landed. */
+@keyframes acorn-words {
+  0%,
+  76% {
+    background: rgb(255 250 240 / 0);
+    box-shadow: 0 3px 8px rgb(40 26 12 / 0);
+    color: rgb(59 43 33 / 0);
+  }
+}
+@keyframes acorn-drop {
+  0% {
+    transform: translateY(-280px) rotate(-200deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  40% {
+    transform: translateY(0) rotate(0);
+    animation-timing-function: cubic-bezier(0.1, 0.5, 0.5, 1);
+  }
+  53% {
+    transform: translateY(-42px) rotate(30deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  65% {
+    transform: translateY(0) rotate(0);
+    animation-timing-function: cubic-bezier(0.1, 0.5, 0.5, 1);
+  }
+  72% {
+    transform: translateY(-13px) rotate(-12deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  80%,
+  100% {
+    transform: none;
+  }
+}
+
 html:has(dialog[open]) {
   overflow: hidden;
 }
@@ -2954,6 +3164,12 @@ html:has(dialog[open]) {
   from {
     opacity: 0;
   }
+}
+/* How far the tree makes way for a room. */
+@property --shift {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
 }
 @keyframes room-open {
   from {

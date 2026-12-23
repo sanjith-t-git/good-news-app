@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { isLiving } from "@/lib/living";
 import { asPlaces, asTopics, feedHref, isCompleted, outletName, timeAgo } from "@/lib/present";
 import { fetchCards, freshen, layOut, learnFrom, markLed, setHistory, useHistory, useReveal, useSeen, type Extra } from "@/lib/seen";
 import type { Card, Feed } from "@/lib/stories";
 import { markListSeen } from "@/lib/visit";
 import { Art } from "./art";
+import { LivingArt } from "./living";
 import { useRefresh } from "./pull-refresh";
 import { ShareButton } from "./share-button";
 import { FollowCount } from "./follow-count";
@@ -23,7 +25,11 @@ function Reel({ story, now, lead }: { story: Card; now: number; lead: boolean })
       <div className="relative min-h-0 flex-[1.25] overflow-hidden">
         {/* The same link as "Read story" below, so screen readers and the keyboard skip it. */}
         <Link href={`/story/${story.id}`} tabIndex={-1} aria-hidden="true" className="reel-picture block h-full">
-          <Art name={story.picture} className="reel-art h-full" eager={lead} />
+          {isLiving(story.picture) ? (
+            <LivingArt name={story.picture} className="reel-art h-full" />
+          ) : (
+            <Art name={story.picture} className="reel-art h-full" eager={lead} />
+          )}
         </Link>
         <svg viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-x-0 -bottom-px z-[1] h-10 w-full">
           <path d="M0 18Q70-4 160 14T360 8V40H0Z" fill="var(--go)" opacity="0.55" />

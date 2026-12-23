@@ -151,7 +151,7 @@ export function Letter({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- it opens once
   }, []);
 
-  useEffect(() => play("letterOut"), []);
+  useEffect(() => void play("letterOut"), []);
 
   const gone = () => {
     if (state.current === "gone") return;

@@ -1,9 +1,11 @@
+import { isLiving } from "@/lib/living";
 import { kindOf } from "@/lib/mix";
 import { blurb, isCompleted, outletName, paragraphs, safeUrl, standingOf, timeAgo } from "@/lib/present";
 import type { Article, StoryPage } from "@/lib/stories";
 import { Art } from "./art";
 import { FollowCount } from "./follow-count";
 import { Icon } from "./icons";
+import { LivingArt } from "./living";
 import { BellButton } from "./notify";
 import { Opened } from "./opened";
 import { ShareButton } from "./share-button";
@@ -82,7 +84,11 @@ export function StoryBody({ story, now, beside = false }: { story: StoryPage; no
   return (
     <article className="@container">
       <div className="relative">
-        <Art name={story.picture} className="art-top h-[300px] tablet:h-[min(380px,42dvh)]" eager />
+        {isLiving(story.picture) ? (
+          <LivingArt key={story.id} name={story.picture} story={story.id} className="art-top h-[300px] tablet:h-[min(380px,42dvh)]" />
+        ) : (
+          <Art name={story.picture} className="art-top h-[300px] tablet:h-[min(380px,42dvh)]" eager />
+        )}
         <div className="absolute inset-x-4 top-4 z-[1] flex justify-end">
           <ShareButton title={story.title} path={beside ? `/story/${story.id}` : undefined} />
         </div>

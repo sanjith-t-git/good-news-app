@@ -1,15 +1,27 @@
 "use client";
 
-import { useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./icons";
 
 const CLOSE_AFTER = 90; // pixels pulled down
 const LEAVE_MS = 200;
 
+// What ends the move of a panel that is on its way out.
+const leaving = new WeakMap<HTMLDialogElement, () => void>();
+
+/** Opens a light panel. One that is still on its way out is closed first, so it can come back at once. */
+export function openLight(sheet: HTMLDialogElement | null) {
+  if (!sheet) return;
+  leaving.get(sheet)?.();
+  if (!sheet.open) sheet.show();
+}
+
 /** Slide a panel away from where it is, and only then close it. The other way round, a phone that
  * can't keep a closed panel in front (an iPhone) loses it behind the page in the middle of the move. */
 export function closeSheet(sheet: HTMLDialogElement | null) {
   if (!sheet?.open || sheet.dataset.leaving) return;
+  sheet.dispatchEvent(new Event("leaving"));
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return sheet.close();
   const from = getComputedStyle(sheet).transform;
   sheet.dataset.leaving = "true";
@@ -20,12 +32,16 @@ export function closeSheet(sheet: HTMLDialogElement | null) {
     easing: "cubic-bezier(0.3, 0.2, 0.6, 1)", // away at once, so that the tap is felt
     fill: "forwards",
   });
-  slide.onfinish = () => {
+  const done = () => {
+    leaving.delete(sheet);
     sheet.close();
     sheet.style.translate = "";
     delete sheet.dataset.leaving;
+    slide.onfinish = null;
     slide.cancel();
   };
+  slide.onfinish = done;
+  leaving.set(sheet, done);
 }
 
 /** A panel that comes up from the bottom. It closes with its cross, a tap beside it, or a pull on
@@ -35,6 +51,8 @@ export function Sheet({
   id,
   title,
   foot,
+  light = false,
+  onClosed,
   children,
 }: {
   sheet: RefObject<HTMLDialogElement | null>;
@@ -42,13 +60,42 @@ export function Sheet({
   title: string;
   /** Stays in view under the part that scrolls. */
   foot?: ReactNode;
+  /** For a page with a very big drawing. A modal panel makes the browser look at every part of the page
+   * again as it opens and closes, which froze the treehouse for a moment. This one is an ordinary panel
+   * on top of everything, which keeps the keyboard inside by itself. Open it with openLight. */
+  light?: boolean;
+  onClosed?: () => void;
   children: ReactNode;
 }) {
   const pull = useRef<number | null>(null);
   const close = () => closeSheet(sheet.current);
-  return (
+  useEffect(() => {
+    const panel = sheet.current;
+    if (!light || !panel) return;
+    const key = (e: KeyboardEvent) => {
+      if (!panel.open) return;
+      if (e.key === "Escape") return closeSheet(panel);
+      if (e.key !== "Tab") return;
+      const all = [...panel.querySelectorAll<HTMLElement>("a[href], button:not(:disabled)")];
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      if (at > 0 && at < all.length - 1) return;
+      const next = e.shiftKey ? (at > 0 ? at - 1 : all.length - 1) : (at + 1) % all.length;
+      e.preventDefault();
+      all[next]?.focus();
+    };
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("keydown", key);
+      leaving.get(panel)?.();
+      if (panel.open) panel.close();
+    };
+  }, [light, sheet]);
+  const panel = (
     <dialog
       ref={sheet}
+      aria-modal={light || undefined}
+      data-light={light || undefined}
+      onClose={onClosed}
       aria-labelledby={id}
       className="sheet"
       onCancel={(e) => {
@@ -108,5 +155,13 @@ export function Sheet({
         )}
       </div>
     </dialog>
+  );
+  if (!light) return panel;
+  return createPortal(
+    <>
+      {panel}
+      <div aria-hidden="true" className="sheet-scrim" onClick={close} />
+    </>,
+    document.body,
   );
 }

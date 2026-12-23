@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { makeWay } from "./make-way";
 
 // The edge of a month's room on a wide screen. Pulling it gives the shelves more space, and the tree
 // beside it makes way. app/globals.css keeps the width between the same limits.
@@ -41,6 +42,20 @@ export function RoomEdge({ hidden }: { hidden: boolean }) {
   }, [width]);
 
   const now = Math.min(width, most);
+  // The tree stays in the middle of what the room leaves free.
+  const settled = useRef(!hidden); // a room that was open from the start has nothing to slide
+  useLayoutEffect(() => {
+    const tree = house().querySelector<HTMLElement>(".place-tree");
+    if (tree) makeWay(tree, now / -2, !settled.current && !drag.current);
+  }, [now]);
+  useLayoutEffect(() => {
+    const tree = house().querySelector<HTMLElement>(".place-tree");
+    const seen = requestAnimationFrame(() => (settled.current = false));
+    return () => {
+      cancelAnimationFrame(seen);
+      if (tree?.isConnected) makeWay(tree, 0, true);
+    };
+  }, []);
   const within = (w: number) => Math.round(Math.min(most, Math.max(LEAST, w)));
   const keep = (w: number) => {
     const next = within(w);

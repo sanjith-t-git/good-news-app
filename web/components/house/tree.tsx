@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { monthName, nextMonth, tally, type Room, type TimeOfDay } from "@/lib/house";
 import { Cabin, SIGN } from "./cabin";
 import { LOOKS } from "./looks";
@@ -54,8 +55,9 @@ function Houses({ rooms, ground, onEnter }: View & { onEnter: Enter }) {
 }
 
 /** The tree as one drawing. The far one fits on the screen as a whole. The near one is as wide as the
- * screen and much taller. In both, a tap on a month's house goes in. */
-export function Tree({ rooms, look, near = false, onEnter }: { rooms: Room[]; look: TimeOfDay; near?: boolean; onEnter: Enter }) {
+ * screen and much taller. In both, a tap on a month's house goes in.
+ * It is more than a thousand shapes, so it is only gone through again when something in it changes. */
+export const Tree = memo(function Tree({ rooms, look, near = false, onEnter }: { rooms: Room[]; look: TimeOfDay; near?: boolean; onEnter: Enter }) {
   const { Sky: InSky, SkyLive, Back, Front, Live } = LOOKS[look];
   const height = heightOf(rooms.length);
   const view = { rooms, height, ground: height - 210 };
@@ -81,4 +83,4 @@ export function Tree({ rooms, look, near = false, onEnter }: { rooms: Room[]; lo
       </div>
     </div>
   );
-}
+});
