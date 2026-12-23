@@ -243,6 +243,13 @@ test("on a phone the book has a board and a binding all around its page", async 
   await expect.poll(async () => (await openPage(page).boundingBox())!.x - board.x).toBe(22); // its edge is under the binding, which is 28 wide
   const leaf = (await openPage(page).boundingBox())!;
   expect(board.x + board.width - leaf.x - leaf.width).toBeGreaterThan(5);
-  expect(leaf.y - board.y).toBeGreaterThan(5);
+  // The binding is as tall as the whole book. The board and the page stop short of it, as far above as below.
+  const over = await page.locator(".book").evaluate((el) => {
+    const [all, cover] = [getComputedStyle(el, "::before"), getComputedStyle(el, "::after")];
+    return { binding: [all.top, all.bottom], board: [cover.top, cover.bottom] };
+  });
+  expect(over).toEqual({ binding: ["0px", "0px"], board: ["5px", "5px"] });
+  expect(leaf.y - board.y).toBeGreaterThan(5 + 5);
+  expect(board.y + board.height - leaf.y - leaf.height).toBeGreaterThan(5 + 5);
   expect(board.x).toBeCloseTo(page.viewportSize()!.width - board.x - board.width, 0);
 });

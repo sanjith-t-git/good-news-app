@@ -2055,24 +2055,33 @@
     position: relative;
     min-height: 0;
     flex: 1;
-    border-radius: 7px 16px 16px 7px;
-    background: #6b2723;
-    box-shadow: 0 14px 26px rgb(12 24 17 / 0.34);
+    /* How far the binding stands out over the board, above and below alike. */
+    --over: 5px;
     perspective: 1500px;
     touch-action: pan-y;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
-  /* The binding, which the pages turn around. It lies over their inner edge and holds them, from the top
-     of the book to its foot. With it and the board on every other side, a single page is a whole book and
-     not the right half of one. */
+  /* The board. */
+  .book::after {
+    position: absolute;
+    z-index: 0;
+    inset: var(--over) 0 var(--over) 8px;
+    border-radius: 0 16px 16px 0;
+    background: #6b2723;
+    box-shadow: 0 14px 26px rgb(12 24 17 / 0.34);
+    content: "";
+  }
+  /* The binding, which the pages turn around. It lies over their inner edge and holds them, and is a
+     little longer than they are. With it and the board on every other side, a single page is a whole
+     book and not the right half of one. */
   .book::before {
     position: absolute;
     z-index: 99;
     inset: 0 auto 0 0;
     width: 28px;
-    border-radius: 7px 0 0 7px;
+    border-radius: 7px 5px 5px 7px;
     pointer-events: none;
     /* Thick thread, standing out of a groove that is pressed into rounded leather. */
     background:
@@ -2087,7 +2096,7 @@
   }
   .book-leaf {
     position: absolute;
-    inset: 7px 11px 11px 22px; /* its edge is under the binding */
+    inset: calc(var(--over) + 7px) 11px calc(var(--over) + 11px) 22px; /* its edge is under the binding */
     overflow: hidden;
     border-radius: 0 10px 10px 0;
     background: #f8eed7;
@@ -2103,7 +2112,7 @@
   }
   /* The cover goes to the edges of the board. */
   .book-leaf[data-leaf="0"] {
-    inset: 0 0 0 22px;
+    inset: var(--over) 0 var(--over) 22px;
     border-radius: 0 16px 16px 0;
     box-shadow: none;
   }
@@ -2365,7 +2374,7 @@
     object-position: 50% 62%;
   }
   /* A small screen has no room left for more than a strip of the picture. */
-  @container (max-height: 470px) {
+  @container (max-height: 460px) {
     .book-view {
       height: 0;
     }
