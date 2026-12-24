@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  startTransition,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -10,6 +11,7 @@ import {
   useState,
   type PointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { pickBeside, startBeside } from "@/lib/beside";
 import { lookNow } from "@/lib/layout";
 import { asPlaces, asTopics, feedHref, STORIES_AT_ONCE, toggleTopic, TOPIC_CHIPS } from "@/lib/present";
@@ -18,6 +20,7 @@ import { play } from "@/lib/sound";
 import type { Feed } from "@/lib/stories";
 import type { StoryCategory } from "@/lib/taxonomy";
 import { markListSeen } from "@/lib/visit";
+import { nextStep, PAUSE_MS, type Push } from "@/lib/wheel";
 import { Icon } from "./icons";
 import { NewStories } from "./new-stories";
 import { PlacePicker } from "./place-picker";
@@ -30,6 +33,9 @@ import { FeedSkeleton, HeroCard, Notice, SmallCard } from "./story-bits";
 const PAGE = STORIES_AT_ONCE;
 const PEEK = 4; // cards drawn on the page that slides in
 const SLIDE_MS = 360;
+const FAR = 200; // pixels a trackpad pushes before the page turns
+const CATCH_MS = 220; // the rest of the way, when the next swipe comes before a page has arrived
+const REST_MS = 260; // without a swipe for this long, a page gets the rest of its cards
 const GLIDE_MS = 620; // chips on their way to a new place in the row
 const GLIDE = "cubic-bezier(0.45, 0.05, 0.2, 1)";
 const EASE = `${SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
@@ -44,7 +50,11 @@ type Peek = { from: number; index: number; side: 1 | -1; top: number };
 
 export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: string; feed: Feed }) {
   const params = useSearchParams();
-  const topics = asTopics(params.get("topic"));
+  const address = params.toString();
+  // A swiped page counts at once. The address follows a moment later, too late for quick swipes.
+  const [turned, setTurned] = useState<{ address: string; topics: StoryCategory[] } | null>(null);
+  if (turned && turned.address !== address) setTurned(null);
+  const topics = turned?.address === address ? turned.topics : asTopics(params.get("topic"));
   const places = asPlaces(params.get("place"));
   // Chosen topics stand first in the row, where they are easy to take off again, in the order they were
   // chosen: a new one goes behind the others, so that none of them has to make way. Swiping goes along
@@ -78,10 +88,12 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   const history = useHistory("discover");
   const [extra, setExtra] = useState<Extra>({});
   const [shown, setShown] = useState({ at: "", count: PAGE });
+  // A page that was just swiped to has its first cards only, so that the next swipe finds it ready.
+  const [brief, setBrief] = useState<string | null>(null);
   const placeOf = (q: string) => `${q} ${history?.version ?? 0}`;
   const listOf = (q: string) => {
     const feed = feedOf(q);
-    return feed && layOut(feed, extra, history, shown.at === placeOf(q) ? shown.count : PAGE);
+    return feed && layOut(feed, extra, history, q === brief ? PEEK : shown.at === placeOf(q) ? shown.count : PAGE);
   };
   const missing = listOf(query)?.missing.join(",") ?? "";
   const ready = failed[query] || (feedOf(query) !== undefined && !missing);
@@ -142,9 +154,11 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     }
   };
 
-  // This topic if it is missing, then its neighbors so a swipe has something to show.
+  // This topic if it is missing, then its neighbors so a swipe has something to show. Whoever is
+  // swiping gets more of them, to stay ahead of quick swipes.
   const prefetch = useEffectEvent(() => {
-    const beside = several ? [] : [index + 1, index - 1].filter((i) => tabs[i]);
+    const steps = swiped === chosen ? [1, -1, 2, -2, 3, -3] : [1, -1];
+    const beside = several ? [] : steps.map((n) => index + n).filter((i) => tabs[i]);
     for (const q of [query, ...beside.map((i) => queryOf(only(i), places))]) {
       if (q !== firstQuery) void Promise.resolve().then(() => load(q));
     }
@@ -165,7 +179,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   });
 
   /** Moves the pages and slides the yellow pill the same share of the way. */
-  const paint = (from: number, to: number, share: number, slide: boolean) => {
+  const paint = (from: number, to: number, share: number, slide: boolean, pillSlides = slide) => {
     const bar = chips.current;
     if (several) {
       if (!bar || !pill.current || !strip.current || !frame.current) return;
@@ -181,7 +195,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     const mix = (x: number, y: number) => x + (y - x) * Math.abs(share);
     strip.current.style.transition = slide ? `transform ${EASE}` : "none";
     strip.current.style.transform = share ? `translate3d(${-share * frame.current.clientWidth}px,0,0)` : "";
-    pill.current.style.transition = slide ? `transform ${EASE}, width ${EASE}` : "none";
+    pill.current.style.transition = pillSlides ? `transform ${EASE}, width ${EASE}` : "none";
     pill.current.style.transform = `translateX(${mix(a.offsetLeft, b.offsetLeft)}px)`;
     pill.current.style.width = `${mix(a.offsetWidth, b.offsetWidth)}px`;
     const near = Math.abs(share) > 0.5 ? b : a;
@@ -238,8 +252,10 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
 
   // The new topic is in place: put the pages back in the middle, in the same frame.
   const settled = useRef<string | null>(null);
+  const caught = useRef(false); // the page arrived early, and the pill is still on its way
   const settle = useEffectEvent(() => {
-    paint(index, index, 0, false);
+    paint(index, index, 0, false, caught.current);
+    caught.current = false;
     chips.current?.setAttribute("data-live", "");
     const first = settled.current === null;
     if (first) centerChip(several ? tabs.findIndex((t) => t.slug === topics[0]) : index, "instant");
@@ -296,9 +312,10 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     return () => window.removeEventListener("resize", again);
   }, []);
 
-  const go = (next: StoryCategory[]) =>
+  const go = (next: StoryCategory[]) => {
+    setTurned(null);
     window.history.replaceState(null, "", feedHref({ topics: next, places }));
-  const show = (i: number) => go(only(i));
+  };
 
   const aim = (i: number, dir: 1 | -1) => {
     clearTimeout(tidy.current);
@@ -313,18 +330,52 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     tidy.current = window.setTimeout(() => setPeek(null), SLIDE_MS * 2);
   };
 
+  const resting = useRef(0);
+  /** Draws the rest of the page once the reader stops swiping. */
+  const rested = () => {
+    clearTimeout(resting.current);
+    resting.current = window.setTimeout(() => {
+      if (drag.current.on || busy.current) return rested();
+      startTransition(() => setBrief(null));
+    }, REST_MS);
+  };
+
+  /** Ends the slide under way at once. The page goes the rest of its way while the reader already
+   * swipes on. */
+  const land = useRef<(() => void) | null>(null);
+
   const slideTo = (i: number, dir: 1 | -1) => {
     busy.current = true;
     play("tick");
-    const arrive = () => {
-      setSwiped(only(i).join());
-      show(i);
+    const next = only(i);
+    const arrive = (early: boolean) => {
+      clearTimeout(timer);
+      clearTimeout(tidy.current);
+      land.current = null;
+      const el = strip.current;
+      if (!el || !frame.current) return; // another page is open by now
+      const left = early ? new DOMMatrix(getComputedStyle(el).transform).m41 + dir * frame.current.clientWidth : 0;
+      const far = Math.abs(left) > 8;
+      caught.current = early;
+      flushSync(() => {
+        setSwiped(next.join());
+        setTurned({ address, topics: next });
+        setBrief(queryOf(next, places));
+        setPeek(far ? { from: i, index, side: -dir as 1 | -1, top: 0 } : null);
+      });
+      window.history.replaceState(null, "", feedHref({ topics: next, places }));
+      if (far) {
+        el.animate([{ translate: `${left}px 0` }, { translate: "0 0" }], { duration: CATCH_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+        tidy.current = window.setTimeout(() => setPeek(null), CATCH_MS);
+      }
+      rested();
     };
     centerChip(i, calm() ? "instant" : "smooth");
-    if (calm()) return arrive();
+    let timer = 0;
+    if (calm()) return arrive(false);
     paint(index, i, dir, true);
-    setTimeout(arrive, SLIDE_MS);
-    putAway();
+    timer = window.setTimeout(() => arrive(false), SLIDE_MS);
+    land.current = () => arrive(true);
   };
 
   /** Adds a topic or takes it off. */
@@ -361,22 +412,26 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     paint(index, next, limited, false);
   };
 
-  const release = () => {
+  /** The end of a swipe. Says whether the page turns. */
+  const release = (turn = false) => {
     const { dx, speed, dir } = drag.current;
     drag.current = { ...drag.current, on: false, dx: 0, t: 0, dir: 0 };
     const width = frame.current?.clientWidth || 1;
     const next = index + dir;
     const along = Math.sign(speed) === Math.sign(dx);
-    if (dir && !several && tabs[next] && (Math.abs(dx) > width / 4 || (along && Math.abs(speed) > 0.4))) {
+    if (dir && !several && tabs[next] && (turn || Math.abs(dx) > width / 4 || (along && Math.abs(speed) > 0.4))) {
       slideTo(next, dir as 1 | -1);
-    } else {
-      paint(index, index, 0, true);
-      putAway();
+      return true;
     }
+    paint(index, index, 0, true);
+    putAway();
+    return false;
   };
 
   const onDown = (e: PointerEvent) => {
-    if (e.pointerType === "mouse" || busy.current || !e.isPrimary || lookNow() === "list") return;
+    if (e.pointerType === "mouse" || !e.isPrimary || lookNow() === "list") return;
+    land.current?.();
+    if (busy.current) return;
     drag.current = { on: false, x: e.clientX, y: e.clientY, t: 0, dx: 0, speed: 0, dir: 0 };
   };
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -396,28 +451,34 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     if (drag.current.on) release();
   };
 
-  // Two fingers sideways on a trackpad. After a page turns, the rest of that push is ignored: it
-  // can coast for a while, and only a real pause between events starts a new one.
-  const wheel = useRef({ x: 0, spent: false, at: 0, timer: 0 });
+  // Two fingers sideways on a trackpad. A push turns one page, and what it still sends after that is
+  // ignored. The next push counts at once, even while the page is sliding.
+  const wheel = useRef({ x: 0, spent: false, push: null as Push | null, timer: 0, pause: 0 });
   const onWheel = useEffectEvent((e: WheelEvent) => {
     const w = wheel.current;
     if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || lookNow() === "list") return;
     e.preventDefault();
-    if (e.timeStamp - w.at > 250) w.spent = false;
-    w.at = e.timeStamp;
+    const { push, fresh } = nextStep(w.push, e.deltaX);
+    w.push = push;
+    clearTimeout(w.pause);
+    w.pause = window.setTimeout(() => (w.push = null), PAUSE_MS);
+    if (fresh && w.spent) {
+      w.spent = false;
+      // The page changes under this step, so the push is followed from the next one on.
+      if (land.current) return land.current();
+    }
     clearTimeout(w.timer);
     if (w.spent || busy.current) return;
     w.x -= e.deltaX;
     follow(w.x, e.timeStamp);
-    const letGo = () => {
+    const letGo = (turn = false) => {
       w.x = 0;
-      release();
+      w.spent = release(turn) || turn;
     };
-    if (Math.abs(w.x) > (frame.current?.clientWidth ?? 1) * 0.35) {
-      w.spent = true;
-      letGo();
+    if (Math.abs(w.x) > Math.min((frame.current?.clientWidth ?? 1) * 0.35, FAR)) {
+      letGo(true);
     } else {
-      w.timer = window.setTimeout(letGo, 110);
+      w.timer = window.setTimeout(() => letGo(), 110);
     }
   });
   useEffect(() => {
@@ -438,6 +499,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
         aria-label="Topics"
         data-several={several ? "" : undefined}
         onScroll={noteMore}
+        onPointerDown={() => land.current?.()}
         className="topics sticky top-1.5 z-[5] -mt-[156px] mb-[104px] flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] tablet:-mt-[126px] tablet:mb-[74px] tablet:px-7 desk:px-9"
       >
         <span ref={pill} aria-hidden="true" className="pill" />

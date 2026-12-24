@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { memo } from "react";
 import { useBeside } from "@/lib/beside";
 import { useLook } from "@/lib/layout";
 import { isLiving } from "@/lib/living";
@@ -55,7 +56,7 @@ const CardArt = (p: { name: Picture; className: string; eager?: boolean }) => (i
 // The same two cards make the phone's list, the grid and the rows beside an open story. Where their
 // parts go is decided in app/globals.css.
 
-export function HeroCard({ story, now }: { story: Card; now: number }) {
+export const HeroCard = memo(function HeroCard({ story, now }: { story: Card; now: number }) {
   const seen = useSeen(story.id);
   const open = useOpen(story.id);
   return (
@@ -76,9 +77,9 @@ export function HeroCard({ story, now }: { story: Card; now: number }) {
       </div>
     </article>
   );
-}
+});
 
-export function SmallCard({ story, now }: { story: Card; now: number }) {
+export const SmallCard = memo(function SmallCard({ story, now }: { story: Card; now: number }) {
   const seen = useSeen(story.id);
   const open = useOpen(story.id);
   return (
@@ -99,7 +100,7 @@ export function SmallCard({ story, now }: { story: Card; now: number }) {
       </div>
     </article>
   );
-}
+});
 
 /** The steps a story has been through. A completed story had one step, and it was the whole story. */
 export function Track({ status, complete }: { status: StoryStatus; complete: boolean | null }) {

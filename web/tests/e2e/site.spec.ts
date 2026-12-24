@@ -128,6 +128,18 @@ test("a sideways trackpad push turns one topic", async ({ page }) => {
   await expect(on).toHaveText("Community");
 });
 
+test("quick swipes in a row turn a topic each", async ({ page }) => {
+  await page.goto("/");
+  const on = page.getByRole("navigation", { name: "Topics" }).locator("[aria-current=page]");
+  await page.waitForLoadState("networkidle");
+  for (let i = 0; i < 4; i++) await swipe(page, [330, 600], [150, 600], 4);
+  await expect(on).toHaveText("Animals");
+  for (let i = 0; i < 4; i++) await swipe(page, [90, 600], [270, 600], 4);
+  await expect(on).toHaveText("All");
+  await expect(cards(page)).toHaveCount(40);
+  await fitsScreen(page);
+});
+
 test("going back from a story returns to the same topic", async ({ page }) => {
   await page.goto("/?topic=health_medicine");
   await page.getByRole("link", { name: "Village clinic" }).click();

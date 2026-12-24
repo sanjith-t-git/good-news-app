@@ -13,6 +13,24 @@ const fills = async (page: Page) => {
   expect(scroll).toBeLessThanOrEqual(inner);
 };
 
+/** Pushes with two fingers several times in a row, each while the last one is still coasting. */
+async function pushes(page: Page, times: number, way = 1) {
+  await page.evaluate(
+    async ([times, way]) => {
+      const el = document.querySelector("main")!;
+      const tail = Array.from({ length: 60 }, (_, i) => 38 * 0.93 ** i);
+      for (let n = 0; n < times; n++) {
+        const steps = [3, 9, 20, 34, 42, 46, 46, 44, 42, 40, ...tail.slice(0, n < times - 1 ? 14 : 60)];
+        for (const by of steps) {
+          el.dispatchEvent(new WheelEvent("wheel", { deltaX: by * way, bubbles: true, cancelable: true }));
+          await new Promise((r) => setTimeout(r, 8));
+        }
+      }
+    },
+    [times, way],
+  );
+}
+
 test.describe("a laptop", () => {
   test.use(laptop);
 
@@ -63,6 +81,22 @@ test.describe("a laptop", () => {
       });
       expect(past, `at ${width}`).toBeLessThanOrEqual(1);
     }
+  });
+
+  test("trackpad pushes in a row turn a topic each, without a wait", async ({ page }) => {
+    await page.goto("/");
+    const on = page.getByRole("navigation", { name: "Topics" }).locator("[aria-current=page]");
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(500); // the sound output opens in a quiet moment after the page has loaded
+    await pushes(page, 4);
+    await expect(on).toHaveText("Animals");
+    await page.waitForTimeout(600);
+    await expect(on).toHaveText("Animals");
+    await expect(page).toHaveURL(/topic=animals_wildlife/);
+    await pushes(page, 4, -1);
+    await expect(on).toHaveText("All");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("article")).toHaveCount(40); // the rest of the page comes once the pushes end
   });
 
   test("opens stories beside the list, and remembers that view", async ({ page }) => {
