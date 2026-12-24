@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, belongs, newsTime, sparing, type Story } from "@/lib/stories";
+import { arrange, belongs, cardText, newsTime, sparing, type Story } from "@/lib/stories";
 
 const story = (id: number, at: string, score: number | null): Story => ({
   id,
@@ -47,6 +47,25 @@ describe("the outlets' own words", () => {
   it("are left out when Goody tells the story itself", () => {
     const s = told("A clinic opened after two years of work.");
     expect([s.description, s.articles[0].description]).toEqual([null, null]);
+  });
+});
+
+describe("the line under a card's headline", () => {
+  const ours = "A clinic opened in Leeds after two years of work. It has room for 40 people.\n\nMore is planned.";
+  const line = (description: string | null, article: string | null, context: string | null) =>
+    cardText({ title: "Clinic opens", description, context, articles: [{ description: article }] });
+  const outlet = "The clinic opened its doors to patients on Monday.";
+  it("is the outlet's first sentence", () => {
+    expect(line(outlet, null, ours)).toBe(outlet);
+    expect(line(null, outlet, ours)).toBe(outlet);
+  });
+  it("is our own first sentence when the outlet has none, or only part of one", () => {
+    const first = "A clinic opened in Leeds after two years of work.";
+    expect(line(null, null, ours)).toBe(first);
+    expect(line("The clinic, which took two years to build, opened its...", null, ours)).toBe(first);
+  });
+  it("stays empty without either", () => {
+    expect(line(null, null, null)).toBeNull();
   });
 });
 

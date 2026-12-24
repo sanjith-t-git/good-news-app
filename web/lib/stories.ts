@@ -3,7 +3,7 @@
 
 import { cacheLife } from "next/cache";
 import { kindOf, mix, type Trait } from "./mix";
-import { blurb, dealPictures, regionLabel, toldAt, type Picks, type Picture, type Pictured } from "./present";
+import { blurb, dealPictures, paragraphs, regionLabel, toldAt, type Picks, type Picture, type Pictured } from "./present";
 import type { StoryCategory, StoryStatus, WorldRegion } from "./taxonomy";
 
 export type Article = {
@@ -242,11 +242,11 @@ export async function getStories(ids: number[]): Promise<Card[]> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   if (!ids.length) return [];
-  const rows = await read<Dated>({ select: `${STORY},story_updates(article_ids,created_at)`, id: `in.(${ids.join(",")})` });
+  const rows = await read<Dated>({ select: `${STORY},context,story_updates(article_ids,created_at)`, id: `in.(${ids.join(",")})` });
   return toCards(rows.filter((s) => s.articles.length > 0));
 }
 
-type Dated = Story & { story_updates?: Pick<StoryUpdate, "article_ids" | "created_at">[] };
+type Dated = Story & { context?: string | null; story_updates?: Pick<StoryUpdate, "article_ids" | "created_at">[] };
 
 /** The time of a story's latest news, by the articles' own clock and not by when Goody saved them. */
 export function newsTime(s: Pick<Dated, "articles" | "story_updates" | "last_update_at">): string {
@@ -282,6 +282,13 @@ export async function getNews(ids: number[]): Promise<News[]> {
   }));
 }
 
+/** The line under a card's headline: the outlet's first sentence, or ours where it gave no whole one. */
+export const cardText = (
+  s: Pick<Dated, "title" | "description" | "context"> & { articles: Pick<Article, "description">[] },
+): string | null =>
+  blurb(s.description ?? s.articles.find((a) => a.description)?.description ?? null, s.title) ??
+  blurb(paragraphs(s.context ?? null)[0] ?? null, s.title);
+
 const toCard = (s: Dated, picture: Picture): Card => ({
   picture,
   id: s.id,
@@ -292,7 +299,7 @@ const toCard = (s: Dated, picture: Picture): Card => ({
   complete: s.complete,
   followers: followersOf(s),
   at: newsTime(s),
-  text: blurb(s.description ?? s.articles.find((a) => a.description)?.description ?? null, s.title),
+  text: cardText(s),
   outlet: s.articles[0].outlet,
   sources: s.articles.length,
 });
