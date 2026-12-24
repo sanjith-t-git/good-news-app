@@ -40,6 +40,16 @@ const LEAST_MS = 650; // long enough to see that something happened
 const MISSED_MS = 1800;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const frame = () => new Promise((r) => requestAnimationFrame(r));
+/** Waits until new cards are drawn, so that what moves next starts smoothly. */
+const drawn = async () => {
+  let last = performance.now();
+  for (let i = 0; i < 12; i++) {
+    await frame();
+    const now = performance.now();
+    if (i && now - last < 25) return;
+    last = now;
+  }
+};
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Wraps a page whose list can be pulled down to refresh it. The page scrolls by itself, or
@@ -125,7 +135,7 @@ export function PullRefresh({ children, className = "" }: { children: ReactNode;
         if (!missed) scroller().scrollTo({ top: 0, behavior: "instant" });
         setState(missed ? "missed" : "idle");
         if (missed) await wait(MISSED_MS);
-        else await frame();
+        else await drawn();
       }
       if (!gone) await bounce();
       setState("idle");
@@ -274,7 +284,9 @@ export function PullRefresh({ children, className = "" }: { children: ReactNode;
       <p role="status" className="sr-only">
         {state === "loading" ? "Getting new stories" : ""}
       </p>
-      <div ref={page} className={`relative z-[1] origin-top bg-(--bg) ${className}`}>
+      {/* On a layer of its own all the time. Given one only when a pull begins, a phone draws the
+          whole page again just then, and the pull stutters. */}
+      <div ref={page} className={`relative z-[1] origin-top bg-(--bg) will-change-transform ${className}`}>
         {children}
       </div>
     </div>
