@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.goodynews.reader",
+      "sha256_cert_fingerprints": [
+        "F9:BF:39:3B:8B:EE:F5:94:6A:FC:BE:8B:3D:C1:AD:40:93:49:7D:1F:FE:D3:A1:20:B5:84:46:22:51:77:6F:8D"
+      ]
+    }
+  }
+]

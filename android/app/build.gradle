@@ -1,0 +1,46 @@
+plugins {
+    id "com.android.application"
+}
+
+// The address the app opens. A new address needs a new version of the app, and the file
+// /.well-known/assetlinks.json at that address.
+def site = "goody-news.vercel.app"
+
+android {
+    namespace = "app.goodynews.reader"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "app.goodynews.reader" // can never change once the app is in the store
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1 // one higher for every version sent to the store
+        versionName = "1.0"
+        manifestPlaceholders = [site: site]
+        resValue "string", "site_url", "https://$site/"
+        // The app's half of the proof that the app and the site belong together.
+        resValue "string", "asset_statements",
+            "[{\\\"relation\\\":[\\\"delegate_permission/common.handle_all_urls\\\"],\\\"target\\\":{\\\"namespace\\\":\\\"web\\\",\\\"site\\\":\\\"https://$site\\\"}}]"
+    }
+
+    buildFeatures {
+        resValues = true
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"
+}
