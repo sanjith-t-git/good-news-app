@@ -140,7 +140,7 @@ export function split(
 // Pages are drawn many times for each time the order changes.
 const orders = new WeakMap<History, WeakMap<number[], ReturnType<typeof split>>>();
 function orderOf(feed: Feed, history: History | null) {
-  if (!history) return split(feed.order, null);
+  if (!history || feed.sort) return split(feed.order, null);
   const mine = orders.get(history) ?? new WeakMap<number[], ReturnType<typeof split>>();
   orders.set(history, mine);
   const found = mine.get(feed.order) ?? split(feed.order, history, feed.traits);

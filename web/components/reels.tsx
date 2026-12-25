@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { isLiving } from "@/lib/living";
-import { asPlaces, asTopics, feedHref, isCompleted, outletName, timeAgo } from "@/lib/present";
+import { asPlaces, asSort, asTopics, feedHref, isCompleted, outletName, timeAgo } from "@/lib/present";
 import { fetchCards, freshen, layOut, learnFrom, markLed, setHistory, useHistory, useReveal, useSeen, type Extra } from "@/lib/seen";
 import type { Card, Feed } from "@/lib/stories";
 import { markListSeen } from "@/lib/visit";
@@ -78,7 +78,7 @@ function Pause({ title, line, children }: { title: string; line: string; childre
  * their address: this way only this part waits for it, and the first stories are ready at once. */
 function Filters({ onRead }: { onRead: (query: string) => void }) {
   const params = useSearchParams();
-  const query = feedHref({ topics: asTopics(params.get("topic")), places: asPlaces(params.get("place")) }).slice(2);
+  const query = feedHref({ topics: asTopics(params.get("topic")), places: asPlaces(params.get("place")), sort: asSort(params.get("sort")) }).slice(2);
   useLayoutEffect(() => onRead(query), [query, onRead]);
   return null;
 }
@@ -103,7 +103,7 @@ export function Reels({ first }: { first: Feed }) {
   const { now, total } = feed;
   const missing = list.missing.join(",");
   const ready = history !== null && read !== null;
-  const lead = ready && fresh[0]?.id;
+  const lead = ready && !feed.sort && fresh[0]?.id;
 
   useEffect(markListSeen, []);
   useEffect(() => learnFrom(feed), [feed]);

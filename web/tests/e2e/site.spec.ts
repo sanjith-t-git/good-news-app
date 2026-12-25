@@ -38,6 +38,40 @@ test("topics and places narrow the list", async ({ page }) => {
   await expect(cards(page)).toHaveCount(40);
 });
 
+test("Latest and Trending put the list in the order they say, in every topic and in Reels", async ({ page }) => {
+  // Seen stories go last in Goody's own order. In these two they stay in their place.
+  const order = async (sort: string) => {
+    const { cards } = (await (await page.request.get(`/api/stories?sort=${sort}&show=40`)).json()) as { cards: { id: number; title: string; at: string }[] };
+    return cards;
+  };
+  const latest = await order("latest");
+  expect(latest.map((c) => c.at)).toEqual([...latest.map((c) => c.at)].sort((a, b) => Date.parse(b) - Date.parse(a)));
+  await page.addInitScript((id) => localStorage.setItem("goody.seen", JSON.stringify([id])), latest[0].id);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Order: For you" }).click();
+  await page.getByRole("dialog", { name: "Which stories first?" }).getByRole("button", { name: /^Latest/ }).click();
+  await expect(page).toHaveURL(/\?sort=latest$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(cards(page).first()).toContainText(latest[0].title);
+  await expect(cards(page).nth(1)).toContainText(latest[1].title);
+  await expect(page.getByText("New stories arrive")).toHaveCount(0);
+
+  await page.getByRole("navigation", { name: "Topics" }).getByRole("link", { name: "Health" }).click();
+  await expect(page).toHaveURL(/topic=health_medicine&sort=latest$/);
+  await expect(cards(page)).toHaveCount(1);
+  await page.getByRole("navigation", { name: "Topics" }).getByRole("link", { name: "All" }).click();
+  await expect(page).toHaveURL(/\/\?sort=latest$/);
+  await fitsScreen(page);
+
+  await page.getByRole("link", { name: "Reels" }).click();
+  await expect(page).toHaveURL(/\/reels\?sort=latest$/);
+  await expect(page.locator(".reel").first()).toContainText(latest[0].title);
+  await page.getByRole("button", { name: "Filters: Latest" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Trending/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Show stories" }).click();
+  await expect(page.locator(".reel").first()).toContainText((await order("trending"))[0].title);
+});
+
 test("a story page shows its progress, updates and sources", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Sea turtle hatchlings" }).click();

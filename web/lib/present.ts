@@ -24,7 +24,16 @@ export const topicLabel = (slug: StoryCategory | null, short = false) =>
   (short ? TOPIC_CHIPS : STORY_CATEGORIES).find((c) => c.slug === slug)?.label ?? null;
 
 /** What a reader wants to see: any of these topics, in any of these places. Empty means all. */
-export type Picks = { topics: StoryCategory[]; places: string[] };
+export type Picks = { topics: StoryCategory[]; places: string[]; sort?: Sort };
+
+/** The orders a reader can ask for. Without one the stories come in Goody's own order, made to suit the reader. */
+export const SORTS = [
+  { slug: undefined, label: "For you", line: "A mix that starts with stories new to you" },
+  { slug: "latest", label: "Latest", line: "The newest news first" },
+  { slug: "trending", label: "Trending", line: "Recent stories that many follow or report on" },
+] as const;
+export type Sort = NonNullable<(typeof SORTS)[number]["slug"]>;
+export const asSort = (v: unknown): Sort | undefined => SORTS.find((s) => s.slug === v)?.slug;
 const listed = (v: unknown) => (typeof v === "string" ? [...new Set(v.split(","))] : []);
 
 /** The topics in an address, in one fixed order so that the same choice has the same address. */
@@ -55,10 +64,11 @@ export function togglePlace(places: string[], place: string, region: string, cou
 }
 
 /** The address of Discover, or of another page, with these filters. */
-export function feedHref({ topics = [], places = [] }: Partial<Picks>, page = "/") {
+export function feedHref({ topics = [], places = [], sort }: Partial<Picks>, page = "/") {
   const q = [
     topics.length && `topic=${asTopics(topics.join())}`,
     places.length && `place=${asPlaces(places.join())}`,
+    sort && `sort=${sort}`,
   ].filter(Boolean);
   return q.length ? `${page}?${q.join("&")}` : page;
 }

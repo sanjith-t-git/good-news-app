@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrange, belongs, cardText, newsTime, sparing, type Story } from "@/lib/stories";
+import { arrange, belongs, cardText, newsTime, sortBy, sparing, type Story } from "@/lib/stories";
 
 const story = (id: number, at: string, score: number | null): Story => ({
   id,
@@ -86,6 +86,27 @@ describe("the time of a story", () => {
   });
   it("falls back to when it was saved", () => {
     expect(newsTime({ last_update_at: saved, articles: [article(1, null)] })).toBe(saved);
+  });
+});
+
+describe("an order the reader asked for", () => {
+  const now = Date.parse("2026-12-25T12:00:00Z");
+  const told = (id: number, at: string, followers = 0, outlets = 1) => ({
+    ...story(id, "2026-12-25T11:00:00Z", 0.9),
+    follower_count: followers,
+    articles: Array.from({ length: outlets }, (_, i) => ({ ...story(id, "", 0.9).articles[0], outlet: `${i}.example`, published_at: at })),
+  });
+  const ids = (sort: "latest" | "trending", list: ReturnType<typeof told>[]) => sortBy(sort, list, now).map((s) => s.id);
+  it("latest goes by when the news came out, not by when it was saved or who follows", () => {
+    expect(ids("latest", [told(1, "2026-12-23T00:00:00Z", 9), told(2, "2026-12-25T06:00:00Z"), told(3, "2026-12-24T00:00:00Z")])).toEqual([2, 3, 1]);
+  });
+  it("trending goes by followers, then outlets, and old favorites make way", () => {
+    const day = "2026-12-24T00:00:00Z";
+    expect(ids("trending", [told(1, day), told(2, day, 0, 3), told(3, day, 2), told(4, day, 1)])).toEqual([3, 4, 2, 1]);
+    expect(ids("trending", [told(1, "2026-11-20T00:00:00Z", 50), told(2, day)])).toEqual([2, 1]);
+  });
+  it("a story dated in the future is not ahead for ever", () => {
+    expect(ids("latest", [told(5, "2027-03-01T00:00:00Z"), told(6, "2026-12-25T12:00:00Z")])).toEqual([6, 5]);
   });
 });
 

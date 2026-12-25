@@ -32,7 +32,8 @@ export function NewStories({ query, shown, onShow }: { query: string; shown: num
   }, [query, shown]);
 
   return (
-    <div aria-live="polite" className="flex-none">
+    // A phone has no room between the two choices, so there it lies over the top of the list.
+    <div aria-live="polite" className="flex-none max-sm:absolute max-sm:top-full max-sm:left-1/2 max-sm:z-10 max-sm:mt-1 max-sm:-translate-x-1/2">
       {ready && (
         <button
           type="button"

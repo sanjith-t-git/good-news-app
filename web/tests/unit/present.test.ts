@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  asSort,
   asPlaces,
   asTopics,
   blurb,
@@ -45,6 +46,8 @@ describe("topics and places", () => {
     expect(feedHref({ topics: ["education"], places: ["asia"] })).toBe(
       "/?topic=education&place=asia",
     );
+    expect(feedHref({ topics: ["education"], sort: "latest" })).toBe("/?topic=education&sort=latest");
+    expect([asSort("latest"), asSort("oldest"), asSort(undefined)]).toEqual(["latest", undefined, undefined]);
     expect(feedHref({ places: ["KE", "IE"] }, "/reels")).toBe("/reels?place=IE,KE");
   });
   it("names a country, or the world when there is none", () => {

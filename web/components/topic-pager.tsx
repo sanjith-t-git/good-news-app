@@ -14,7 +14,7 @@ import {
 import { flushSync } from "react-dom";
 import { pickBeside, startBeside } from "@/lib/beside";
 import { lookNow } from "@/lib/layout";
-import { asPlaces, asTopics, feedHref, STORIES_AT_ONCE, toggleTopic, TOPIC_CHIPS } from "@/lib/present";
+import { asPlaces, asSort, asTopics, feedHref, STORIES_AT_ONCE, toggleTopic, TOPIC_CHIPS, type Picks, type Sort } from "@/lib/present";
 import { fetchCards, freshen, layOut, learnFrom, markLed, setHistory, useHistory, useReveal, type Extra } from "@/lib/seen";
 import { play } from "@/lib/sound";
 import type { Feed } from "@/lib/stories";
@@ -28,6 +28,7 @@ import { isPulling, refreshNow, useRefresh } from "./pull-refresh";
 import { Acorn } from "./acorn";
 import { SeenBreak } from "./seen-break";
 import { SmallPrint } from "./small-print";
+import { SortPicker } from "./sort-picker";
 import { FeedSkeleton, HeroCard, Notice, SmallCard } from "./story-bits";
 
 const PAGE = STORIES_AT_ONCE;
@@ -41,7 +42,7 @@ const GLIDE = "cubic-bezier(0.45, 0.05, 0.2, 1)";
 const EASE = `${SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
 const TABS: { slug?: StoryCategory; label: string }[] = [{ slug: undefined, label: "All" }, ...TOPIC_CHIPS];
 
-const queryOf = (topics: StoryCategory[], places: string[]) => feedHref({ topics, places }).slice(2);
+const queryOf = (topics: StoryCategory[], places: string[], sort?: Sort) => feedHref({ topics, places, sort }).slice(2);
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The page waiting beside the current one. `from` is the page it was made for, so it stops
@@ -56,6 +57,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   if (turned && turned.address !== address) setTurned(null);
   const topics = turned?.address === address ? turned.topics : asTopics(params.get("topic"));
   const places = asPlaces(params.get("place"));
+  const sort = asSort(params.get("sort"));
   // Chosen topics stand first in the row, where they are easy to take off again, in the order they were
   // chosen: a new one goes behind the others, so that none of them has to make way. Swiping goes along
   // the row as it stands, so it leaves the order alone.
@@ -77,7 +79,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   // together make one list with no neighbors.
   const index = topics.length > 1 ? -1 : tabs.findIndex((t) => t.slug === topics[0]);
   const several = index < 0;
-  const query = queryOf(topics, places);
+  const query = queryOf(topics, places, sort);
 
   const [feeds, setFeeds] = useState<Record<string, Feed>>({});
   const [failed, setFailed] = useState<Record<string, boolean>>({});
@@ -104,7 +106,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   const at = placeOf(drawn);
   const current = feedOf(drawn);
   const list = listOf(drawn);
-  const lead = history && list?.fresh[0]?.id;
+  const lead = history && !current?.sort && list?.fresh[0]?.id;
   useReveal(history !== null);
   useEffect(() => {
     if (current) learnFrom(current);
@@ -159,7 +161,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
   const prefetch = useEffectEvent(() => {
     const steps = swiped === chosen ? [1, -1, 2, -2, 3, -3] : [1, -1];
     const beside = several ? [] : steps.map((n) => index + n).filter((i) => tabs[i]);
-    for (const q of [query, ...beside.map((i) => queryOf(only(i), places))]) {
+    for (const q of [query, ...beside.map((i) => queryOf(only(i), places, sort))]) {
       if (q !== firstQuery) void Promise.resolve().then(() => load(q));
     }
   });
@@ -314,7 +316,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
 
   const go = (next: StoryCategory[]) => {
     setTurned(null);
-    window.history.replaceState(null, "", feedHref({ topics: next, places }));
+    window.history.replaceState(null, "", feedHref({ topics: next, places, sort }));
   };
 
   const aim = (i: number, dir: 1 | -1) => {
@@ -360,10 +362,10 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
       flushSync(() => {
         setSwiped(next.join());
         setTurned({ address, topics: next });
-        setBrief(queryOf(next, places));
+        setBrief(queryOf(next, places, sort));
         setPeek(far ? { from: i, index, side: -dir as 1 | -1, top: 0 } : null);
       });
-      window.history.replaceState(null, "", feedHref({ topics: next, places }));
+      window.history.replaceState(null, "", feedHref({ topics: next, places, sort }));
       if (far) {
         el.animate([{ translate: `${left}px 0` }, { translate: "0 0" }], { duration: CATCH_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
         tidy.current = window.setTimeout(() => setPeek(null), CATCH_MS);
@@ -488,9 +490,9 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
     return () => el?.removeEventListener("wheel", turn);
   }, []);
 
-  const incoming = side ? queryOf(only(side.index), places) : "";
+  const incoming = side ? queryOf(only(side.index), places, sort) : "";
   const ahead = side ? feedOf(incoming) : undefined;
-  const choose = (next: string[]) => window.history.replaceState(null, "", feedHref({ topics, places: next }));
+  const choose = (next: Partial<Picks>) => window.history.replaceState(null, "", feedHref({ topics, places, sort, ...next }));
 
   return (
     <div className="relative">
@@ -506,7 +508,7 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
         {tabs.map((t, i) => (
           <Link
             key={t.label}
-            href={feedHref({ topics: t.slug ? toggleTopic(topics, t.slug) : [], places })}
+            href={feedHref({ topics: t.slug ? toggleTopic(topics, t.slug) : [], places, sort })}
             prefetch={false}
             className="chip"
             aria-current={several ? (t.slug && topics.includes(t.slug)) || undefined : i === index ? "page" : undefined}
@@ -542,9 +544,9 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
       >
         <div ref={strip} className="relative">
           <div className="feed-page flex flex-col gap-4 pt-3">
-            <div className="feed-bar flex items-center justify-between gap-2">
-              <div className="not-beside">
-                <PlacePicker picked={places} onPick={choose} />
+            <div className="feed-bar relative flex items-center justify-between gap-2">
+              <div className="not-beside flex min-w-0">
+                <PlacePicker picked={places} onPick={(next) => choose({ places: next })} />
               </div>
               {current && (
                 <NewStories
@@ -554,6 +556,9 @@ export function TopicPager({ query: firstQuery, feed: firstFeed }: { query: stri
                   onShow={refreshNow}
                 />
               )}
+              <div className="not-beside flex-none">
+                <SortPicker picked={sort} onPick={(next) => choose({ sort: next })} />
+              </div>
             </div>
             {drawn !== query && !ready && (
               <div role="status" className="feed-wait">

@@ -3,7 +3,7 @@
 
 import { cacheLife } from "next/cache";
 import { kindOf, mix, type Trait } from "./mix";
-import { blurb, dealPictures, paragraphs, regionLabel, toldAt, type Picks, type Picture, type Pictured } from "./present";
+import { blurb, dealPictures, paragraphs, regionLabel, toldAt, type Picks, type Picture, type Pictured, type Sort } from "./present";
 import type { StoryCategory, StoryStatus, WorldRegion } from "./taxonomy";
 
 export type Article = {
@@ -65,6 +65,8 @@ export type Feed = {
   order: number[];
   /** What each story is about, so similar ones stay apart in the reader's own order too. */
   traits: Record<number, Trait>;
+  /** Set when the reader asked for this order, so that it stays as it is. */
+  sort?: Sort;
   total: number;
   now: number;
 };
@@ -74,11 +76,14 @@ const WORDS = "description:opening";
 const ARTICLE = `id,url,title,outlet,${WORDS},published_at,feel_good_score`;
 const STORY = `id,title,${WORDS},category,country,region,status,complete,watch_for,follower_count,device_follower_count,first_seen_at,last_update_at,articles(${ARTICLE})`;
 /** What putting stories in order needs. Every story is read for that, so it leaves out the texts. */
-const LISTED = "id,title,category,country,region,status,complete,first_seen_at,last_update_at,articles(outlet,feel_good_score)";
+const LISTED = "id,title,category,country,region,status,complete,follower_count,device_follower_count,first_seen_at,last_update_at,articles(id,outlet,feel_good_score,published_at),story_updates(article_ids,created_at)";
 export type Listed = Pick<
   Story,
   "id" | "title" | "category" | "country" | "region" | "status" | "complete" | "first_seen_at" | "last_update_at"
 > & { articles: Pick<Article, "outlet" | "feel_good_score">[] };
+type Sortable = Omit<Listed, "articles"> &
+  Pick<Story, "follower_count" | "device_follower_count"> &
+  Pick<Dated, "story_updates"> & { articles: Pick<Article, "id" | "outlet" | "feel_good_score" | "published_at">[] };
 /** Stories asked for at a time. The database never gives more than 1000 at once. */
 const BATCH = 500;
 
@@ -141,6 +146,24 @@ export function arrange<T extends Listed>(stories: T[]): T[] {
   return mix(order, traitsOf(sorted)).map((id) => byId.get(id)!);
 }
 
+const COOLS_DAYS = 4; // a story counts half as much after this long
+const FOLLOWER = 3; // one follower counts as much as this many more outlets
+
+/** The newest news first, by the time on the cards. */
+const byNews = (now: number) => (a: Sortable, b: Sortable) => toldTime(b, now) - toldTime(a, now) || b.id - a.id;
+const toldTime = (s: Sortable, now: number) => Math.min(Date.parse(newsTime(s)), now);
+
+/** How much is going on around a story: who follows it and how many outlets report it, less with every day
+ * without news. Without the outlets, stories nobody follows yet would all be the same. */
+const heat = (s: Sortable, now: number) =>
+  (FOLLOWER * followersOf(s) + new Set(s.articles.map((a) => a.outlet)).size) *
+  0.5 ** ((now - toldTime(s, now)) / DAY / COOLS_DAYS);
+
+export function sortBy<T extends Sortable>(sort: Sort, stories: T[], now: number): T[] {
+  const latest = [...stories].sort(byNews(now));
+  return sort === "latest" ? latest : latest.sort((a, b) => heat(b, now) - heat(a, now));
+}
+
 async function read<T>(params: Record<string, string>): Promise<T[]> {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -153,9 +176,9 @@ async function read<T>(params: Record<string, string>): Promise<T[]> {
   return res.json();
 }
 
-/** Every story that belongs on the site, in order. A story waits until the reviewer has written its
+/** Every story that belongs on the site. A story waits until the reviewer has written its
  * text, so that none looks empty. Its own page opens before that, for whoever has the link. */
-export async function getFeed({ topics, places }: Picks): Promise<Listed[]> {
+async function getListed({ topics, places }: Pick<Picks, "topics" | "places">): Promise<Sortable[]> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const params: Record<string, string> = {
@@ -174,14 +197,17 @@ export async function getFeed({ topics, places }: Picks): Promise<Listed[]> {
     ].filter(Boolean)})`;
   }
   // By id, because a story that moves up between two batches is given twice.
-  const all = new Map<number, Listed>();
+  const all = new Map<number, Sortable>();
   for (let from = 0, got = BATCH; got === BATCH; from += BATCH) {
-    const rows = await read<Listed>({ ...params, offset: String(from) });
+    const rows = await read<Sortable>({ ...params, offset: String(from) });
     for (const s of rows) if (!all.has(s.id)) all.set(s.id, s);
     got = rows.length;
   }
-  return arrange([...all.values()].filter(belongs));
+  return [...all.values()].filter(belongs);
 }
+
+/** The same in Goody's own order. */
+export const getFeed = async (where: Parameters<typeof getListed>[0]) => arrange(await getListed(where));
 
 const BLOCK = 100; // ids dealt together, so a story keeps its picture when older ones leave the site
 
@@ -249,7 +275,7 @@ export async function getStories(ids: number[]): Promise<Card[]> {
 type Dated = Story & { context?: string | null; story_updates?: Pick<StoryUpdate, "article_ids" | "created_at">[] };
 
 /** The time of a story's latest news, by the articles' own clock and not by when Goody saved them. */
-export function newsTime(s: Pick<Dated, "articles" | "story_updates" | "last_update_at">): string {
+export function newsTime(s: Pick<Dated, "story_updates" | "last_update_at"> & { articles: Pick<Article, "id" | "published_at">[] }): string {
   const last = [...(s.story_updates ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
   return toldAt(last ? s.articles.filter((a) => last.article_ids.includes(a.id)) : s.articles) ?? last?.created_at ?? s.last_update_at;
 }
@@ -312,13 +338,16 @@ async function toCards(stories: Dated[]): Promise<Card[]> {
 export async function getCards(filters: Picks, show: number): Promise<Feed> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
-  const feed = await getFeed(filters);
+  const { sort, ...where } = filters;
+  const stories = await getListed(where);
+  const feed = sort ? sortBy(sort, stories, Date.now()) : arrange(stories);
   const first = feed.slice(0, show).map((s) => s.id);
   const cards = new Map((await getStories(first)).map((c) => [c.id, c]));
   return {
     cards: first.flatMap((id) => cards.get(id) ?? []),
     order: feed.map((s) => s.id),
     traits: traitsOf(feed),
+    ...(sort && { sort }),
     total: feed.length,
     now: Date.now(),
   };
@@ -327,7 +356,7 @@ export async function getCards(filters: Picks, show: number): Promise<Feed> {
 /** The countries that have a story right now, by region. */
 export async function getPlaces(): Promise<Partial<Record<WorldRegion, string[]>>> {
   const places: Partial<Record<WorldRegion, string[]>> = {};
-  for (const { region, country } of await getFeed({ topics: [], places: [] })) {
+  for (const { region, country } of await getListed({ topics: [], places: [] })) {
     if (!region || !country) continue;
     const list = (places[region] ??= []);
     if (!list.includes(country)) list.push(country);

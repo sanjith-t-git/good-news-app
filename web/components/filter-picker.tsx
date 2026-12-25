@@ -2,29 +2,31 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useRef } from "react";
-import { asPlaces, asTopics, feedHref, toggleTopic, TOPIC_CHIPS, topicLabel, type Picks } from "@/lib/present";
+import { asPlaces, asSort, asTopics, feedHref, SORTS, toggleTopic, TOPIC_CHIPS, topicLabel, type Picks } from "@/lib/present";
 import { play } from "@/lib/sound";
 import { Icon } from "./icons";
 import { nameOfPlace, PlaceRows, SheetFoot, usePlaces } from "./place-picker";
 import { closeSheet, Sheet } from "./sheet";
+import { SortRows } from "./sort-picker";
 import type { View } from "./view-switch";
 
 type Where = { /** The view the picks are for. */ at?: View };
 
-function Picker({ topics, places, at = "/reels" }: Picks & Where) {
+function Picker({ topics, places, sort, at = "/reels" }: Picks & Where) {
   const sheet = useRef<HTMLDialogElement>(null);
   const [known, findPlaces] = usePlaces();
   const subjects = topics.map((t) => topicLabel(t, true) ?? topicLabel(t)!);
   const names = places.map(nameOfPlace);
   const count = subjects.length + names.length;
-  const on = count > 0;
+  const on = count > 0 || sort !== undefined;
+  const order = SORTS.find((s) => s.slug === sort)!.label;
   // Between the logo and the other buttons there is room for one short name, or a number.
-  const brief = count > 1 ? `${count} filters` : (subjects[0] ?? names[0] ?? "Filters");
-  const chosen = [subjects.join(", "), names.join(", ")].filter(Boolean).join(" · ") || "All stories";
+  const brief = count > 1 ? `${count} filters` : (subjects[0] ?? names[0] ?? (sort ? order : "Filters"));
+  const chosen = [subjects.join(", "), names.join(", "), sort && order].filter(Boolean).join(" · ") || "All stories";
 
   const choose = (next: Partial<Picks>) => {
-    const href = feedHref({ topics, places, ...next }, at);
-    if (href === feedHref({ topics, places }, at)) return;
+    const href = feedHref({ topics, places, sort, ...next }, at);
+    if (href === feedHref({ topics, places, sort }, at)) return;
     play("tick");
     window.history.replaceState(null, "", href);
   };
@@ -63,7 +65,7 @@ function Picker({ topics, places, at = "/reels" }: Picks & Where) {
         title="Which stories?"
         foot={
           <SheetFoot
-            onClear={on ? () => choose({ topics: [], places: [] }) : undefined}
+            onClear={on ? () => choose({ topics: [], places: [], sort: undefined }) : undefined}
             onDone={() => closeSheet(sheet.current)}
           />
         }
@@ -71,6 +73,9 @@ function Picker({ topics, places, at = "/reels" }: Picks & Where) {
         <section aria-label="Topics" className="flex flex-wrap gap-2 px-1 pt-1 pb-4">
           {chip("All", !topics.length, [])}
           {TOPIC_CHIPS.map((t) => chip(t.label, topics.includes(t.slug), toggleTopic(topics, t.slug)))}
+        </section>
+        <section aria-label="Order" className="border-t-[1.5px] border-line py-1">
+          <SortRows picked={sort} onPick={(next) => choose({ sort: next })} />
         </section>
         <PlaceRows places={known} picked={places} onPick={(next) => choose({ places: next })} />
       </Sheet>
@@ -80,7 +85,7 @@ function Picker({ topics, places, at = "/reels" }: Picks & Where) {
 
 function LivePicker(where: Where) {
   const params = useSearchParams();
-  return <Picker topics={asTopics(params.get("topic"))} places={asPlaces(params.get("place"))} {...where} />;
+  return <Picker topics={asTopics(params.get("topic"))} places={asPlaces(params.get("place"))} sort={asSort(params.get("sort"))} {...where} />;
 }
 
 /** Topics and places together in one button, for the views without a row of topics. */
