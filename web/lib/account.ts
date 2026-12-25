@@ -367,6 +367,21 @@ export async function signIn(): Promise<Problem> {
   }
 }
 
+/** The Android app signs in through this page too: Google only sends readers back to a website. The app marks its
+ * requests, and its answer goes on to it and nowhere else. */
+const FOR_APP = "app.";
+const APP = process.env.NEXT_PUBLIC_APP_PACKAGE ?? "app.goodynews.reader.nativeapp";
+
+/** Where to hand Google's answer on to the app, or null when this browser asked for it. */
+export function appAddress(hash: string): string | null {
+  const answer = new URLSearchParams(hash.slice(1));
+  if (!answer.get("state")?.startsWith(FOR_APP)) return null;
+  const query = new URLSearchParams();
+  for (const key of ["state", "id_token", "error"]) if (answer.get(key)) query.set(key, answer.get(key)!);
+  // The package is named, so that no other app can take the answer.
+  return `intent://signed-in?${query}#Intent;scheme=goody;package=${APP};end`;
+}
+
 export type Finish = "in" | "stopped" | "failed";
 let finishing: Promise<Finish> | null = null;
 

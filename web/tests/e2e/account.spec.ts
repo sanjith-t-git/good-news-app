@@ -348,3 +348,14 @@ test.describe("counting visits", () => {
     });
   });
 });
+
+test("an answer the Android app asked for goes on to the app, and this browser keeps none of it", async ({ page }) => {
+  await page.goto("/account/signed-in#state=app.one&id_token=a.b-c&authuser=0");
+  const open = page.getByRole("link", { name: "Open Goody" });
+  await expect(open).toHaveAttribute(
+    "href",
+    "intent://signed-in?state=app.one&id_token=a.b-c#Intent;scheme=goody;package=app.goodynews.reader.nativeapp;end",
+  );
+  expect(page.url()).not.toContain("id_token");
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /session|account/.test(k)))).toEqual([]);
+});
