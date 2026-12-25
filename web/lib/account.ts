@@ -8,10 +8,15 @@
 
 import type { GoTrueClient, Session } from "@supabase/auth-js";
 import { useSyncExternalStore } from "react";
+import { acornDays, addAcorns, forgetFoundAcorns } from "./acorns";
 import { followed, write as writeFollows } from "./follows";
+import { keeps, writeKeeps, type Kept } from "./keeps";
 import { isMoment, movedIn, moments, putMomentsAway, storable, takeOver, type Moment } from "./moments";
 import { allMomentsSent, crossOffMoments, isGone, momentsOwner, unsentMoments, type Change } from "./moments-outbox";
-import { crossOff, isEmpty, onNote, outbox, owner, setOwner, withChanges, type Outbox } from "./outbox";
+import {
+  crossOff, EMPTY, isEmpty, noteAcorn, noteKeep, onNote, outbox, owner, setOwner, setTreehouseOwner, treehouseOwner,
+  withChanges, withKeeps, type Outbox,
+} from "./outbox";
 import { addSeen, forgetSeen, seenIds } from "./seen";
 import type { Stamp } from "./passport";
 import { settings, writeSettings, type Theme } from "./settings";
@@ -100,16 +105,24 @@ function arrived({ user }: Session) {
 let dropping = false;
 const unsaved = () => !isEmpty(outbox()) || !allMomentsSent();
 
+/** The lists of a reader who is gone from this device. */
+function forget() {
+  // One that isn't in an account stays, as without an account.
+  if (treehouseOwner()) {
+    writeKeeps([]);
+    forgetFoundAcorns();
+  }
+  setOwner(null);
+  writeFollows([]);
+  forgetSeen();
+  forgetStamps();
+}
+
 /** Signed out, here or from elsewhere: what belongs to the account leaves this device. */
 function left() {
   who = null;
   putMomentsAway(dropping);
-  if (owner()) {
-    setOwner(null);
-    writeFollows([]);
-    forgetSeen();
-    forgetStamps();
-  }
+  if (owner()) forget();
   show({ state: "out" });
 }
 
@@ -168,6 +181,12 @@ const callStamps = (some: Stamp[]) => {
   return ask("rpc/merge_stamps", { method: "POST", body, keepalive: own.length < 300 });
 };
 
+const callKeeps = (some: Kept[]) => {
+  const body = JSON.stringify({ p_ids: some.map((k) => k.id), p_days: some.map((k) => k.day) });
+  return ask("rpc/merge_keeps", { method: "POST", body, keepalive: true });
+};
+const callAcorns = (p_days: string[]) => ask("rpc/merge_acorns", { method: "POST", body: JSON.stringify({ p_days }), keepalive: p_days.length < 1000 });
+
 async function send(o: Outbox) {
   const ids = Object.keys(o.follow).map(Number);
   const on = ids.filter((id) => o.follow[id]).reverse();
@@ -181,6 +200,11 @@ async function send(o: Outbox) {
     const body = JSON.stringify({ sounds, theme, settings_at: new Date().toISOString() });
     await ask(`profiles?user_id=eq.${who}`, { method: "PATCH", body, keepalive: true });
   }
+  const out = Object.keys(o.keep).filter((id) => !o.keep[id]);
+  const kept = withKeeps([], o.keep);
+  if (out.length) await ask(`kept_stories?story_id=in.(${out})`, { method: "DELETE", keepalive: true });
+  if (kept.length) await callKeeps(kept);
+  if (o.acorns.length) await callAcorns(o.acorns);
   crossOff(o);
 }
 
@@ -194,13 +218,8 @@ async function exchange() {
   const before = owner();
   if (momentsOwner() !== me) putMomentsAway(); // someone else's, or nothing
   if (before !== me) {
-    if (before) {
-      // Someone else's lists, left behind by a sign-in that ended by itself. Never mixed.
-      setOwner(null);
-      writeFollows([]);
-      forgetSeen();
-      forgetStamps();
-    }
+    // Someone else's lists, left behind by a sign-in that ended by itself. Never mixed.
+    if (before) forget();
     // The first time here: what this device already has moves into the account.
     const [mine, seen, passport] = [followed(), seenIds(), stamps()];
     if (mine.length) await call("merge_follows", mine);
@@ -209,7 +228,7 @@ async function exchange() {
     if (who !== me) return;
     setOwner(me);
     const [profile] = await ask<Profile[]>("profiles?select=settings_at");
-    if (!profile?.settings_at) await send({ follow: {}, seen: [], stamps: [], settings: true });
+    if (!profile?.settings_at) await send({ ...EMPTY, settings: true });
   }
   const waiting = outbox();
   if (!isEmpty(waiting)) await send(waiting);
@@ -225,7 +244,41 @@ async function exchange() {
   addSeen(seen.map((r) => r.story_id).reverse());
   addStamps(passport.map((r) => ({ country: r.country, story: r.first_story_id, at: Date.parse(r.stamped_at) })));
   if (profile && !now.settings) writeSettings({ ...settings(), sounds: profile.sounds, theme: profile.theme });
+  await exchangeTreehouse(me);
   await exchangeMoments(me);
+}
+
+/** Kept stories and acorns. A device can have had a signed-in reader before these could be saved, so there is
+ * a note of its own on whether they have moved into the account. */
+async function exchangeTreehouse(me: string) {
+  const read = () =>
+    Promise.all([
+      ask<{ story_id: number; kept_on: string }[]>("kept_stories?select=story_id,kept_on&order=added_at.desc&limit=500", { as: me }),
+      ask<{ day: string }[]>("found_acorns?select=day&limit=5000", { as: me }),
+    ]);
+  if (treehouseOwner() !== me) {
+    const [mine, found] = [keeps(), acornDays()];
+    try {
+      await read();
+      if (mine.length) await callKeeps(mine);
+      if (found.length) await callAcorns(found);
+    } catch (e) {
+      // The database doesn't know about these yet. They stay on this device, as without an account.
+      if (e instanceof Refused && e.message === "404") return;
+      throw e;
+    }
+    if (who !== me) return;
+    setTreehouseOwner(me);
+    // What changed here while that was sent isn't written down yet.
+    const now = keeps();
+    for (const k of [...now].reverse()) if (!mine.some((m) => m.id === k.id)) noteKeep(k.id, k.day);
+    for (const k of mine) if (!now.some((n) => n.id === k.id)) noteKeep(k.id, null);
+    for (const day of acornDays()) if (!found.includes(day)) noteAcorn(day);
+  }
+  const [rows, days] = await read();
+  if (who !== me || treehouseOwner() !== me) return;
+  writeKeeps(withKeeps(rows.map((r) => ({ id: r.story_id, day: r.kept_on })), outbox().keep));
+  addAcorns(days.map((d) => d.day));
 }
 
 const PAGE = 500;

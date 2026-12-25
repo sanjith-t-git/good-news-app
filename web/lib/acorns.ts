@@ -1,10 +1,12 @@
 "use client";
 
 // The acorn that hides in the pictures. Each story's picture gets one try a day, so tapping the same
-// one over and over doesn't help, and nobody finds more than one a day. Kept on this device.
+// one over and over doesn't help, and nobody finds more than one a day. The days they were found on are kept on
+// this device, and with an account also there (account.ts).
 
 import { useSyncExternalStore } from "react";
 import { localDay } from "./keeps";
+import { noteAcorn } from "./outbox";
 
 /** How often a try finds the acorn: 0.01 is one in a hundred. */
 export const ACORN_CHANCE = 0.01;
@@ -56,8 +58,19 @@ export function lookForAcorn(story: number, luck = Math.random(), today = localD
   if (now.found.includes(today) || now.tried.includes(story)) return 0;
   const found = luck < ACORN_CHANCE;
   save({ ...now, tried: [...now.tried, story], found: found ? [...now.found, today] : now.found });
+  if (found) noteAcorn(today);
   return found ? now.found.length + 1 : 0;
 }
+
+/** The days acorns were found on. */
+export const acornDays = () => read().found.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+/** Takes over acorns from the account, without sending them back there. */
+export function addAcorns(days: string[]) {
+  const was = read();
+  const more = days.filter((d) => !was.found.includes(d));
+  if (more.length) save({ ...was, found: [...was.found, ...more].sort() });
+}
+export const forgetFoundAcorns = () => save({ found: [], day: "", tried: [] });
 
 /** For the test button: today's acorn can be found again. The count stays. */
 export function forgetAcorns() {

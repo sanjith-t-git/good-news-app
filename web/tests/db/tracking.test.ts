@@ -445,7 +445,7 @@ describe("grouping by the reviewer", () => {
     expect(res.rows.map((r) => r.q.story_id)).not.toContain(s);
   });
 
-  it("refuses to move from a followed story or into a newer one", async () => {
+  it("refuses to move from a followed or kept story, or into a newer one", async () => {
     const [s, a] = await makeSingle(200, "https://s.example/3");
     const user = await createUser(db);
     await db.query(
@@ -457,6 +457,10 @@ describe("grouping by the reviewer", () => {
       [a, target],
     );
     expect(r1.rows[0].r.moved).toBe(false);
+    const [s3, a3] = await makeSingle(200, "https://s.example/5");
+    await db.query(`insert into public.kept_stories (user_id, story_id, kept_on) values ($1, $2, current_date)`, [user, s3]);
+    const r3 = await db.query<{ r: { moved: boolean } }>(`select public.move_article($1, $2, 'x') as r`, [a3, target]);
+    expect(r3.rows[0].r.moved, "kept in a treehouse").toBe(false);
     const [s2, a2] = await makeSingle(200, "https://s.example/4");
     const newer = await createStory(db, { title: "Newer", status: "new" });
     await setStory(newer, `first_seen_at = now() + interval '1 minute'`);

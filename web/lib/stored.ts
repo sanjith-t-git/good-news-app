@@ -19,7 +19,7 @@ export const NEEDED: Stored[] = [
   { names: ["goody.visits", "goody.install"], what: "Whether Goody has already offered to go on your home screen, and your answer." },
   { names: ["goody.session", "goody.signin"], what: "Your sign-in. Only there if you sign in." },
   {
-    names: ["goody.account", "goody.outbox", "goody.moments.account", "goody.moments.outbox", "goody.moments.kept."],
+    names: ["goody.account", "goody.treehouse.account", "goody.outbox", "goody.moments.account", "goody.moments.outbox", "goody.moments.kept."],
     what: "Changes on their way to your account, and whose they are. Only there if you sign in.",
   },
   { names: ["goody.uncounted"], what: "Your choice about being counted." },

@@ -10,7 +10,7 @@ export default function Privacy() {
   return (
     <>
       <PageHeader title="Privacy" line="What we keep, and why." />
-      <Prose changed="December 22, 2026">
+      <Prose changed="December 25, 2026">
         <Part title="Who this is about">
           <p>
             Goody is run by {RUN_BY}, one person, who is responsible for the information described here.
@@ -63,6 +63,7 @@ export default function Privacy() {
             <li>when you signed in, with the internet address and browser you used, to protect your account</li>
             <li>the stories you follow and have seen</li>
             <li>your passport stamps: the country, the story that brought it, and when you read it</li>
+            <li>the stories in your treehouse and the day you kept each, and the days you found an acorn</li>
             <li>the letters in your jar: what you wrote, its day and its picture, and when you last changed it</li>
             <li>your settings</li>
           </ul>
@@ -70,7 +71,6 @@ export default function Privacy() {
             At first, Google also sent us your name and the web address of your picture. If you made your account in
             December 2026, they may still be in it. Write to us and we will erase them.
           </p>
-          <p>The stories in your treehouse are not saved to your account yet. They stay on the device where you kept them.</p>
           <p>We use this only to run Goody for you. We can&apos;t see your Gmail, contacts, files or anything else at Google.</p>
         </Part>
         <Part title="If you turn on notifications">

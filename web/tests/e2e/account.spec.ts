@@ -43,7 +43,7 @@ test("what a device had moves into the account and shows up on another one", asy
   await second.getByRole("button", { name: /^Follow(ing| story)?: / }).click();
   await second.goto("/account");
   await expect(saved(second)).toBeVisible();
-  await expect.poll(() => stored(second, "goody.outbox")).toBe('{"follow":{},"seen":[],"stamps":[],"settings":false}');
+  await expect.poll(() => stored(second, "goody.outbox")).toBe('{"follow":{},"seen":[],"stamps":[],"settings":false,"keep":{},"acorns":[]}');
   await page.goto("/following");
   await expect(cards(page)).toHaveCount(1);
   await expect(cards(page)).toContainText("Sea turtle");
@@ -275,6 +275,62 @@ test("stamps move into the account, reach another phone, and leave with the sign
   // Someone else on the same phone starts with an empty passport.
   await signIn(page, someone());
   expect(await stamps(page)).toEqual([]);
+});
+
+test("the treehouse moves into the account, reaches another phone, and leaves with the sign-out", async ({ page, browser }) => {
+  const email = someone();
+  const has = async (p: Page) => {
+    const kept = JSON.parse((await stored(p, "goody.kept")) ?? "[]") as { id: number; day: string }[];
+    const acorns = JSON.parse((await stored(p, "goody.acorns")) ?? '{"found":[]}') as { found: string[] };
+    return [kept.map((k) => `${k.id} ${k.day}`).sort(), acorns.found];
+  };
+  await page.goto("/account");
+  await page.evaluate(() => {
+    localStorage.setItem("goody.kept", '[{"id":2,"day":"2026-12-20"},{"id":1,"day":"2026-12-19"}]');
+    localStorage.setItem("goody.acorns", '{"found":["2026-12-22"],"day":"2026-12-22","tried":[1]}');
+  });
+  await signIn(page, email);
+
+  // Another phone has kept one of them too, earlier, and found an acorn of its own.
+  const second = await otherPhone(browser);
+  await second.goto("/account");
+  await second.evaluate(() => {
+    localStorage.setItem("goody.kept", '[{"id":2,"day":"2026-12-18"}]');
+    localStorage.setItem("goody.acorns", '{"found":["2026-12-22","2026-12-23"],"day":"","tried":[]}');
+  });
+  await signIn(second, email);
+  expect(await has(second)).toEqual([["1 2026-12-19", "2 2026-12-18"], ["2026-12-22", "2026-12-23"]]);
+  await page.reload();
+  await expect.poll(() => has(page)).toEqual([["1 2026-12-19", "2 2026-12-18"], ["2026-12-22", "2026-12-23"]]);
+
+  // Later changes travel too: one is kept, and taken out again.
+  const ids = async (p: Page) => (await has(p))[0].map((k) => k.split(" ")[0]);
+  await page.goto("/story/124");
+  for (const now of [["1", "124", "2"], ["1", "2"]]) {
+    await page.getByRole("button", { name: /^(Keep|Kept)/ }).first().click();
+    await expect.poll(() => ids(page)).toEqual(now);
+    await expect.poll(() => stored(page, "goody.outbox")).toContain('"keep":{}');
+    await second.reload();
+    await expect.poll(() => ids(second)).toEqual(now);
+  }
+
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(await has(page)).toEqual([[], []]);
+  await signIn(page, someone());
+  expect(await has(page)).toEqual([[], []]);
+  await second.context().close();
+});
+
+test("a database that can't save the treehouse yet leaves it on the device", async ({ page }) => {
+  await page.route(/\/rest\/v1\/(kept_stories|found_acorns|rpc\/merge_(keeps|acorns))/, (r) => r.fulfill({ status: 404, body: "{}", headers: { "access-control-allow-origin": "*" } }));
+  await page.goto("/account");
+  await page.evaluate(() => localStorage.setItem("goody.kept", '[{"id":2,"day":"2026-12-20"}]'));
+  await signIn(page, someone());
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(await stored(page, "goody.kept")).toContain('"id":2');
 });
 
 test("signing in needs a yes to the terms, and asks Google for the email address only", async ({ page }) => {

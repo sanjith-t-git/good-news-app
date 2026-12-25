@@ -1,9 +1,10 @@
 "use client";
 
-// Completed stories a reader keeps for their treehouse, with the day each was kept. They live on
-// this device only for now; follows are also saved with an account (account.ts), keeps are not yet.
+// Completed stories a reader keeps for their treehouse, with the day each was kept. They are kept on this
+// device, and with an account also there (account.ts).
 
 import { useSyncExternalStore } from "react";
+import { noteKeep } from "./outbox";
 import { followFeedback } from "./sound";
 
 export type Kept = { id: number; day: string };
@@ -63,12 +64,16 @@ export function toggleKeep(id: number) {
   const had = snapshot();
   const on = !had.some((k) => k.id === id);
   followFeedback(on);
-  write(on ? [{ id, day: localDay() }, ...had] : had.filter((k) => k.id !== id));
+  const day = localDay();
+  writeKeeps(on ? [{ id, day }, ...had] : had.filter((k) => k.id !== id));
+  noteKeep(id, on ? day : null);
 }
 
+export const keeps = () => snapshot();
 export const kept = () => snapshot().map((k) => k.id);
 
-function write(next: Kept[]) {
+/** Also takes over a list from the account, without sending it back there. */
+export function writeKeeps(next: Kept[]) {
   const trimmed = next.slice(0, 500);
   try {
     localStorage.setItem(KEY, JSON.stringify(trimmed));

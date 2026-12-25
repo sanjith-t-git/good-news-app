@@ -55,7 +55,7 @@ describe("moving what a device has into an account", () => {
   });
 
   it("refuses visitors, long lists, and rows written around the functions", async () => {
-    for (const call of ["merge_follows('{1}')", "merge_seen('{1}')", "merge_stamps('{1}', '{2026-12-21}')", "merge_moments('[]')", "delete_my_account()"]) {
+    for (const call of ["merge_follows('{1}')", "merge_seen('{1}')", "merge_stamps('{1}', '{2026-12-21}')", "merge_moments('[]')", "merge_keeps('{1}', '{2026-12-24}')", "merge_acorns('{2026-12-24}')", "delete_my_account()"]) {
       await expect(as(db, "anon", null, () => db.query(`select public.${call}`)), call).rejects.toThrow(PERMISSION);
       await expect(as(db, "authenticated", null, () => db.query(`select public.${call}`)), call).rejects.toThrow(PERMISSION);
     }
@@ -134,6 +134,68 @@ describe("passport stamps", () => {
   it("refuse lists that are too long or don't match", async () => {
     await expect(asUser(dana, `select public.merge_stamps(array(select generate_series(1, 301))::bigint[], array_fill(now(), array[301]))`)).rejects.toThrow(/too many/);
     await expect(asUser(dana, `select public.merge_stamps('{1,2}', array[now()])`)).rejects.toThrow(/needs a time/);
+  });
+});
+
+describe("the treehouse", () => {
+  const keep = (user: string, list: [story: number, day: string][]) =>
+    asUser(user, `select public.merge_keeps(${ids(list.map(([s]) => s))}, array[${list.map(([, d]) => `'${d}'`).join()}]::date[])`);
+  const keeps = async (user: string) =>
+    ((await asUser(user, `select story_id, kept_on::text from public.kept_stories order by added_at desc`)).rows as { story_id: number; kept_on: string }[]).map((r) => [r.story_id, r.kept_on]);
+  const acorns = async (user: string) =>
+    ((await asUser(user, `select day::text from public.found_acorns order by day`)).rows as { day: string }[]).map((r) => r.day);
+  let hal: string;
+  let ivy: string;
+  beforeAll(async () => {
+    hal = await createUser(db, { anonymous: false });
+    ivy = await createUser(db, { anonymous: false });
+    await db.query(`update public.stories set first_seen_at = '2026-12-01' where id = any($1)`, [stories]);
+  });
+
+  it("keeps the order and the earliest day, and skips what is gone", async () => {
+    await keep(hal, [[stories[2], "2026-12-12"], [stories[0], "2026-12-10"], [closed, "2026-12-10"], [999999, "2026-12-10"], [stories[2], "2026-12-13"]]);
+    expect(await keeps(hal)).toEqual([[stories[2], "2026-12-12"], [stories[0], "2026-12-10"]]);
+    await keep(hal, [[stories[0], "2026-12-11"], [stories[2], "2026-12-05"]]);
+    expect(await keeps(hal)).toEqual([[stories[2], "2026-12-05"], [stories[0], "2026-12-10"]]);
+    await keep(ivy, [[stories[0], "2020-01-01"], [stories[1], "2099-01-01"]]);
+    const [[, early], [, late]] = await keeps(ivy);
+    expect(early).toBe("2026-11-30");
+    expect(new Date(late as string).getTime()).toBeLessThan(Date.now() + 2 * 86_400_000);
+  });
+
+  it("can be taken out by its reader only", async () => {
+    await asUser(ivy, `delete from public.kept_stories where story_id = ${stories[2]}`);
+    expect(await keeps(hal)).toHaveLength(2);
+    await asUser(hal, `delete from public.kept_stories where story_id = ${stories[2]}`);
+    expect(await keeps(hal)).toEqual([[stories[0], "2026-12-10"]]);
+    for (const sql of [
+      `insert into public.kept_stories (user_id, story_id, kept_on) values ('${hal}', ${stories[1]}, '2026-12-10')`,
+      `update public.kept_stories set kept_on = '2026-12-02'`,
+      `insert into public.found_acorns (user_id, day) values ('${hal}', '2026-12-10')`,
+      `delete from public.found_acorns`,
+    ]) {
+      await expect(asUser(hal, sql), sql).rejects.toThrow(PERMISSION);
+    }
+  });
+
+  it("counts an acorn once a day, whichever device found it", async () => {
+    await asUser(hal, `select public.merge_acorns('{2026-12-24,2026-12-22,2026-12-24,2019-01-01,2099-01-01}')`);
+    await asUser(hal, `select public.merge_acorns('{2026-12-22}')`);
+    expect(await acorns(hal)).toEqual(["2026-12-22", "2026-12-24"]);
+    expect(await acorns(ivy)).toEqual([]);
+  });
+
+  it("has room for 500 stories", async () => {
+    await expect(asUser(hal, `select public.merge_keeps(array(select generate_series(1, 501))::bigint[], array_fill(current_date, array[501]))`)).rejects.toThrow(/too many/);
+    await expect(asUser(hal, `select public.merge_keeps('{1,2}', array[current_date])`)).rejects.toThrow(/needs a day/);
+    const jo = await createUser(db, { anonymous: false });
+    await db.query(`insert into public.stories (title, category) select 'Many ' || n, 'community' from generate_series(1, 505) n`);
+    await db.query(`insert into public.kept_stories (user_id, story_id, kept_on) select '${jo}', id, '2026-12-20' from public.stories where title like 'Many %' order by id limit 499`);
+    await keep(jo, [[stories[0], "2026-12-20"], [stories[1], "2026-12-20"]]);
+    const list = await keeps(jo);
+    expect(list).toHaveLength(500);
+    expect(list.map(([id]) => id)).toContain(stories[0]);
+    expect(list.map(([id]) => id)).not.toContain(stories[1]);
   });
 });
 
