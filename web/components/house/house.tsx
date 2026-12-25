@@ -56,9 +56,19 @@ const clock = {
 const ROUND = "house-round";
 const DOOR_MS = 150;
 
-/** `hint` takes the place of the count in a room, and `failed` is said in front of the tree too. */
-export function House({ things, today, hint, failed }: { things: Thing[]; today: string; hint?: string; failed?: string }) {
-  const rooms = useMemo(() => roomsOf(things, today), [things, today]);
+const GO_MS = 260;
+
+/** `hint` takes the place of the count in a room, and `failed` is said in front of the tree too. Rooms go back to
+ * `since` even when nothing is left in them. Without `onRemove` nothing can be taken out. */
+export function House({ things, today, since, hint, failed, onRemove }: {
+  things: Thing[];
+  today: string;
+  since?: string;
+  hint?: string;
+  failed?: string;
+  onRemove?: (story: number) => void;
+}) {
+  const rooms = useMemo(() => roomsOf(things, today, since), [things, today, since]);
   const params = useSearchParams();
   // The address reaches the page through the router, which takes a moment. A move doesn't wait for it.
   const [ahead, setAhead] = useState<string | null>(null);
@@ -172,6 +182,25 @@ export function House({ things, today, hint, failed }: { things: Thing[]; today:
     else move(to, "in", spot);
   };
 
+  // It shrinks away on its shelf, and the things after it move up.
+  const remove = async ({ story }: Thing) => {
+    const el = house.current?.querySelector<HTMLElement>(`.thing[data-story="${story}"]`);
+    if (el && !calm()) {
+      const { width } = el.getBoundingClientRect();
+      const gap = parseFloat(getComputedStyle(el.parentElement!).columnGap) || 0;
+      const go = el.animate(
+        [
+          { width: `${width}px`, marginRight: "0px", opacity: 1, transform: "none" },
+          { width: `${width}px`, marginRight: "0px", opacity: 0, transform: "scale(0.6)", offset: 0.5 },
+          { width: "0px", marginRight: `${-gap}px`, opacity: 0, transform: "scale(0.6)" },
+        ],
+        { duration: GO_MS, easing: "ease-in-out", fill: "forwards" },
+      );
+      await go.finished.catch(() => {});
+    }
+    onRemove?.(story);
+  };
+
   const inside = (key: string) => {
     const month = rooms.find((r) => r.key === key);
     return (
@@ -280,7 +309,7 @@ export function House({ things, today, hint, failed }: { things: Thing[]; today:
           )}
         </>
       )}
-      <Keepsake ref={keepsake} />
+      <Keepsake ref={keepsake} onRemove={onRemove && remove} />
     </div>
   );
 }

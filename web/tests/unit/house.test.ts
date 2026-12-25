@@ -17,6 +17,7 @@ describe("rooms", () => {
     expect(roomsOf([], "2027-06-27")).toEqual([{ key: "2027-06", weeks: [[], [], [], []] }]);
   });
   it("has a room for every month since the first thing, also across a new year", () => {
+    expect(roomsOf([], "2027-02-10", "2026-12-05")).toHaveLength(3); // an emptied month keeps its room
     const rooms = roomsOf([thing(1, "2026-11-30"), thing(2, "2027-02-01")], "2027-02-10");
     expect(rooms.map((r) => r.key)).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
     expect(rooms.map((r) => r.weeks.flat().length)).toEqual([1, 0, 0, 1]);

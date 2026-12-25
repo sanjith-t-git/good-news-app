@@ -292,6 +292,72 @@ test("a completed story can be kept, and then stands in this month's room", asyn
   await expect(page.getByRole("dialog").getByRole("link", { name: "Read the story" })).toHaveAttribute("href", "/story/124");
 });
 
+test.describe("taking a kept story out", () => {
+  const today = () => {
+    const d = new Date();
+    return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+  };
+  const kept = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("goody.kept") ?? "[]") as { id: number }[]).map((k) => k.id));
+  const things = (page: Page) => page.locator(".month .thing");
+  /** This month's room, with two stories in it. */
+  async function room(page: Page) {
+    await page.addInitScript((day) => {
+      if (!localStorage.getItem("goody.kept")) localStorage.setItem("goody.kept", JSON.stringify([{ id: 124, day }, { id: 129, day }]));
+    }, today());
+    await page.goto(`/house?in=${today().slice(0, 7)}`);
+    await expect(things(page)).toHaveCount(2);
+  }
+  /** A finger that goes down, perhaps moves, and is lifted again. */
+  async function hold(page: Page, ms: number, by = 0) {
+    const touch = await page.context().newCDPSession(page);
+    const box = (await things(page).first().boundingBox())!;
+    const at = (d: number) => [{ x: box.x + box.width / 2 + d, y: box.y + box.height - 20 }];
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    if (by) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(by) });
+    await page.waitForTimeout(ms);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  test("from its panel, after a question", async ({ page }) => {
+    await room(page);
+    const first = Number(await things(page).first().getAttribute("data-story"));
+    const panel = page.getByRole("dialog", { name: "Keepsake" });
+    await things(page).first().click();
+    await panel.getByRole("button", { name: "Remove from treehouse" }).dblclick(); // changes nothing
+    await expect(panel.getByRole("link", { name: "Read the story" })).toBeVisible();
+    expect(await kept(page)).toHaveLength(2);
+    await panel.getByRole("button", { name: "Remove from treehouse" }).click();
+    await expect(panel).toContainText("Remove this story from your treehouse?");
+    await panel.getByRole("button", { name: "Yes, remove it" }).click();
+    await expect(things(page)).toHaveCount(1);
+    expect(await kept(page)).not.toContain(first);
+    await expect(page.locator(".house-sign")).toContainText("1 kept");
+    // The last one goes too, and the reader is still in the room.
+    await things(page).first().click();
+    await panel.getByRole("button", { name: "Remove from treehouse" }).click();
+    await panel.getByRole("button", { name: "Yes, remove it" }).click();
+    await expect(things(page)).toHaveCount(0);
+    await expect(page.locator(".house-sign")).toContainText("Stories you keep go on a shelf here");
+    expect(await kept(page)).toEqual([]);
+  });
+
+  test("holding a finger on it opens the same panel as a tap", async ({ page }) => {
+    await room(page);
+    const panel = page.getByRole("dialog", { name: "Keepsake" });
+    await hold(page, 900);
+    await expect(panel.getByRole("link", { name: "Read the story" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Remove from treehouse" })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(panel).toBeVisible(); // lifting the finger didn't close it
+  });
+
+  test("pushing the shelf along opens nothing", async ({ page }) => {
+    await room(page);
+    await hold(page, 900, 40);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
 test("things on the shelves rock when the mouse brushes past, and stand still again", async ({ page }) => {
   await page.goto("/house?in=2027-06");
   const thing = page.locator(".thing").first();

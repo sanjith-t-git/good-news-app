@@ -5,6 +5,7 @@ import { useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, ty
 import { dayName, type Thing } from "@/lib/house";
 import { isLiving } from "@/lib/living";
 import { placeName } from "@/lib/present";
+import { play } from "@/lib/sound";
 import { LivingThing } from "../living";
 import { closeSheet, openLight, Sheet } from "../sheet";
 import { pictureOf, ThingPicture } from "./thing";
@@ -24,8 +25,9 @@ const LINES: Record<Thing["kind"], { name: string; line: (day: string) => string
   },
 };
 
-function Plaque({ thing, close }: { thing: Thing; close: () => void }) {
+function Plaque({ thing, close, onRemove }: { thing: Thing; close: () => void; onRemove?: () => void }) {
   const { name, flag } = placeName(thing.country);
+  const [sure, setSure] = useState(false);
   return (
     <div className="flex flex-col gap-4 px-1 pt-1">
       <div className="plaque-picture">
@@ -41,11 +43,34 @@ function Plaque({ thing, close }: { thing: Thing; close: () => void }) {
           {flag && <span aria-hidden="true">{flag} </span>}
           {name}
         </p>
-        <p className="text-[15px] leading-[1.45]">{LINES[thing.kind].line(dayName(thing.day))}</p>
+        <p role={sure ? "alert" : undefined} className="text-[15px] leading-[1.45]">
+          {sure ? "Remove this story from your treehouse?" : LINES[thing.kind].line(dayName(thing.day))}
+        </p>
       </div>
-      <Link href={`/story/${thing.story}`} onClick={close} className="btn btn-sun min-h-[50px]">
-        Read the story
-      </Link>
+      {/* The way to keep it stands where the way to remove it was, so tapping twice changes nothing. */}
+      <div className="flex flex-col gap-2.5">
+        {sure ? (
+          <button type="button" onClick={onRemove} className="btn btn-sun min-h-[50px]">
+            Yes, remove it
+          </button>
+        ) : (
+          <Link href={`/story/${thing.story}`} onClick={close} className="btn btn-sun min-h-[50px]">
+            Read the story
+          </Link>
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            onClick={() => {
+              play("tick");
+              setSure(!sure);
+            }}
+            className="btn btn-ghost min-h-[50px]"
+          >
+            {sure ? "Keep it" : "Remove from treehouse"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -81,7 +106,7 @@ function fly(picture: HTMLElement, from: DOMRect) {
 
 /** The panel with one thing up close. It keeps to itself what is open, so that opening it doesn't make
  * React go through the whole treehouse. */
-export function Keepsake({ ref }: { ref: Ref<PickUp> }) {
+export function Keepsake({ ref, onRemove }: { ref: Ref<PickUp>; onRemove?: (thing: Thing) => void }) {
   const sheet = useRef<HTMLDialogElement>(null);
   // `turn` lets the same thing, picked again, start afresh.
   const [picked, setPicked] = useState<{ thing: Thing; from: DOMRect; turn: number } | null>(null);
@@ -117,7 +142,20 @@ export function Keepsake({ ref }: { ref: Ref<PickUp> }) {
         if (!sheet.current?.open) setPicked(null); // unless another thing was tapped meanwhile
       }}
     >
-      {picked && <Plaque key={picked.turn} thing={picked.thing} close={() => closeSheet(sheet.current)} />}
+      {picked && (
+        <Plaque
+          key={picked.turn}
+          thing={picked.thing}
+          close={() => closeSheet(sheet.current)}
+          onRemove={
+            onRemove &&
+            (() => {
+              closeSheet(sheet.current);
+              onRemove(picked.thing);
+            })
+          }
+        />
+      )}
     </Sheet>
   );
 }

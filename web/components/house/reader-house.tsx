@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Thing } from "@/lib/house";
 import { SAMPLE, SAMPLE_TODAY } from "@/lib/house-sample";
 import { HOUSE_SAMPLE } from "@/lib/house-open";
-import { localDay, useKeeps, type Kept } from "@/lib/keeps";
+import { localDay, toggleKeep, useKeeps, type Kept } from "@/lib/keeps";
 import type { Card } from "@/lib/stories";
 import { House } from "./house";
 
@@ -31,9 +31,17 @@ export function ReaderHouse() {
   const keeps = useKeeps();
   const key = keeps?.map((k) => `${k.id}:${k.day}`).join(",");
   const [loaded, setLoaded] = useState<{ key: string; things: Thing[]; failed?: boolean } | null>(null);
+  // Taking a story out needs no new data, so the room stays as it is around it.
+  const known = loaded?.key.split(",");
+  const fewer = !!loaded && !loaded.failed && !!keeps?.every((k) => known!.includes(`${k.id}:${k.day}`));
+  const things = useMemo(() => {
+    if (!loaded || !keeps) return NOTHING;
+    const ids = new Set(keeps.map((k) => k.id));
+    return loaded.things.filter((t) => ids.has(t.story));
+  }, [loaded, key]); // eslint-disable-line react-hooks/exhaustive-deps -- key stands for keeps
 
   useEffect(() => {
-    if (!keeps?.length || key === undefined) return;
+    if (!keeps?.length || key === undefined || fewer) return;
     let live = true;
     thingsOf(keeps)
       .then((things) => live && setLoaded({ key, things }))
@@ -43,11 +51,22 @@ export function ReaderHouse() {
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps -- key stands for keeps
 
+  // A month that was just emptied keeps its room until the next visit, or the reader would lose the floor under them.
+  const since = loaded?.things.map((t) => t.day).sort()[0];
+
   if (keeps === null) return <div className="house" />;
   if (!keeps.length) {
-    if (HOUSE_SAMPLE) return <House things={SAMPLE} today={SAMPLE_TODAY} />;
-    return <House things={NOTHING} today={localDay()} hint="Stories you keep go on a shelf here" />;
+    if (HOUSE_SAMPLE && !loaded) return <House things={SAMPLE} today={SAMPLE_TODAY} />;
+    return <House things={NOTHING} today={localDay()} since={since} hint="Stories you keep go on a shelf here" />;
   }
-  if (!loaded || loaded.key !== key) return <div className="house" />;
-  return <House things={loaded.things} today={localDay()} failed={loaded.failed ? "Your stories couldn't load. Try again soon." : undefined} />;
+  if (!loaded || (loaded.key !== key && !fewer)) return <div className="house" />;
+  return (
+    <House
+      things={things}
+      today={localDay()}
+      since={since}
+      failed={loaded.failed ? "Your stories couldn't load. Try again soon." : undefined}
+      onRemove={toggleKeep}
+    />
+  );
 }

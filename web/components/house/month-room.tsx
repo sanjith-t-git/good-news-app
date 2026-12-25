@@ -34,7 +34,13 @@ export function MonthRoom({ room, onPick }: { room: Room; onPick: (thing: Thing,
                   key={thing.story}
                   type="button"
                   aria-label={thing.title}
+                  data-story={thing.story}
                   onClick={(e) => onPick(thing, e.currentTarget.firstElementChild!.getBoundingClientRect())}
+                  // A finger held down does the same as a tap. Android has no click for it, only this.
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    onPick(thing, e.currentTarget.firstElementChild!.getBoundingClientRect());
+                  }}
                   className="thing"
                 >
                   <ThingPicture thing={thing} />

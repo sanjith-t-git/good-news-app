@@ -25,10 +25,11 @@ const keyOf = (n: number) => `${Math.floor(n / 12)}-${String((n % 12) + 1).padSt
 export const weekOf = (day: string) => Math.min(3, Math.floor((Number(day.slice(8)) - 1) / 7));
 
 /** A room for every month from the first thing until now, so a month without stories is a quiet
- * room and not a gap. A reader with nothing yet has this month's room. */
-export function roomsOf(things: Thing[], today: string): Room[] {
+ * room and not a gap. A reader with nothing yet has this month's room. `since` is a day whose month has
+ * a room in any case. */
+export function roomsOf(things: Thing[], today: string, since = today): Room[] {
   const last = number(today);
-  const first = Math.min(last, ...things.map((t) => number(t.day)));
+  const first = Math.min(last, number(since), ...things.map((t) => number(t.day)));
   const rooms = Array.from({ length: last - first + 1 }, (_, i): Room => ({
     key: keyOf(first + i),
     weeks: [[], [], [], []],
