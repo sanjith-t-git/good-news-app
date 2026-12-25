@@ -25,7 +25,8 @@ async function closer(page: Page) {
 
 test("walking into the house, finding a souvenir and reading its story", async ({ page }) => {
   await page.goto("/house");
-  await expect(page.getByRole("heading", { level: 1, name: "Your treehouse" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Your treehouse" })).toBeAttached();
+  await expect(page.locator(".house-sign")).toHaveCount(0); // the tree needs no sign, a room has one
   await month(page, /^June: /).click();
   await expect(page.getByRole("heading", { level: 1, name: "June" })).toBeVisible();
 
@@ -381,24 +382,19 @@ test.describe("the zoom, on a wide screen", () => {
     expect(Math.min(...middle)).toBeGreaterThan(0);
   });
 
-  test("the button back and the sign slide into place with the zoom", async ({ page }) => {
+  test("the button back slides into place with the zoom, and the tree has no sign", async ({ page }) => {
     await page.goto("/house");
     await view(page, "whole");
     const button = page.getByRole("button", { name: "See the whole tree" });
-    const sign = page.locator(".house-sign");
     await expect(button).toBeHidden();
-    await expect(page.getByText("Click a month to open it")).toBeVisible();
-    const left = (await sign.boundingBox())!;
+    await expect(page.locator(".house-sign")).toHaveCount(0);
     const up = await pinch(page, 100, 140, false);
     // It is there before the camera has arrived.
     await expect(button).toBeVisible();
     await expect(page.locator(".climb")).toHaveAttribute("data-zoom", "moving");
     await up();
     await view(page, "close");
-    await expect(page.getByText("Tap a month to go in")).toBeVisible();
-    await expect(page.getByText("Click a month to open it")).toBeHidden();
-    await expect.poll(async () => (await sign.boundingBox())!.x).toBeCloseTo(left.x + 54, 0);
-    expect((await sign.boundingBox())!.width).toBeCloseTo(left.width, 0);
+    await expect(page.locator(".house-sign")).toHaveCount(0);
     await button.click();
     await view(page, "whole");
     await expect(button).toBeHidden();

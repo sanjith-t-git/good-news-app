@@ -1288,7 +1288,7 @@
       right: 24px;
       left: 24px;
     }
-    .house[data-room] .house-bar:not(.house-bar-tree) {
+    .house[data-room] .house-bar {
       top: 14px;
       right: 14px;
       left: auto;
@@ -1325,10 +1325,9 @@
     padding: 5px 22px 5px 16px;
     border-radius: 10px;
   }
-  /* From afar there is nothing to go back to. The sign lies where the button would be, and both slide into
-     place as the view comes closer. Only by transform and opacity, so that nothing has to be laid out. */
-  .house-back,
-  .house-bar:not(.house-bar-tree) > .house-sign {
+  /* From afar there is nothing to go back to. The button slides into place as the view comes closer. Only by
+     transform and opacity, so that nothing has to be laid out. */
+  .house-back {
     will-change: transform, opacity; /* or it would be drawn anew at both ends of the way */
     transition:
       transform 420ms cubic-bezier(0.3, 0.1, 0.2, 1),
@@ -1342,29 +1341,13 @@
       transform: scale(0.6);
       transition-delay: 0s, 0s, 420ms;
     }
+    /* Where the button would be. */
     & > .house-sign {
       transform: translateX(-54px);
     }
   }
-  .house-lines {
-    display: grid;
-    & > span {
-      grid-area: 1 / 1;
-      transition:
-        opacity 260ms ease-out,
-        visibility 0s;
-    }
-    .house-bar:not([data-far]) & > span:not(:last-child),
-    .house-bar[data-far] & > span + span {
-      visibility: hidden;
-      opacity: 0;
-      transition-delay: 0s, 260ms;
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
-    .house-back,
-    .house-bar > .house-sign,
-    .house-lines > span {
+    .house-back {
       transition: none !important;
     }
   }

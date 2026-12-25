@@ -49,5 +49,5 @@ export function ReaderHouse() {
     return <House things={NOTHING} today={localDay()} hint="Stories you keep go on a shelf here" />;
   }
   if (!loaded || loaded.key !== key) return <div className="house" />;
-  return <House things={loaded.things} today={localDay()} hint={loaded.failed ? "Your stories couldn't load. Try again soon." : undefined} />;
+  return <House things={loaded.things} today={localDay()} failed={loaded.failed ? "Your stories couldn't load. Try again soon." : undefined} />;
 }

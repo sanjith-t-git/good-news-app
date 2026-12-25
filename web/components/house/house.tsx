@@ -109,7 +109,8 @@ function JarLink() {
   );
 }
 
-export function House({ things, today, hint }: { things: Thing[]; today: string; hint?: string }) {
+/** `hint` takes the place of the count in a room, and `failed` is said in front of the tree too. */
+export function House({ things, today, hint, failed }: { things: Thing[]; today: string; hint?: string; failed?: string }) {
   const rooms = useMemo(() => roomsOf(things, today), [things, today]);
   const params = useSearchParams();
   // The address reaches the page through the router, which takes a moment. A move doesn't wait for it.
@@ -186,7 +187,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
 
   // The two views of the tree share one step of the phone's history. With a step for each, pinching
   // a few times left a pile of them, and the back button had to be tapped once for every one.
-  // The button and the sign move with the camera. The page itself only hears of it once that stands still.
+  // The button moves with the camera. The page itself only hears of it once that stands still.
   const bar = useRef<HTMLDivElement>(null);
   const climber = useRef<Climber>(null);
   const leaveFor = (closer: boolean) => bar.current?.toggleAttribute("data-far", !closer);
@@ -241,10 +242,7 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
   };
 
   const index = rooms.findIndex((r) => r.key === room);
-  const title = room ? monthName(room) : "Your treehouse";
-  // Outside there is a line for each of the two views, in the same place, so that one can turn into the other.
-  const far = hint ?? (wide ? "Click a month to open it" : "Tap a month to go in");
-  const lines = room ? [hint ?? tally(rooms[index].weeks.flat())] : wide ? [far, "Tap a month to go in"] : [far];
+  const line = failed ?? (room ? (hint ?? tally(rooms[index].weeks.flat())) : undefined);
 
   return (
     <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.moving || undefined} data-room={room ? "" : undefined}>
@@ -276,14 +274,6 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
       )}
 
       {look && room && wide && <RoomEdge hidden={shown.moving} />}
-      {room && wide && (
-        <div className="house-bar house-bar-tree">
-          <div className="house-sign">
-            <p className="text-[17px] leading-[1.2] font-semibold">Your treehouse</p>
-            <p className="text-[13px] leading-[1.25]">Click a month to open it</p>
-          </div>
-        </div>
-      )}
       <div ref={bar} className="house-bar" data-far={at ? undefined : ""}>
         <button
           type="button"
@@ -297,13 +287,10 @@ export function House({ things, today, hint }: { things: Thing[]; today: string;
         >
           <Icon name={room && wide ? "close" : "back"} weight={2.2} />
         </button>
-        <div className="house-sign" role="status">
-          <h1 className="text-[17px] leading-[1.2] font-semibold">{title}</h1>
-          <p className="house-lines text-[13px] leading-[1.25]">
-            {lines.map((line) => (
-              <span key={line}>{line}</span>
-            ))}
-          </p>
+        {/* The tree needs no sign. Only a screen reader is told where it is. */}
+        <div className={line ? "house-sign" : "sr-only"} role="status">
+          <h1 className="text-[17px] leading-[1.2] font-semibold">{room ? monthName(room) : "Your treehouse"}</h1>
+          {line && <p className="text-[13px] leading-[1.25]">{line}</p>}
         </div>
         {index >= 0 &&
           ([-1, 1] as const).map((d) => {
