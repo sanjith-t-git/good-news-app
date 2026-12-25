@@ -284,7 +284,7 @@ test("the lid opens and closes", async ({ page }) => {
   await expect.poll(turned).toBe(0);
 });
 
-test("a moment can be changed, and taken out only after asking", async ({ page }) => {
+test("a moment can be changed, and removed only after asking", async ({ page }) => {
   await withMoments(page, 2);
   await page.goto("/house/jar");
   const first = letters(page).first();
@@ -299,16 +299,49 @@ test("a moment can be changed, and taken out only after asking", async ({ page }
   await expect(sheet).toBeHidden();
   await expect(letter(page).getByText("Better words")).toBeVisible();
 
-  await letter(page).getByRole("button", { name: "Change" }).click();
-  await sheet.getByRole("button", { name: "Take it out for good", exact: true }).click();
+  // A double tap only asks, and leaving it at that keeps the letter.
+  const remove = letter(page).getByRole("button", { name: "Remove", exact: true });
+  const yes = letter(page).getByRole("button", { name: "Yes, remove it" });
+  await remove.dblclick();
+  await expect(remove).toBeVisible();
+  await remove.click();
+  await expect(yes).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(yes).toHaveCount(0);
+  await expect(letter(page).getByText("Better words")).toBeVisible();
   expect(await saved(page)).toHaveLength(2);
-  await sheet.getByRole("button", { name: "Yes, take it out for good" }).click();
+  await remove.click();
+  await yes.click();
   await expect(letter(page)).toHaveCount(0);
   await expect(page.getByText("1 good moment", { exact: true })).toBeVisible();
   expect(await saved(page)).toHaveLength(1);
   // Nothing is left in the way.
   await page.getByRole("button", { name: "Surprise me" }).click();
   await expect(letter(page)).toBeVisible();
+});
+
+test("the buttons under a letter fit on a small phone, and one that can't be removed stays", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await withMoments(page, 1);
+  await page.goto("/house/jar");
+  await page.getByRole("button", { name: "Surprise me" }).click();
+  const fits = () =>
+    letter(page)
+      .locator(".letter-foot button")
+      .evaluateAll((all) => all.every((b) => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= innerWidth && b.getBoundingClientRect().top === all[0].getBoundingClientRect().top));
+  await expect(letter(page).getByRole("button", { name: "Put it back" })).toBeVisible();
+  expect(await fits()).toBe(true);
+  await letter(page).getByRole("button", { name: "Remove", exact: true }).click();
+  expect(await fits()).toBe(true);
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new Error("full");
+    };
+  });
+  await letter(page).getByRole("button", { name: "Yes, remove it" }).click();
+  await expect(letter(page).getByRole("alert")).toContainText("still in your jar");
+  await expect(letter(page).getByText("Good thing number 0", { exact: false })).toBeVisible();
+  expect(await saved(page)).toHaveLength(1);
 });
 
 test("a full jar shows some, and a list has them all", async ({ page }) => {

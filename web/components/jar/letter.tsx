@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { lookOf } from "@/lib/envelopes";
 import { longDay, type Moment } from "@/lib/moments";
 import { play } from "@/lib/sound";
@@ -14,6 +14,7 @@ import { calm, type Spot } from "./pile";
 const STAGE = { width: 390, height: 596 };
 const TAP_MS = 600;
 const LONGEST_MS = 1800;
+const FADE_MS = 220;
 /** The middle of the envelope once it has arrived. */
 const HERE = { x: 195, y: 441 };
 
@@ -53,6 +54,7 @@ export function Letter({
   onLeaving,
   onGone,
   onChange,
+  onRemove,
 }: {
   moment: Moment;
   from: Spot;
@@ -62,12 +64,16 @@ export function Letter({
   onLeaving: () => void;
   onGone: () => void;
   onChange: () => void;
+  /** Removes it for good. False if that could not be saved. */
+  onRemove: () => boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const state = useRef<"open" | "leaving" | "gone">("open");
   const since = useRef(0);
+  const [asking, setAsking] = useState(false);
+  const [failed, setFailed] = useState(false);
   const look = lookOf(moment.look);
 
   /** Moves every drawing that has this name. Both halves of the envelope share one. */
@@ -198,6 +204,29 @@ export function Letter({
     setTimeout(gone, LONGEST_MS); // a browser that is too busy to finish it doesn't keep the letter open
   };
 
+  const ask = (on: boolean) => {
+    play("tick");
+    setFailed(false);
+    setAsking(on);
+  };
+
+  /** It fades away, and is only gone once that is saved. */
+  const remove = () => {
+    if (state.current !== "open") return;
+    state.current = "leaving";
+    const done = () => {
+      if (onRemove()) return;
+      still();
+      state.current = "open";
+      setAsking(false);
+      setFailed(true);
+    };
+    if (calm()) return done();
+    still();
+    for (const part of ["page", "shade", "foot"]) go(part, [{ opacity: 1 }, { opacity: 0 }], { fill: "both", duration: FADE_MS });
+    setTimeout(done, FADE_MS);
+  };
+
   /** A tap beside the page. The tap that took the letter out ends as a click here, on some phones. */
   const beside = () => {
     if (performance.now() - since.current > TAP_MS) putBack();
@@ -212,7 +241,8 @@ export function Letter({
       onCancel={(e) => {
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        putBack();
+        if (asking) ask(false);
+        else putBack();
       }}
       onClose={(e) => {
         if (e.target === e.currentTarget) gone();
@@ -271,12 +301,34 @@ export function Letter({
         </div>
       </div>
       <div data-part="foot" className="letter-foot">
-        <button type="button" onClick={onChange} className="jar-button bg-[#fffaf0]">
-          Change
-        </button>
-        <button type="button" autoFocus onClick={putBack} className="jar-button flex-1 bg-[#f2be3a]">
-          Put it back
-        </button>
+        {failed && (
+          <p role="alert" className="w-full text-center text-[15px] leading-[1.45] font-semibold text-white">
+            This browser couldn&apos;t remove it. The letter is still in your jar.
+          </p>
+        )}
+        {asking ? (
+          // Staying is where the first button was, so that a double tap doesn't remove anything.
+          <div role="group" aria-label="Remove this letter for good?" className="contents">
+            <button key="keep" type="button" autoFocus onClick={() => ask(false)} className="jar-button flex-1 bg-[#f2be3a]">
+              Keep it
+            </button>
+            <button key="yes" type="button" onClick={remove} className="jar-button bg-[#fffaf0]">
+              Yes, remove it
+            </button>
+          </div>
+        ) : (
+          <>
+            <button key="change" type="button" onClick={onChange} className="jar-button bg-[#fffaf0]">
+              Change
+            </button>
+            <button key="remove" type="button" onClick={() => ask(true)} className="jar-button bg-[#fffaf0]">
+              Remove
+            </button>
+            <button key="back" type="button" autoFocus onClick={putBack} className="jar-button flex-1 bg-[#f2be3a]">
+              Put it back
+            </button>
+          </>
+        )}
       </div>
     </dialog>
   );

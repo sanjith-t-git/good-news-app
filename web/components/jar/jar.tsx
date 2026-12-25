@@ -279,6 +279,12 @@ export function Jar() {
           onLeaving={() => letThrough(720, 700)}
           onGone={() => gone(out.id)}
           onChange={() => write(out.id)}
+          onRemove={() => {
+            if (!removeMoment(out.id)) return false;
+            play("unfollow");
+            setOut(null);
+            return true;
+          }}
         />
       )}
       <Write
@@ -300,12 +306,6 @@ export function Jar() {
           }
           closeSheet(sheet.current);
           return true;
-        }}
-        onRemove={() => {
-          if (!writing.id || !removeMoment(writing.id)) return;
-          play("unfollow");
-          setOut(null);
-          closeSheet(sheet.current);
         }}
       />
       <Sheet sheet={list} id="all-moments" title="All your good moments">

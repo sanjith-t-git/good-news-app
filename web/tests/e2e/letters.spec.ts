@@ -60,9 +60,10 @@ test("letters move into the account, and new, changed and removed ones reach ano
   await expect.poll(() => texts(page)).toEqual(["Waffles with Ana"]);
 
   // One taken out here is gone there, and doesn't come back.
-  const again = await open(page);
-  await again.getByRole("button", { name: "Take it out for good", exact: true }).click();
-  await again.getByRole("button", { name: "Yes, take it out for good" }).click();
+  await page.getByRole("button", { name: "Surprise me" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("button", { name: "Yes, remove it" }).click();
+  await expect.poll(() => texts(page)).toEqual([]);
   await write(page, "Snow");
   await expect.poll(() => unsent(page)).toBe(0);
   await second.reload();

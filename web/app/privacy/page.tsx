@@ -41,7 +41,7 @@ export default function Privacy() {
             device.
           </p>
           <p>
-            When you take a letter out for good, its words are erased from our database, and only a mark that it is
+            When you remove a letter for good, its words are erased from our database, and only a mark that it is
             gone stays, for your other devices. Locked backup copies of it are gone within 30 days.
           </p>
         </Part>

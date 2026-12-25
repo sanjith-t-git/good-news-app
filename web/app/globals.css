@@ -1683,9 +1683,15 @@
     width: 100%;
     max-width: 460px;
     flex: none;
+    flex-wrap: wrap;
     gap: 10px;
     padding: 12px 16px max(20px, env(safe-area-inset-bottom));
     margin: 0 auto;
+  }
+  /* Three buttons side by side, also on a small phone. */
+  .letter-foot .jar-button {
+    padding: 0 clamp(8px, 3.4vw, 18px);
+    font-size: clamp(14px, 4.2vw, 16px);
   }
   .letter[open] {
     display: flex;
