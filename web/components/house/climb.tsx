@@ -48,7 +48,7 @@ const SCROLLS = "absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-c
 
 /** The tree on a phone: one view that starts at the foot of the tree and scrolls up. There is no zoom.
  * Two drawings of this size, and changing between them, were more than a phone could draw in time. */
-export function Trunk(p: { rooms: Room[]; look: TimeOfDay; room: string | null; onEnter: Enter }) {
+export function Trunk(p: { rooms: Room[]; grows: boolean; look: TimeOfDay; room: string | null; onEnter: Enter }) {
   const scroller = useAlong(p.room);
   const onEnter = useEnter(p.onEnter);
   useLayoutEffect(() => {
@@ -65,7 +65,7 @@ export function Trunk(p: { rooms: Room[]; look: TimeOfDay; room: string | null; 
         }}
         className={SCROLLS}
       >
-        <Tree rooms={p.rooms} look={p.look} near onEnter={onEnter} />
+        <Tree rooms={p.rooms} grows={p.grows} look={p.look} near onEnter={onEnter} />
       </div>
     </div>
   );
@@ -75,6 +75,8 @@ export function Trunk(p: { rooms: Room[]; look: TimeOfDay; room: string | null; 
  * is while the reader is in a room, which lies on top. */
 export function Climb({ ref, ...p }: {
   rooms: Room[];
+  /** This year's tree, which gets more rooms. */
+  grows: boolean;
   look: TimeOfDay;
   closer: boolean;
   /** The month whose room lies on top of the tree. */
@@ -85,7 +87,7 @@ export function Climb({ ref, ...p }: {
   ref: Ref<Climber>;
   onEnter: Enter;
 }) {
-  const { rooms, look, closer, room } = p;
+  const { rooms, grows, look, closer, room } = p;
   const box = useRef<HTMLDivElement>(null);
   const scroller = useAlong(room);
   const zoom = useRef<Zoom | null>(null);
@@ -132,13 +134,13 @@ export function Climb({ ref, ...p }: {
     const own = told.current === closer;
     told.current = null;
     if (own) return;
-    if (new URLSearchParams(location.search).has("in") === closer) zoom.current?.go(closer ? 1 : 0, { calm: calm() });
+    if (/tree|-\d\d$/.test(new URLSearchParams(location.search).get("in") ?? "") === closer) zoom.current?.go(closer ? 1 : 0, { calm: calm() });
   }, [closer]);
 
   return (
     <div ref={box} data-sound className="climb">
       <div inert={inside} className="absolute inset-0">
-        <Tree rooms={rooms} look={look} onEnter={onEnter} />
+        <Tree rooms={rooms} grows={grows} look={look} onEnter={onEnter} />
       </div>
       <div
         ref={scroller}
@@ -149,7 +151,7 @@ export function Climb({ ref, ...p }: {
         }}
         className={SCROLLS}
       >
-        <Tree rooms={rooms} look={look} near onEnter={onEnter} />
+        <Tree rooms={rooms} grows={grows} look={look} near onEnter={onEnter} />
       </div>
     </div>
   );

@@ -40,6 +40,15 @@ export function roomsOf(things: Thing[], today: string, since = today): Room[] {
   return rooms;
 }
 
+export const yearOf = (key: string) => key.slice(0, 4);
+
+/** A tree has the months of one year. The latest one still grows, and those before it are the archive. */
+export function treesOf(rooms: Room[]) {
+  const trees = new Map<string, Room[]>();
+  for (const r of rooms) trees.set(yearOf(r.key), [...(trees.get(yearOf(r.key)) ?? []), r]);
+  return trees;
+}
+
 const format = (key: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en", { ...options, timeZone: "UTC" }).format(new Date(`${key}-01T00:00:00Z`));
 export const monthName = (key: string) => format(key, { month: "long" });

@@ -292,6 +292,42 @@ test("a completed story can be kept, and then stands in this month's room", asyn
   await expect(page.getByRole("dialog").getByRole("link", { name: "Read the story" })).toHaveAttribute("href", "/story/124");
 });
 
+test("a new year starts a new tree, and the ones before it stay in the archive", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2028, 1, 3, 12));
+  await page.addInitScript(() => {
+    localStorage.setItem("goody.kept", JSON.stringify([{ id: 1, day: "2028-02-02" }, { id: 124, day: "2027-03-09" }, { id: 2, day: "2026-12-24" }]));
+  });
+  await page.goto("/house");
+  const title = (name: string) => expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+  const houses = page.locator(".climb > :not([inert]) [data-room]");
+  await title("2028");
+  await expect(houses).toHaveCount(2);
+  await expect(page.getByText("March comes next").first()).toBeAttached();
+  await expect(page.getByRole("button", { name: "Next year" })).toBeDisabled();
+  await page.getByRole("button", { name: "Year before" }).click();
+  await title("2027");
+  await expect(houses).toHaveCount(12);
+  await expect(page.getByText("comes next")).toHaveCount(0);
+  await expect(page.getByText("1 kept", { exact: true })).toBeVisible();
+
+  // A room of the archive leads back out to its own tree.
+  await month(page, /^March: 1 kept/).click();
+  await title("March 2027");
+  await page.getByRole("button", { name: "Back to the tree" }).click();
+  await title("2027");
+  await page.getByRole("button", { name: "Year before" }).click();
+  await title("2026");
+  await expect(houses).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Year before" })).toBeDisabled();
+  await page.goBack();
+  await title("2027");
+  await page.goto("/house?in=2026-12");
+  await title("December 2026");
+  await page.getByRole("button", { name: "Back to the tree" }).click();
+  await title("2026");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
 test.describe("taking a kept story out", () => {
   const today = () => {
     const d = new Date();

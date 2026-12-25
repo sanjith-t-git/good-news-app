@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useAcorns } from "@/lib/acorns";
-import { monthName, roomsOf, tally, timeOfDay, type Thing, type TimeOfDay } from "@/lib/house";
+import { monthName, roomsOf, tally, timeOfDay, treesOf, yearOf, type Thing, type TimeOfDay } from "@/lib/house";
 import { useWide } from "@/lib/layout";
 import { play } from "@/lib/sound";
 import { markListSeen } from "@/lib/visit";
@@ -20,7 +20,7 @@ import { SideLink } from "./side-link";
 import { pictureOf } from "./thing";
 
 // Where the reader is, kept in the address: "" is in front of the whole tree, "tree" is close up, and
-// 2027-06 is that month's room. So the phone's own back button walks out of the house, and coming
+// 2027-06 is that month's room. The tree of an earlier year is at 2026, and close up at 2026-tree. So the phone's own back button walks out of the house, and coming
 // back from a story ends in the same room.
 const TREE = "tree";
 const addressOf = (at: string) => (at ? `/house?in=${at}` : "/house");
@@ -68,7 +68,7 @@ export function House({ things, today, since, hint, failed, onRemove }: {
   failed?: string;
   onRemove?: (story: number) => void;
 }) {
-  const rooms = useMemo(() => roomsOf(things, today, since), [things, today, since]);
+  const trees = useMemo(() => treesOf(roomsOf(things, today, since)), [things, today, since]);
   const params = useSearchParams();
   // The address reaches the page through the router, which takes a moment. A move doesn't wait for it.
   const [ahead, setAhead] = useState<string | null>(null);
@@ -81,14 +81,20 @@ export function House({ things, today, since, hint, failed, onRemove }: {
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);
+  const years = [...trees.keys()];
+  const latest = years.at(-1)!;
+  const year = years.find((y) => y === yearOf(asked)) ?? latest;
+  const rooms = trees.get(year)!;
+  const whole = year === latest ? "" : year;
+  const near = year === latest ? TREE : `${year}-${TREE}`;
   const room = rooms.some((r) => r.key === asked) ? asked : null;
   // On a wide screen a room opens at the side, and the tree beside it can still be used. Only there does
   // the tree have a second, closer view.
   const wide = useWide() ?? false;
-  const at = room ?? (wide && asked === TREE ? TREE : "");
+  const at = room ?? (wide && asked === near ? near : whole);
   // Which of the two views of the tree is behind the room, and is there again on the way out.
-  const [closer, setCloser] = useState(at !== "");
-  if (!room && closer !== (at === TREE)) setCloser(at === TREE);
+  const [closer, setCloser] = useState(at !== whole);
+  if (!room && closer !== (at === near)) setCloser(at === near);
 
   const acorns = useAcorns();
   const [step, setStep] = useState<Step | null>(null);
@@ -149,8 +155,17 @@ export function House({ things, today, since, hint, failed, onRemove }: {
   const climber = useRef<Climber>(null);
   const leaveFor = (closer: boolean) => bar.current?.toggleAttribute("data-far", !closer);
   const zoomTo = (closer: boolean) => {
-    const address = addressOf(closer ? TREE : "");
+    const address = addressOf(closer ? near : whole);
     if (location.pathname + location.search !== address) history.replaceState(null, "", address);
+  };
+
+  const visit = (to: string) => {
+    play("tick");
+    forgetSpot(); // another tree starts at its foot
+    const there = to === latest ? "" : to;
+    setStep(null);
+    setAhead(there);
+    history.pushState(null, "", addressOf(there));
   };
 
   // The door swings open first, and the room comes out of it. Only the door moves, never the tree.
@@ -218,16 +233,20 @@ export function House({ things, today, since, hint, failed, onRemove }: {
   };
 
   const index = rooms.findIndex((r) => r.key === room);
-  const line = failed ?? (room ? (hint ?? tally(rooms[index].weeks.flat())) : undefined);
+  // With one tree there is nothing to choose from, and no sign.
+  const several = !room && years.length > 1;
+  const count = several ? rooms.flatMap((r) => r.weeks.flat()) : room ? rooms[index].weeks.flat() : null;
+  const line = failed ?? (count ? ((room && year === latest && hint) || tally(count)) : undefined);
+  const title = room ? monthName(room) + (year === latest ? "" : ` ${year}`) : several ? year : "Your treehouse";
 
   return (
     <div ref={house} className="house" data-look={look ?? undefined} data-moving={shown.moving || undefined} data-room={room ? "" : undefined}>
       {look && (
         <div inert={room !== null && !wide && !shown.moving} className="place place-tree" data-behind={(room !== null && !shown.moving && !wide) || undefined}>
           {wide ? (
-            <Climb rooms={rooms} look={look} closer={closer} room={room} ref={climber} onLeave={leaveFor} onZoom={zoomTo} onEnter={(key, el) => void enter(key, el)} />
+            <Climb key={year} grows={year === latest} rooms={rooms} look={look} closer={closer} room={room} ref={climber} onLeave={leaveFor} onZoom={zoomTo} onEnter={(key, el) => void enter(key, el)} />
           ) : (
-            <Trunk rooms={rooms} look={look} room={room} onEnter={(key, el) => void enter(key, el)} />
+            <Trunk key={year} grows={year === latest} rooms={rooms} look={look} room={room} onEnter={(key, el) => void enter(key, el)} />
           )}
         </div>
       )}
@@ -250,36 +269,37 @@ export function House({ things, today, since, hint, failed, onRemove }: {
       )}
 
       {look && room && wide && <RoomEdge hidden={shown.moving} />}
-      <div ref={bar} className="house-bar" data-far={at ? undefined : ""}>
+      <div ref={bar} className="house-bar" data-far={at === whole ? "" : undefined}>
         <button
           type="button"
           aria-label={room ? (wide ? "Close this month" : "Back to the tree") : "See the whole tree"}
           className={`${ROUND} house-back`}
           onClick={() => {
             play("tick");
-            if (room) move(closer && wide ? TREE : "", "out");
+            if (room) move(closer && wide ? near : whole, "out");
             else climber.current?.away();
           }}
         >
           <Icon name={room && wide ? "close" : "back"} weight={2.2} />
         </button>
         {/* The tree needs no sign. Only a screen reader is told where it is. */}
-        <div className={line ? "house-sign" : "sr-only"} role="status">
-          <h1 className="text-[17px] leading-[1.2] font-semibold">{room ? monthName(room) : "Your treehouse"}</h1>
+        <div className={line ? `house-sign ${several ? "mr-0!" : ""}` : "sr-only"} role="status">
+          <h1 className="text-[17px] leading-[1.2] font-semibold">{title}</h1>
           {line && <p className="text-[13px] leading-[1.25]">{line}</p>}
         </div>
-        {index >= 0 &&
+        {(index >= 0 || several) &&
           ([-1, 1] as const).map((d) => {
-            const to = rooms[index + d]?.key;
+            const to = room ? rooms[index + d]?.key : years[years.indexOf(year) + d];
             return (
               <button
                 key={d}
                 type="button"
                 disabled={!to}
-                aria-label={d < 0 ? "Month before" : "Next month"}
+                aria-label={room ? (d < 0 ? "Month before" : "Next month") : d < 0 ? "Year before" : "Next year"}
                 className={ROUND}
                 onClick={() => {
                   if (!to) return;
+                  if (!room) return visit(to);
                   play("tick");
                   move(to, d < 0 ? "before" : "next");
                 }}

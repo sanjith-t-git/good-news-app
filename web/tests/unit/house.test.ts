@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { dayName, nextMonth, roomsOf, shapeOf, shelfName, tally, timeOfDay, weekOf, type Thing } from "@/lib/house";
+import { dayName, nextMonth, roomsOf, shapeOf, shelfName, tally, timeOfDay, treesOf, weekOf, type Thing } from "@/lib/house";
 import { PICTURES } from "@/lib/present";
 
 const thing = (story: number, day: string, kind: Thing["kind"] = "keepsake"): Thing => ({
@@ -21,6 +21,11 @@ describe("rooms", () => {
     const rooms = roomsOf([thing(1, "2026-11-30"), thing(2, "2027-02-01")], "2027-02-10");
     expect(rooms.map((r) => r.key)).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
     expect(rooms.map((r) => r.weeks.flat().length)).toEqual([1, 0, 0, 1]);
+  });
+  it("has a tree for every year, the earlier ones first", () => {
+    const trees = treesOf(roomsOf([thing(1, "2026-11-30")], "2028-01-01"));
+    expect([...trees].map(([year, rooms]) => [year, rooms.length])).toEqual([["2026", 2], ["2027", 12], ["2028", 1]]);
+    expect(treesOf(roomsOf([], "2027-06-27")).size).toBe(1);
   });
   it("puts each day on its shelf, earliest first", () => {
     const [room] = roomsOf([thing(1, "2027-06-14"), thing(2, "2027-06-08"), thing(3, "2027-06-30")], "2027-06-30");

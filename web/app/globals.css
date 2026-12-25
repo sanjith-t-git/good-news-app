@@ -1342,7 +1342,7 @@
       transition-delay: 0s, 0s, 420ms;
     }
     /* Where the button would be. */
-    & > .house-sign {
+    & > :not(.house-back) {
       transform: translateX(-54px);
     }
   }

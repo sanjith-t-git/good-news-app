@@ -7,7 +7,7 @@ import { heightOf, place, type View } from "./parts";
 
 type Enter = (key: string, from: Element) => void;
 
-function Houses({ rooms, ground, onEnter }: View & { onEnter: Enter }) {
+function Houses({ rooms, ground, grows, onEnter }: View & { grows: boolean; onEnter: Enter }) {
   const [nextX, nextY] = place(rooms.length, ground);
   return (
     <>
@@ -40,24 +40,29 @@ function Houses({ rooms, ground, onEnter }: View & { onEnter: Enter }) {
           </g>
         );
       })}
-      <Paper d={`M${nextX - 74} ${nextY}h148v12h-148z`} fill="var(--wood)" />
-      <path
-        d={`M${nextX - 56} ${nextY}v-58M${nextX + 56} ${nextY}v-44M${nextX - 60} ${nextY - 30}h70`}
-        stroke="var(--wood-lit)"
-        strokeWidth={7}
-      />
-      <Board x={nextX - 76} y={nextY + 16} w={152} h={26} fill={SIGN} r={5} />
-      <text x={nextX} y={nextY + 34} fontSize={13} fontWeight={600} textAnchor="middle" fill="#13241b">
-        {monthName(nextMonth(rooms.at(-1)!.key))} comes next
-      </text>
+      {grows && (
+        <>
+          <Paper d={`M${nextX - 74} ${nextY}h148v12h-148z`} fill="var(--wood)" />
+          <path
+            d={`M${nextX - 56} ${nextY}v-58M${nextX + 56} ${nextY}v-44M${nextX - 60} ${nextY - 30}h70`}
+            stroke="var(--wood-lit)"
+            strokeWidth={7}
+          />
+          <Board x={nextX - 76} y={nextY + 16} w={152} h={26} fill={SIGN} r={5} />
+          <text x={nextX} y={nextY + 34} fontSize={13} fontWeight={600} textAnchor="middle" fill="#13241b">
+            {monthName(nextMonth(rooms.at(-1)!.key))} comes next
+          </text>
+        </>
+      )}
     </>
   );
 }
 
 /** The tree as one drawing. The far one fits on the screen as a whole. The near one is as wide as the
  * screen and much taller. In both, a tap on a month's house goes in.
+ * Only a tree that still `grows` has a place for the next month.
  * It is more than a thousand shapes, so it is only gone through again when something in it changes. */
-export const Tree = memo(function Tree({ rooms, look, near = false, onEnter }: { rooms: Room[]; look: TimeOfDay; near?: boolean; onEnter: Enter }) {
+export const Tree = memo(function Tree({ rooms, grows, look, near = false, onEnter }: { rooms: Room[]; grows: boolean; look: TimeOfDay; near?: boolean; onEnter: Enter }) {
   const { Sky: InSky, SkyLive, Back, Front, Live } = LOOKS[look];
   const height = heightOf(rooms.length);
   const view = { rooms, height, ground: height - 210 };
@@ -74,7 +79,7 @@ export const Tree = memo(function Tree({ rooms, look, near = false, onEnter }: {
         </div>
         <svg viewBox={box} role="group" aria-label="Rooms by month">
           <Back {...view} />
-          <Houses {...view} onEnter={onEnter} />
+          <Houses {...view} grows={grows} onEnter={onEnter} />
           <Front {...view} />
         </svg>
         <div aria-hidden="true" className="tree-live">

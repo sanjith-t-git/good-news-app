@@ -13,11 +13,17 @@ const NOTHING: Thing[] = [];
 /** The stories a reader kept, as keepsakes on the day they were kept. Kept stories the site no
  * longer has are left out. */
 async function thingsOf(keeps: Kept[]): Promise<Thing[]> {
-  const ids = keeps.slice(0, 200).map((k) => k.id);
-  const res = await fetch(`/api/stories?ids=${ids.join(",")}`);
-  if (!res.ok) throw new Error(`Stories answered ${res.status}`);
-  const { cards } = (await res.json()) as { cards: Card[] };
-  const byId = new Map(cards.map((c) => [c.id, c]));
+  const ids = keeps.map((k) => k.id);
+  // The site answers for 200 at a time, and the years before this one count too.
+  const parts = Array.from({ length: Math.ceil(ids.length / 200) }, (_, i) => ids.slice(i * 200, (i + 1) * 200));
+  const answers = await Promise.all(
+    parts.map(async (part) => {
+      const res = await fetch(`/api/stories?ids=${part.join(",")}`);
+      if (!res.ok) throw new Error(`Stories answered ${res.status}`);
+      return ((await res.json()) as { cards: Card[] }).cards;
+    }),
+  );
+  const byId = new Map(answers.flat().map((c) => [c.id, c]));
   return keeps.flatMap((k) => {
     const c = byId.get(k.id);
     return c
