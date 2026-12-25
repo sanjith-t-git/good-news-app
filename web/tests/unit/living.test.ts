@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MOVES } from "@/lib/living";
 import { ANIMALS } from "@/lib/moves/animals";
+import { FRIENDS } from "@/lib/moves/friends";
 import { NATURE } from "@/lib/moves/nature";
 import { PLACES } from "@/lib/moves/places";
 import { TABLE } from "@/lib/moves/table";
@@ -50,7 +51,7 @@ function partsAsked(): Record<string, string[]> {
     snowglobe: ["globe", "flakes", "base"],
     cat: ["ears", "collar", "tail", "yarn", "ball"],
   };
-  for (const [name, moves] of Object.entries({ ...ANIMALS, ...VEHICLES, ...NATURE, ...TABLE, ...PLACES, ...THINGS })) {
+  for (const [name, moves] of Object.entries({ ...ANIMALS, ...FRIENDS, ...VEHICLES, ...NATURE, ...TABLE, ...PLACES, ...THINGS })) {
     const words = [...`${moves.quiet} ${moves.tap}`.matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
     asked[name] = [...new Set(words)].filter((w) => !NOT_PARTS.includes(w));
   }

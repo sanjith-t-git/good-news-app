@@ -15,6 +15,47 @@ const teddyWave = (bear: Element, delay = 0) => {
 };
 
 export const THINGS: Theme = {
+  /** The heart on the box beats, and the pads move on their cables. */
+  defibrillator: {
+    sound: "thump",
+    quiet: (svg) => [
+      ...find(svg, "heart").map((h) => idle(h, [{ transform: "scale(1)" }, { transform: "scale(1.04)" }], 900)),
+      ...find(svg, "line").map((l) => idle(l, [{ opacity: 1 }, { opacity: 0.55 }], 900)),
+    ],
+    tap: (svg) => [
+      ...find(svg, "heart").map((h) => beat(h, 2400, 3)),
+      ...find(svg, "pad").map((p, i) => turns(p, 2400, i ? [-6, 4, -6, 4] : [6, -4, 6, -4], i ? at(272, 110) : at(88, 110))),
+    ],
+  },
+
+  /** The paper angels swing on the tree, and the star turns. */
+  angeltree: {
+    sound: "twinkle",
+    quiet: (svg) => [
+      ...find(svg, "tag").map((t, i) => sway(t, 7, 1900 + i * 210, "50% 0%")),
+      ...find(svg, "star").map((s) => idle(s, [{ transform: "scale(1)" }, { transform: "scale(1.07)" }], 1500)),
+    ],
+    tap: (svg) => [
+      ...find(svg, "tag").map((t, i) => turns(t, 1900, [18, -15, 12, -8, 4], "50% 0%", i * 90)),
+      ...find(svg, "star").map((s) => turns(s, 1700, [-14, 14, -8], "50% 55%")),
+      ...find(svg, "gift").map((g, i) => hop(g, 8, "50% 100%", 300 + i * 260)),
+    ],
+  },
+
+  /** The tower of blocks wobbles and holds. */
+  blocks: {
+    sound: "pat",
+    quiet: (svg) => [
+      ...find(svg, "ball").map((b) => sway(b, 12, 2300, "50% 50%")),
+      ...find(svg, "car").map((c) => idle(c, [{ transform: "translateX(-2px)" }, { transform: "translateX(3px)" }], 2700)),
+    ],
+    tap: (svg) => [
+      ...find(svg, "block").map((b, i) => (i < 3 ? hop(b, 0, "50% 100%", i * 70) : toss(b, i < 5 ? 5 : 13, i < 5 ? 180 : 230, i % 2 ? 3 : -4))),
+      ...find(svg, "roof").map((r) => toss(r, 14, 270, 9)),
+      ...find(svg, "ball").map((b) => hop(b, 18, "50% 100%", 420)),
+    ],
+  },
+
   /** A page of the open book turns, and another. */
   books: {
     sound: "page",

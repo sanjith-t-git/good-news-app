@@ -90,13 +90,15 @@ export const PICTURES = [
   "smallpets", "teddies", "mountains", "sunflowers", "sapling", "reef", "rainbow", "rocket", "planet",
   "flasks", "robot", "palette", "drums", "market", "quilt", "park", "lantern",
   "seahorse", "horse", "horsefield", "otter", "wildflower", "fossil", "galaxy", "battery", "ambulance", "helicopter",
-  "policecar", "car", "home",
+  "policecar", "car", "home", "santa", "reindeer", "dogwalk", "puppies", "kitten", "firefighter", "nurse", "officer",
+  "hospitalbed", "defibrillator", "angeltree", "blocks", "petwindow", "petbowl",
 ] as const;
 export type Picture = (typeof PICTURES)[number];
 
-const TOYS: Picture[] = ["toybox", "train", "teddy", "rockinghorse", "wagon", "teddies"];
+const TOYS: Picture[] = ["toybox", "train", "teddy", "rockinghorse", "wagon", "teddies", "blocks"];
 const CHRISTMAS: Picture[] = [
   "gifts", "stockings", "snowman", "ornaments", "sleigh", "wreath", "snowglobe", "cocoa", "lights", "mittens",
+  "santa", "reindeer",
 ];
 const FOOD: Picture[] = ["basket", "cans", "soup", "bread", "crate", "table", "van"];
 const GIVING: Picture[] = ["jar", "piggybank", "sprout", "letter", "ribbon"];
@@ -123,9 +125,10 @@ const SUBJECTS: [RegExp, Picture[]][] = [
   [/\b(swans?|geese|goose|ducks?|ducklings?)\b/i, ["swan"]],
   [/\b(bees?|butterfl(y|ies)|pollinators?|insects?)\b/i, ["bee"]],
   [/\b(cal(f|ves)|cows?|cattle|farm animals?)\b/i, ["calf"]],
-  [/\b(cats?|kittens?)\b/i, ["cat"]],
+  [/\b(cats?|kittens?)\b/i, ["cat", "kitten"]],
   [/\b(rabbits?|bunn(y|ies)|hares?)\b/i, ["rabbit"]],
-  [/\b(dogs?|pupp(y|ies)|canine)\b/i, ["dog"]],
+  [/\b(pupp(y|ies))\b/i, ["puppies"]],
+  [/\b(dogs?|canine|beagles?|labradors?)\b/i, ["dog", "dogwalk"]],
   [/\b(birds?|eagles?|owls?|penguins?|curlews?|cranes? chicks?)\b/i, ["bird"]],
   [/\b(motorcycles?|motorbikes?|bikers?)\b/i, ["motorbike"]],
   [/\b(bicycles?|bikes?|cyclists?)\b/i, ["bicycle"]],
@@ -134,22 +137,26 @@ const SUBJECTS: [RegExp, Picture[]][] = [
   [/\b(dentures?|dental|dentists?|teeth)\b/i, ["tooth"]],
   [/\b(playgrounds?)\b/i, ["playground"]],
   [/\b(coats?|jackets?|warm clothes|winter clothing)\b/i, ["coat", "mittens"]],
-  [/\b(firefighters?|fire (departments?|crews?|brigades?|stations?|trucks?|engines?)|house fires?)\b/i, ["firetruck", "helmet"]],
+  [/\b(firefighters?|fire (departments?|crews?|brigades?|stations?|trucks?|engines?)|house fires?)\b/i, ["firetruck", "helmet", "firefighter"]],
   [/\b(shop with a (cop|hero)|holidays? with (a )?hero(es)?)\b/i, ["policecar", "wagon", "toybox"]],
-  [/\b(ambulances?|paramedics?|emts?|ems|cpr|aeds?|defibrillators?|overdose|choking|sav(es?|ed|ing) .{0,24}\b(life|lives))\b/i, ["ambulance", "heart"]],
-  [/\b(police|cops?|sheriff\w*|state troopers?)\b/i, ["policecar"]],
+  [/\b(cpr|aeds?|defibrillators?)\b/i, ["defibrillator", "heart"]],
+  [/\b(ambulances?|paramedics?|emts?|ems|overdose|choking|sav(es?|ed|ing) .{0,24}\b(life|lives))\b/i, ["ambulance", "heart"]],
+  [/\b(police|cops?|sheriff\w*|state troopers?)\b/i, ["policecar", "officer"]],
   [/\b(coast ?guard|lifeboats?|lifeguards?|water rescue|rnli|at sea)\b/i, ["lifebuoy", "lighthouse", "boat"]],
   [/\b(mountain rescue|hikers?|climbers?|(hiking|forest|mountain) trails?)\b/i, ["mountains", "helicopter"]],
   [/\b(teddy|stuffed animals?|christmas bears?)\b/i, ["teddy", "teddies"]],
+  [/\b(angel trees?)\b/i, ["angeltree"]],
   [/\b(toys?)\b/i, TOYS],
   [/\b(kettles?)\b/i, ["kettle"]],
-  [/\b(pets?|humane society|spca|animal (shelter|rescue|welfare)s?|empty the shelters|wags and whiskers)\b/i, ["pets", "smallpets"]],
+  [/\b(reindeers?)\b/i, ["reindeer"]],
+  [/\b(pets?(?! scans?)|humane society|spca|(shelter|adoptable) animals?|animal (shelter|rescue|welfare|cent(er|re)|services)s?|empty the shelters|wags and whiskers)\b/i, ["pets", "smallpets", "petwindow", "petbowl"]],
   [/\b(wildlife|wild animals?|zoos?|endangered species)\b/i, ["woodland"]],
   [/\b(animals?|farm(s|ers?|ing)?|livestock|sheep|goats?|pigs?|hens?|chickens?)\b/i, ["farm"]],
   [/\b(food ?(banks?|pantr(y|ies)|drives?|items|insecurity|rescue|partners|donations?)|pantry|meals?|hunger|groceries)\b/i, FOOD],
   [/\b(foster (care|famil(y|ies)|parents?|child(ren)?|kids?)|care leavers?)\b/i, ["home"]],
   [/\b((gets?|given|gifted|receives?|wins?|donat(es?|ed)) (an? |her |his |their )?(new |used |free )*(cars?|vehicles?)|new car|car giveaway)\b/i, ["car"]],
-  [/\b(christmas|santa|xmas|yuletide|north pole|polar express|reindeers?|festive|angel tree|winterfest|holiday (gifts?|drive|season|train|giving|spirit|cheer))\b/i, CHRISTMAS],
+  [/\b(santa)\b/i, ["santa", "sleigh"]],
+  [/\b(christmas|xmas|yuletide|north pole|polar express|festive|winterfest|holiday (gifts?|drive|season|train|giving|spirit|cheer))\b/i, CHRISTMAS],
   [/\b(salvation army)\b/i, ["kettle", "soup", "jar"]],
   [/\b(gifts? (to|for)|\d gifts|presents)\b/i, ["wagon", "balloons", "letter"]],
   [/\b(plant(s|ing|ed)? trees|tree planting|saplings?|reforest\w*)\b/i, ["sapling"]],
@@ -158,7 +165,8 @@ const SUBJECTS: [RegExp, Picture[]][] = [
   [/\b(concert|orchestra|band|music(al|ians?)?|choir|guitar|drum(s|mers?)?)\b/i, ["guitar", "drums"]],
   [/\b(paint(ers?|ings?)|artists?|artworks?|murals?|art (show|class|exhibit)\w*)\b/i, ["palette"]],
   [/\b(solar|wind (farm|power|turbines?)|renewable|clean energy)\b/i, ["turbines"]],
-  [/\b(hospitals?|nicu|hospice|medical cent(er|re)s?)\b/i, ["hospital", "flowers"]],
+  [/\b(hospitals?|nicu|hospice|medical cent(er|re)s?|(sick|ill) (kids|children)|pa?ediatric (care|patients?|wards?))\b/i, ["hospital", "flowers", "hospitalbed", "nurse"]],
+  [/\b(nurses?|midwi(fe|ves))\b/i, ["nurse"]],
   [/\b(transplants?|organ (donat\w*|donors?)|kidneys?|blood (drives?|donat\w*|donors?))\b/i, ["heart", "ribbon"]],
   [/\b(clinics?)\b/i, ["clinic", "stethoscope"]],
   [/\b(cancer)\b/i, ["flowers", "heart", "ribbon"]],
@@ -176,7 +184,7 @@ const SUBJECTS: [RegExp, Picture[]][] = [
 ];
 
 const TOPIC_PICTURES: Record<StoryCategory, Picture[]> = {
-  animals_wildlife: ["farm", "woodland", "pets", "smallpets"],
+  animals_wildlife: ["farm", "woodland", "pets", "smallpets", "petwindow"],
   environment_climate: ["forest", "mountains", "sapling", "sunflowers"],
   health_medicine: ["heart", "stethoscope", "clinic", "flowers"],
   science_space: ["flasks", "microscope", "bulb"],

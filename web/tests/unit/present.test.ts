@@ -85,7 +85,7 @@ describe("pictures", () => {
   });
   it("matches the subject before the topic", () => {
     expect(all("Sea turtles return", "animals_wildlife")).toEqual(["turtle"]);
-    expect(all("Shelter dog finds a home", "animals_wildlife")).toEqual(["dog"]);
+    expect(all("Shelter dog finds a home", "animals_wildlife")).toEqual(["dog", "dogwalk"]);
     expect(all("Third graders collect donations for Humane Society")).toContain("pets");
     expect(all("Sanctuary gives animals a new start")).toEqual(["farm"]);
     expect(all("Officers hand out stuffed animals")).toContain("teddy");
@@ -106,8 +106,16 @@ describe("pictures", () => {
       ["Shop with a Cop event helps 86 children", "policecar"],
       ["Mom gets car after breakdown forced her out of work", "car"],
       ["Foster parent offers a lasting family home", "home"],
+      ["Rescued dog welcomes six puppies", "puppies"],
+      ["Santa visits NICU for photos", "santa"],
+      ["Residents line street with giant reindeer", "reindeer"],
+      ["Salvation Army Angel Tree brings gifts to 920 children", "angeltree"],
+      ["Village shop gets a defibrillator", "defibrillator"],
+      ["Nurse walks 100 miles for her patients", "nurse"],
     ] as const) expect(all(title, "science_space")[0], title).toBe(picture);
     expect(all("Children's care home gets a garden")).not.toContain("car");
+    expect(all("Zombie cells spotted with PET scans", "health_medicine")).not.toContain("pets");
+    expect(all("Program lets residents foster shelter animals for the holidays")).toContain("petwindow");
   });
   it("keeps holiday pictures for holiday stories", () => {
     expect(all("Volunteers hand out 600 gifts to children")).not.toContain("gifts");

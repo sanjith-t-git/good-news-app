@@ -3,6 +3,7 @@
 
 import { act, blink, evenly, find, fold, holding, idle, puffs, snow, spokes, sway } from "./living-parts";
 import { ANIMALS } from "./moves/animals";
+import { FRIENDS } from "./moves/friends";
 import { NATURE } from "./moves/nature";
 import { PLACES } from "./moves/places";
 import { TABLE } from "./moves/table";
@@ -158,7 +159,7 @@ const FIRST: Theme = {
   },
 };
 
-const ALL: Theme = { ...FIRST, ...ANIMALS, ...VEHICLES, ...NATURE, ...TABLE, ...PLACES, ...THINGS };
+const ALL: Theme = { ...FIRST, ...ANIMALS, ...FRIENDS, ...VEHICLES, ...NATURE, ...TABLE, ...PLACES, ...THINGS };
 
 /** A cut-out has almost no room around it, so what moves may reach past its edge. */
 const roomy = (moves: Moves): Moves => ({

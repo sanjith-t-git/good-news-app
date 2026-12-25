@@ -27,7 +27,7 @@ const rabbitQuiet = (rabbit: Element) => [
   ...blink(rabbit, [160.7, 190.7], 5300),
   ...find(rabbit, "ears").flatMap((e) => {
     const [l, r] = sides(e);
-    return [...l.map((x) => sway(x, 4, 2100, at(165, 84))), ...r.map((x) => sway(x, 5, 1700, at(186, 84)))];
+    return [...l.map((x) => sway(still(x), 4, 2100, at(165, 84))), ...r.map((x) => sway(still(x), 5, 1700, at(186, 84)))];
   }),
 ];
 const rabbitTap = (rabbit: Part, high: number, delay = 0) => [
@@ -68,7 +68,7 @@ export const ANIMALS: Theme = {
       ...blink(holding(svg, "ears", "tuft"), [175, 219], 4600),
       ...find(svg, "ears").flatMap((e) => {
         const [l, r] = sides(e);
-        return [...l.map((x) => sway(x, 7, 2300, at(164, 102))), ...r.map((x) => sway(x, 7, 2700, at(228, 102)))];
+        return [...l.map((x) => sway(still(x), 7, 2300, at(164, 102))), ...r.map((x) => sway(still(x), 7, 2700, at(228, 102)))];
       }),
     ],
     tap: (svg) => [
@@ -244,7 +244,7 @@ export const ANIMALS: Theme = {
       ...sky(svg),
       ...find(svg, "elephant").flatMap((e, i) => [
         ...blink(e, [74.5], 4700 + i * 800),
-        ...find(e, "ear").map((x) => sway(x, 5, 2100 + i * 300, at(36, -38))),
+        ...find(e, "ear").map((x) => sway(still(x), 5, 2100 + i * 300, at(36, -38))),
         ...find(e, "tail").map((t) => sway(t, 14, 1500 + i * 200, at(-57, -8))),
       ]),
     ],
@@ -333,7 +333,7 @@ export const ANIMALS: Theme = {
       ...find(svg, "head").flatMap((h) => blink(h, [155, 207], 4800)),
       ...find(svg, "ears").flatMap((e) => {
         const [l, r] = sides(e);
-        return [...l.map((x) => sway(x, 6, 1900, at(156, 50))), ...r.map((x) => sway(x, 6, 2300, at(204, 50)))];
+        return [...l.map((x) => sway(still(x), 6, 1900, at(156, 50))), ...r.map((x) => sway(still(x), 6, 2300, at(204, 50)))];
       }),
     ],
     tap: (svg) => [
