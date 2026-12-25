@@ -6,7 +6,7 @@ model sees. Labels go in `data/labels/articles.csv`.
 ## The rule
 
 An article is **good news** if it reports **concrete progress**: something actually got
-better, or a clear, real step toward it happened. Two more kinds count since the owner's spot
+better, or a clear, real step toward it happened. Two more kinds count since my spot
 check (version 2, 2026-12-18): **calls to help**, and **people honored for brave or kind acts**.
 
 ### Good news (`good`)
@@ -72,10 +72,10 @@ Every label has a short reason so mistakes can be studied later. Use one of thes
 
 ## Spot check
 
-The owner reviews a random sample of labels (`data/labels/spot_check.csv`). If more than one
-in ten disagree with the owner's view, the guide is revised and the labels are revisited.
+I review a random sample of labels (`data/labels/spot_check.csv`). If more than one
+in ten disagree with my view, the guide is revised and the labels are revisited.
 
-First check (2026-12-18): the owner answered from headlines alone, and 15 of 80 firm answers
+First check (2026-12-18): I answered from headlines alone, and 15 of 80 firm answers
 disagreed (19%). Unsure answers and two items whose label had been shown were left out. Version 2
 of this guide is the result, and the labels it could change were rechecked the same day
 (`data/labels/recheck.csv`). A second check, 50 fresh headlines, is in `data/labels/spot_check_2.csv`.

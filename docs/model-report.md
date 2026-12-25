@@ -2,7 +2,7 @@
 
 Sections 1 to 9 describe model version `gn-2026-12-18` (`pipeline/models/artifacts/`) with labels
 made under version 1 of `docs/labeling-guide.md` on 2026-12-17. Section 10 covers
-`gn-2026-12-18-v2`, trained after the owner's spot check changed the definition of good news, and
+`gn-2026-12-18-v2`, trained after my spot check changed the definition of good news, and
 section 11 the live model, `gn-2026-12-18-v3`, which adds a feel-good filter. Labels are in `data/labels/articles.csv` and `data/labels/pairs.csv`.
 
 ## Summary
@@ -203,12 +203,12 @@ not look like a charity newsletter. Fixes, in order:
 2. Cap any one category per day in the feed (Phase 3).
 3. Retrain weekly with admin corrections, as planned.
 
-**Single labeler and one definition.** Every label follows one person's reading of the guide.
-The owner's spot check (`data/labels/spot_check.csv`, 100 labels: 60 random, 40 from the
-likely-good rounds) measures how far that reading is from the owner's. If agreement is below
+**One reading and one definition.** Every label follows a single reading of the guide.
+My spot check (`data/labels/spot_check.csv`, 100 labels: 60 random, 40 from the
+likely-good rounds) measures how far that reading is from my own view. If agreement is below
 about 90%, the guide gets clarified and the disputed categories are relabeled before
 retraining. Result (2026-12-18): 65 of 80 firm answers agreed (81%), so the guide was revised.
-Every figure in sections 1 to 9 measures version 1 of the guide, not the owner's view of good
+Every figure in sections 1 to 9 measures version 1 of the guide, not my view of good
 news. Section 10 has the figures after the recheck.
 
 **Time.** Five weeks of training data, all from November and December. Seasonal topics will
@@ -291,10 +291,10 @@ Sampling and labeling inputs (`data/raw/`) are git-ignored because they hold pub
 The metrics behind every table are in `pipeline/models/artifacts/gn-2026-12-18.metrics.json` and
 `pipeline/models/grouping_pairs.json`.
 
-## 10. Version 2: relabeled to the owner's definition
+## 10. Version 2: relabeled to my definition
 
-**Why.** The spot check found 15 of 80 firm answers in disagreement (19%, limit 10%). The owner
-counts calls to help and people honored for kind or brave acts as good news, and does not count
+**Why.** The spot check found 15 of 80 firm answers in disagreement (19%, limit 10%). I
+count calls to help and people honored for kind or brave acts as good news, and don't count
 ordinary roads, boat ramps and business openings. The guide was changed to match.
 
 **What was rechecked.** 2,209 of the 3,173 labels, the ones the new rule could move: every
@@ -312,11 +312,11 @@ apart from three pet adoption appeals that had been filed as advertising.
 Each good article also has a feel-good score: 3 (moving) for 41, 2 (warm) for 421 and
 1 (good but dry) for 364. On the weighted sample, 2.7% of the stream is now good news, up from 1.8%.
 
-**Agreement with the owner.** The rechecked labels disagree with 5 of the owner's 79 firm
-answers (6%). The old labels disagreed with 13 of the same 79 (16%; the owner changed some answers
+**Agreement with my answers.** The rechecked labels disagree with 5 of my 79 firm
+answers (6%). The old labels disagreed with 13 of the same 79 (16%; I changed some answers
 after the first count). The guide was written from those same answers, so this is
 not an independent test. A fresh sample of 50 headlines is in `data/labels/spot_check_2.csv`.
-Where the owner gave a firm answer, that answer is the label.
+Where I gave a firm answer, that answer is the label.
 
 **Results.** Same method and test week as before. Because the older blind batch only sampled what
 the older model flags, a new batch was drawn from both models' flags, pooled, shuffled and labeled
@@ -359,8 +359,8 @@ python -m pipeline.jobs.label_eval --batch 2 --seed 29 \
 
 ## 11. Version 3: a feel-good filter and a smooth score
 
-**Why.** Version 2 flags 3.5 times as many articles as the first model, more than the owner wants
-to show or review. The owner wants the feel-good ones only.
+**Why.** Version 2 flags 3.5 times as many articles as the first model, more than I want
+to show or review. I want the feel-good ones only.
 
 **How it works.** `gn-2026-12-18-v3` has the same good-news model as version 2, plus a second
 logistic regression on the same embedding. It learned to separate the 40 moving articles (score 3)
@@ -399,7 +399,7 @@ more are labeled.
 
 ## 12. Science and health picks, checked by the reviewer
 
-**Why.** The owner wants advances in science and medicine, and the feel-good filter drops nearly
+**Why.** I want advances in science and medicine, and the feel-good filter drops nearly
 all of them: they are good news, but dry.
 
 **Model.** A logistic regression on the same embedding, `science-2026-12-18`. It learned from the
