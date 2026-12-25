@@ -85,8 +85,8 @@ export function Cabin({ room, x, y, i }: { room: Room; x: number; y: number; i: 
         strokeWidth={4}
         strokeLinecap="round"
       />
-      <Board x={x - 50} y={y - 5} w={100} h={24} fill={SIGN} r={5} />
-      <text x={x} y={y + 12} fontSize={14} fontWeight={600} textAnchor="middle" fill="#13241b">
+      <Board x={x - 50} y={y + 4} w={100} h={24} fill={SIGN} r={5} />
+      <text x={x} y={y + 21} fontSize={14} fontWeight={600} textAnchor="middle" fill="#13241b">
         {monthName(room.key)}
       </text>
     </>

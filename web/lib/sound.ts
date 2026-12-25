@@ -133,6 +133,7 @@ const SOUNDS = {
   ],
 } satisfies Record<string, Knock[]>;
 export type Sound = keyof typeof SOUNDS;
+export const SOUND_NAMES = Object.keys(SOUNDS) as Sound[];
 
 /** A sheet of paper brushing past: soft noise around a pitch that slides, loudest at `peak` of its
  * length. No clicks, crackles or high hiss, which grate when many pages are turned. */
@@ -448,18 +449,22 @@ function now(kind: keyof typeof last, gap: number): AudioContext | null {
 }
 
 /** `much` is from 0 to 1. */
-export function rustle(much: number) {
-  const c = now("rustle", 85);
-  if (!c) return;
+export function scheduleRustle(c: BaseAudioContext, much: number, start: number) {
   const from = 800 + Math.random() * 500;
   const to = from * (0.7 + Math.random() * 0.7);
-  brush(c, { at: 0, from, to, length: 0.19 + Math.random() * 0.08, peak: 0.4, level: 0.03 + 0.05 * much }, c.currentTime);
+  brush(c, { at: 0, from, to, length: 0.19 + Math.random() * 0.08, peak: 0.4, level: 0.03 + 0.05 * much }, start);
+}
+export function rustle(much: number) {
+  const c = now("rustle", 85);
+  if (c) scheduleRustle(c, much, c.currentTime);
 }
 
+export function scheduleClink(c: BaseAudioContext, much: number, start: number, which: number) {
+  const pitch = [1175, 1319, 1568][which];
+  tone(c, { at: 0, from: pitch, to: pitch * 0.995, length: 0.34, level: 0.006 + 0.012 * much, rise: 0.004 }, start);
+  tone(c, { at: 0, from: 240, to: 170, length: 0.09, level: 0.02 * much + 0.001, rise: 0.006 }, start);
+}
 export function clink(much: number) {
   const c = now("clink", 170);
-  if (!c) return;
-  const pitch = [1175, 1319, 1568][Math.floor(Math.random() * 3)];
-  tone(c, { at: 0, from: pitch, to: pitch * 0.995, length: 0.34, level: 0.006 + 0.012 * much, rise: 0.004 }, c.currentTime);
-  tone(c, { at: 0, from: 240, to: 170, length: 0.09, level: 0.02 * much + 0.001, rise: 0.006 }, c.currentTime);
+  if (c) scheduleClink(c, much, c.currentTime, Math.floor(Math.random() * 3));
 }

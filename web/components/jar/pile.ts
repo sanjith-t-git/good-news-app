@@ -1,4 +1,4 @@
-import { carry, hop, JAR, lying, NECK, nearest, PUSH, RUFFLE, settled, step, STILL, stir, toss, touching, type Lying } from "@/lib/jar";
+import { carry, fit, hop, IN_HAND, JAR, lying, NECK, nearest, PUSH, RUFFLE, settled, step, STILL, stir, toss, touching, type Lying } from "@/lib/jar";
 import { clink, rustle } from "@/lib/sound";
 
 /** Where a letter is on the screen: its middle, how wide it is there, and how it is turned. */
@@ -15,7 +15,6 @@ export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 export class Pile {
   private letters: Lying[] = [];
   private drawn = new Map<string, HTMLElement>();
-  private sizes = new Map<string, number>();
   private waiting = new Set<string>();
   private filled = false;
   private frame = 0;
@@ -54,16 +53,15 @@ export class Pile {
   /** The letters that are on the page now. */
   sync(all: InPile[]) {
     this.drawn = new Map([...this.jar.querySelectorAll<HTMLElement>("[data-letter]")].map((e) => [e.dataset.letter!, e]));
-    this.sizes = new Map(all.map((l) => [l.id, l.size]));
     if (!this.filled) {
-      this.letters = settled(all.map((l) => l.id));
+      this.letters = settled(all);
       this.filled = true;
     } else {
       const before = new Map(this.letters.map((l) => [l.id, l]));
-      this.letters = all.map(({ id }) => {
+      this.letters = all.map(({ id, size }) => {
         const known = before.get(id);
         if (known) return known;
-        const l = lying(id);
+        const l = { ...lying(id), size };
         l.inside = !this.waiting.has(id);
         return l;
       });
@@ -82,7 +80,7 @@ export class Pile {
     this.hand = null;
     this.pressed = null;
     this.near = null;
-    const spot = this.spot(l.x, l.y, l.angle, this.sizes.get(id));
+    const spot = this.spot(l.x, l.y, l.angle, l.size);
     if (!calm()) this.wake();
     this.draw();
     return spot;
@@ -98,7 +96,7 @@ export class Pile {
     this.waiting.delete(id);
     const i = this.letters.findIndex((l) => l.id === id);
     if (i < 0) return;
-    const l = lying(id);
+    const l = { ...lying(id), size: this.letters[i].size };
     l.px -= Math.random() * 3 - 1.5;
     l.spin = 0.05;
     this.letters[i] = l;
@@ -135,8 +133,11 @@ export class Pile {
       const e = this.drawn.get(l.id);
       if (!e) continue;
       const on = this.near === l.id;
-      const size = (this.sizes.get(l.id) ?? 1) * (on ? 1.16 : 1);
-      e.style.transform = `translate(${((l.x - WIDE / 2) * u).toFixed(1)}px, ${((l.y - TALL / 2) * u).toFixed(1)}px) rotate(${l.angle.toFixed(3)}rad) scale(${size.toFixed(3)})`;
+      const size = l.size * (on ? IN_HAND : 1);
+      // Bigger under a finger or a mouse, it still doesn't reach over the edge of the glass.
+      const at = { ...l, held: on };
+      if (on) fit(at);
+      e.style.transform = `translate(${((at.x - WIDE / 2) * u).toFixed(1)}px, ${((at.y - TALL / 2) * u).toFixed(1)}px) rotate(${l.angle.toFixed(3)}rad) scale(${size.toFixed(3)})`;
       e.style.zIndex = on ? "2" : "1";
       e.style.visibility = l.inside ? "visible" : "hidden";
     }

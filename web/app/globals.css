@@ -1366,12 +1366,12 @@
     animation-name: house-jar;
     animation-duration: 200ms;
   }
-  /* The passport is above it. */
+  /* The passport is on the other side, or the jar's lid would open into it. */
   .house-passport {
     position: absolute;
     z-index: 2;
-    right: 12px;
-    bottom: 122px;
+    bottom: 12px;
+    left: 12px;
     display: flex;
     width: 76px;
     flex-direction: column;

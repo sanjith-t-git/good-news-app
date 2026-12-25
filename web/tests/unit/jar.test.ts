@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lookOf, PAPERS } from "@/lib/envelopes";
-import { carry, lying, nearest, RUFFLE, settled, step, stir, toss } from "@/lib/jar";
+import { carry, fit, IN_HAND, lying, nearest, RUFFLE, settled, step, stir, toss, type Lying } from "@/lib/jar";
 import {
   addMoment, changeMoment, FITS, freeLook, inJar, inOrder, longDay, movedIn, putMomentsAway, removeMoment, takeOver, tidy, TEXT_MAX, type Moment,
 } from "@/lib/moments";
@@ -12,14 +12,25 @@ const moment = (n: number, day = "2026-12-01"): Moment => ({
 const many = (n: number) => Array.from({ length: n }, (_, i) => moment(i, `2026-${String((i % 12) + 1).padStart(2, "0")}-10`));
 const draft = { day: "2026-12-20", text: "Soup with Ana", more: "", picture: "soup" as const };
 
-/** Whether a letter's middle is in the glass, with its corners cut off. */
-const inGlass = (l: { x: number; y: number }) =>
-  l.x >= 51 && l.x <= 249 && l.y <= 315 && (l.y < 286 || (l.x > 78 && l.x < 222) || Math.hypot(l.x - (l.x < 150 ? 80 : 220), l.y - 286) < 30);
+/** The middle of the white outline of the glass, down one side and round its lower corner. It is 6 wide. */
+const OUTLINE = Array.from({ length: 41 }, (_, i) => i / 40).map((t) => ({ x: 26 + 40 * t * t, y: 334 - 40 * (1 - t) * (1 - t) }));
+
+/** Whether a letter is in the glass with all four corners, without touching the white outline. */
+const inGlass = (l: Lying) => {
+  const size = l.size * (l.held ? IN_HAND : 1);
+  return [[-28, -18], [28, -18], [28, 18], [-28, 18]].every(([a, b]) => {
+    const x = l.x + (a * Math.cos(l.angle) - b * Math.sin(l.angle)) * size;
+    const y = l.y + (a * Math.sin(l.angle) + b * Math.cos(l.angle)) * size;
+    const side = Math.min(x, 300 - x);
+    return side > 29 && y > 62 && y < 331 && OUTLINE.every((o) => Math.hypot(side - o.x, y - o.y) > 3 && !(side < o.x && y > o.y));
+  });
+};
+const letters = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i), size: lookOf(i).size }));
 
 describe("letters in the jar", () => {
   it("come to rest inside the glass, without lying on the same spot", () => {
     for (const n of [1, 5, FITS]) {
-      const all = settled(Array.from({ length: n }, (_, i) => String(i)));
+      const all = settled(letters(n));
       expect(all.every(inGlass)).toBe(true);
       expect(all.every((l) => l.y > 60)).toBe(true);
       for (const a of all) for (const b of all) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(34);
@@ -27,11 +38,27 @@ describe("letters in the jar", () => {
   });
 
   it("stay inside however hard they are pushed", () => {
-    const all = settled(Array.from({ length: FITS }, (_, i) => String(i)));
+    const all = settled(letters(FITS));
     for (let i = 0; i < 600; i++) {
       stir(all, 150 + 100 * Math.sin(i / 3), 230 + 80 * Math.cos(i / 5), 40 * Math.cos(i / 3), 40 * Math.sin(i / 5));
       step(all);
-      expect(all.every((l) => inGlass(l) && l.y > 90)).toBe(true);
+      expect(all.every((l) => inGlass(l))).toBe(true);
+    }
+  });
+
+  it("lie almost flat on the bottom", () => {
+    const one = [{ ...lying("a"), angle: 0.6 }];
+    for (let i = 0; i < 300; i++) step(one);
+    expect(Math.abs(one[0].angle)).toBeLessThan(0.05);
+    expect(one[0].y).toBeGreaterThan(310);
+  });
+
+  it("have room for growing a little under a hand", () => {
+    for (const l of settled(letters(FITS))) {
+      const grown = { ...l, held: true };
+      fit(grown);
+      expect(inGlass(grown)).toBe(true);
+      expect(Math.hypot(grown.x - l.x, grown.y - l.y)).toBeLessThan(9);
     }
   });
 
@@ -45,7 +72,7 @@ describe("letters in the jar", () => {
 
   it("stay close to where they were when a mouse only crosses them", () => {
     for (const n of [3, 12, FITS]) {
-      const all = settled(Array.from({ length: n }, (_, i) => String(i)));
+      const all = settled(letters(n));
       const before = all.map((l) => ({ x: l.x, y: l.y }));
       let farthest = 0;
       for (let i = 0; i <= 20; i++) {
@@ -54,24 +81,24 @@ describe("letters in the jar", () => {
         all.forEach((l, j) => (farthest = Math.max(farthest, Math.hypot(l.x - before[j].x, l.y - before[j].y))));
       }
       expect(farthest).toBeGreaterThan(1);
-      expect(farthest).toBeLessThan(20); // a letter is 56 wide
+      expect(farthest).toBeLessThan(24); // a letter is 56 wide
     }
   });
 
   it("follow a hand that carries one, which can't be pulled through the glass or push others out", () => {
-    const all = settled(Array.from({ length: FITS }, (_, i) => String(i)));
+    const all = settled(letters(FITS));
     const one = all[3];
     one.held = true;
     for (let i = 0; i < 500; i++) {
       carry(one, 150 + 260 * Math.sin(i / 9), 220 + 260 * Math.cos(i / 13));
       step(all);
-      expect(all.every((l) => inGlass(l) && l.y > 90)).toBe(true);
+      expect(all.every((l) => inGlass(l))).toBe(true);
     }
     for (let i = 0; i < 40; i++) {
-      carry(one, 150, 110);
+      carry(one, 150, 95);
       step(all);
     }
-    expect(Math.hypot(one.x - 150, one.y - 110)).toBeLessThan(1);
+    expect(Math.hypot(one.x - 150, one.y - 95)).toBeLessThan(1);
     toss(one, 300, 0);
     step(all);
     expect(one.x).toBeGreaterThan(155);

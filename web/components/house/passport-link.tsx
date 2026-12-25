@@ -3,7 +3,7 @@ import { goingFromHouse } from "@/lib/house-visit";
 import { play } from "@/lib/sound";
 import { menuPicked } from "../page-slide";
 
-/** The way to the passport on a phone, above the jar. A wide screen has it in the menu. */
+/** The way to the passport on a phone, across from the jar. A wide screen has it in the menu. */
 export function PassportLink() {
   return (
     <Link

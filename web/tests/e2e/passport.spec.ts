@@ -223,11 +223,12 @@ test("the book sounds like paper, and is silent with sounds off", async ({ page 
   expect(await sheets()).toBe(0);
 });
 
-test("the passport is above the jar, and leads back to the tree", async ({ page }) => {
+test("the passport is across from the jar, out of the way of its lid, and leads back to the tree", async ({ page }) => {
   await page.goto("/house");
   const [book, jar] = [page.getByRole("link", { name: "Your passport" }), page.getByRole("link", { name: "Your jar of good moments" })];
   const [a, b] = [(await book.boundingBox())!, (await jar.boundingBox())!];
-  expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+  expect(a.x + a.width).toBeLessThan(b.x - 60);
+  expect(Math.abs(a.y + a.height - b.y - b.height)).toBeLessThan(2);
   await book.click();
   await expect(page).toHaveURL(/\/passport$/);
   await expect(page.getByRole("navigation", { name: "Main" }).locator("[aria-current=page]")).toHaveText("House");

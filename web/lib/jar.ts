@@ -14,43 +14,64 @@ export type Lying = {
   inside: boolean;
   /** A finger is on it. */
   held: boolean;
+  /** How big it is, next to the others. */
+  size: number;
+  /** One of its corners is on the floor of the jar. */
+  stands: boolean;
 };
 
 export const JAR = { width: 300, height: 350 };
 /** Where a letter falls in. */
 export const NECK = { x: 150, y: 92 };
 const R = 21;
-const WALL = { left: 31, right: 269, top: 72, bottom: 335 };
-const CORNER = { left: 80, right: 220, y: 286, r: 49 };
+const PAPER = { width: 56, height: 36 };
+/** A letter in a hand is drawn a little bigger. */
+export const IN_HAND = 1.16;
+/** As far as a letter reaches: just short of the white outline of the glass. Its lower corners are round, and
+ * towards the neck it gets narrower. */
+const EDGE = { left: 30.5, right: 269.5, top: 65, bottom: 329.5 };
+const FOOT = 33;
+const SHOULDER = { x: 30, y: 43 };
 const FASTEST = 13;
 const CARRIED = 14;
 const TOSSED = 8;
 /** Slower than this, the pile counts as lying still. */
 export const STILL = 0.42;
 
-export const lying = (id: string, x = NECK.x, y = NECK.y, angle = -0.1): Lying => ({
-  id, x, y, px: x, py: y, angle, spin: 0, inside: true, held: false,
+export const lying = (id: string, x = NECK.x, y = NECK.y, angle = -0.1, size = 1): Lying => ({
+  id, x, y, px: x, py: y, angle, spin: 0, inside: true, held: false, size, stands: false,
 });
 
-/** Keeps a letter inside the glass, and tells how hard it hit it. */
-function bounce(l: Lying) {
+/** How far a spot is beyond the edge of the glass, as the way back. */
+function beyond(x: number, y: number): [number, number] {
+  const right = x > JAR.width / 2;
+  const toSide = right ? EDGE.right - x : x - EDGE.left;
+  const low = y > EDGE.bottom - FOOT;
+  const [rx, ry] = low ? [FOOT, FOOT] : [SHOULDER.x, SHOULDER.y];
+  const dx = rx - toSide;
+  const dy = low ? y - (EDGE.bottom - FOOT) : EDGE.top + SHOULDER.y - y;
+  let [inwards, back] = [Math.max(0, -toSide), Math.max(0, low ? y - EDGE.bottom : EDGE.top - y)];
+  if (dx > 0 && dy > 0) {
+    const far = Math.hypot(dx / rx, dy / ry);
+    if (far > 1) [inwards, back] = [dx - dx / far, dy - dy / far];
+  }
+  return [right ? -inwards : inwards, low ? -back : back];
+}
+
+/** Keeps a letter inside the glass with all four of its corners, and tells how hard it hit it. */
+export function fit(l: Lying) {
   const speed = Math.hypot(l.x - l.px, l.y - l.py);
-  const x = Math.min(WALL.right - R, Math.max(WALL.left + R, l.x));
-  let hit = x !== l.x;
-  l.x = x;
-  if (l.y > WALL.bottom - R) {
-    l.y = WALL.bottom - R;
+  const size = l.size * (l.held ? IN_HAND : 1);
+  const [w, h] = [(PAPER.width / 2) * size, (PAPER.height / 2) * size];
+  const [cos, sin] = [Math.cos(l.angle), Math.sin(l.angle)];
+  let hit = false;
+  for (const [a, b] of [[-w, -h], [w, -h], [w, h], [-w, h]]) {
+    const [dx, dy] = beyond(l.x + a * cos - b * sin, l.y + a * sin + b * cos);
+    if (!dx && !dy) continue;
+    l.x += dx;
+    l.y += dy;
     hit = true;
-  } else l.y = Math.max(WALL.top + R, l.y);
-  const cx = l.x < CORNER.left ? CORNER.left : l.x > CORNER.right ? CORNER.right : null;
-  if (cx !== null && l.y > CORNER.y) {
-    const far = Math.hypot(l.x - cx, l.y - CORNER.y);
-    const most = CORNER.r - R;
-    if (far > most) {
-      l.x = cx + ((l.x - cx) / far) * most;
-      l.y = CORNER.y + ((l.y - CORNER.y) / far) * most;
-      hit = true;
-    }
+    if (dy < 0) l.stands = true;
   }
   return hit ? speed : 0;
 }
@@ -60,6 +81,7 @@ export function step(all: Lying[]): { fastest: number; glass: number } {
   const letters = all.filter((l) => l.inside);
   let glass = 0;
   for (const l of letters) {
+    l.stands = false;
     if (l.held) {
       l.px = l.x;
       l.py = l.y;
@@ -99,23 +121,28 @@ export function step(all: Lying[]): { fastest: number; glass: number } {
         }
       }
     }
-    for (const l of letters) glass = Math.max(glass, bounce(l));
+    for (const l of letters) glass = Math.max(glass, fit(l));
   }
   let fastest = 0;
   for (const l of letters) {
     const vx = l.x - l.px;
     l.spin = (l.spin + vx * 0.0035) * 0.9;
     l.angle += l.spin;
-    if (Math.abs(l.angle) > 0.7) l.angle *= 0.97;
+    // Paper that stands on a corner tips over until it lies on its edge.
+    if (Math.abs(l.angle) > 0.7 || (l.stands && !l.held)) l.angle *= 0.97;
+    const at = { x: l.x, y: l.y };
+    fit(l); // a corner may have turned past the edge
+    l.px += l.x - at.x;
+    l.py += l.y - at.y;
     fastest = Math.max(fastest, Math.hypot(vx, l.y - l.py), Math.abs(l.spin) * 20);
   }
   return { fastest, glass };
 }
 
 /** The letters already at rest, so the jar doesn't fill up again on every visit. */
-export function settled(ids: string[]): Lying[] {
-  const all = ids.map((id, i) =>
-    lying(id, 60 + ((i * 53) % 180), 250 - Math.floor(i / 5) * 36, (((i * 37) % 50) - 25) / 60),
+export function settled(letters: { id: string; size: number }[]): Lying[] {
+  const all = letters.map(({ id, size }, i) =>
+    lying(id, 60 + ((i * 53) % 180), 250 - Math.floor(i / 5) * 36, (((i * 37) % 50) - 25) / 60, size),
   );
   for (let i = 0, quiet = 0; i < 400 && quiet < 24; i++) quiet = step(all).fastest < STILL ? quiet + 1 : 0;
   for (const l of all) {
@@ -170,7 +197,7 @@ export function carry(l: Lying, x: number, y: number): { dx: number; dy: number 
   const share = Math.min(0.55, CARRIED / (far || 1));
   l.x += (x - l.x) * share;
   l.y += (y - l.y) * share;
-  bounce(l);
+  fit(l);
   const dx = l.x - from.x;
   const dy = l.y - from.y;
   l.px = l.x;
