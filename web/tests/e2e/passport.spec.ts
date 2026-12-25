@@ -195,7 +195,8 @@ test("the book sounds like paper, and is silent with sounds off", async ({ page 
   const knocks = () => page.evaluate(() => (window as unknown as { knocks: number }).knocks);
   await page.goto("/house");
   await page.getByRole("link", { name: "Your passport" }).click();
-  await expect.poll(sheets).toBe(1);
+  await expect.poll(sheets).toBe(3); // a sheet under the mouse, up and over, and the way in
+  await page.evaluate(() => ((window as unknown as { sheets: number }).sheets = 1));
   await next(page).click(); // the cover opens
   await expect.poll(sheets).toBe(2);
   await next(page).click(); // a page

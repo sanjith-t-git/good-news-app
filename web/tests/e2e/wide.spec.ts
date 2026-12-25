@@ -203,6 +203,31 @@ test.describe("a laptop", () => {
     expect(await wide()).toBeLessThan(900);
   });
 
+  test("the passport is across from the jar, opens under the mouse, and a click goes in", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("goody.acorns", JSON.stringify({ found: ["a", "b"], day: "", tried: [] })));
+    for (const at of ["/house", "/house?in=2027-06"]) {
+      for (const width of [1440, 1000]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.goto(at);
+        const spots = await Promise.all([".house-jar", ".house-passport", ".house-acorns"].map((of) => page.locator(of).boundingBox()));
+        const [jar, book, acorns] = spots.map((s) => s!);
+        expect(jar.x + jar.width).toBeLessThan(book.x);
+        expect(acorns.y + acorns.height).toBeLessThan(book.y);
+      }
+    }
+    await page.goto("/house");
+    const passport = page.getByRole("link", { name: "Your passport" });
+    const cover = () => passport.locator(".passport-small-cover").evaluate((e) => getComputedStyle(e).transform);
+    expect(await cover()).toBe("none");
+    await passport.hover();
+    await expect.poll(cover).not.toBe("none");
+    await passport.click();
+    await expect(page).toHaveURL(/\/passport$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/house$/);
+    await expect(passport.locator("svg")).toHaveCSS("opacity", "1");
+  });
+
   test("the jar opens under the mouse, and a click goes in", async ({ page }) => {
     await page.goto("/house");
     const jar = page.getByRole("link", { name: "Your jar of good moments" });

@@ -1,24 +1,22 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useAcorns } from "@/lib/acorns";
 import { monthName, roomsOf, tally, timeOfDay, type Thing, type TimeOfDay } from "@/lib/house";
-import { goingFromHouse } from "@/lib/house-visit";
 import { useWide } from "@/lib/layout";
 import { play } from "@/lib/sound";
 import { markListSeen } from "@/lib/visit";
 import { Acorn } from "../acorn";
 import { Icon } from "../icons";
-import { menuPicked } from "../page-slide";
 import { Climb, type Climber, forgetSpot, Trunk } from "./climb";
 import { JarPicture } from "./jar-picture";
 import { Keepsake, type PickUp } from "./keepsake";
 import { LOOKS } from "./looks";
 import { MonthRoom } from "./month-room";
-import { PassportLink } from "./passport-link";
+import { PassportPicture } from "./passport-picture";
 import { RoomEdge } from "./room-edge";
+import { SideLink } from "./side-link";
 import { pictureOf } from "./thing";
 
 // Where the reader is, kept in the address: "" is in front of the whole tree, "tree" is close up, and
@@ -57,57 +55,6 @@ const clock = {
 
 const ROUND = "house-round";
 const DOOR_MS = 150;
-const DIVE_MS = 240;
-
-/** The way to the jar. Its lid opens under a mouse, and a tap goes in through the opening. */
-function JarLink() {
-  const router = useRouter();
-  const going = useRef(0);
-  useEffect(() => () => {
-    clearTimeout(going.current);
-    going.current = 0;
-  }, []);
-  return (
-    <Link
-      href="/house/jar"
-      prefetch
-      aria-label="Your jar of good moments"
-      className="house-jar"
-      onPointerEnter={(e) => {
-        if (e.pointerType === "mouse" && !going.current) play("lidLoose");
-      }}
-      onClick={(e) => {
-        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-        e.preventDefault();
-        if (going.current) return;
-        play("jar");
-        const enter = () => {
-          going.current = 0;
-          if (location.pathname !== "/house") return;
-          goingFromHouse();
-          menuPicked();
-          router.push("/house/jar");
-        };
-        if (calm()) return enter();
-        const jar = e.currentTarget;
-        jar.dataset.open = "";
-        const dive = jar.querySelector("svg")!.animate(
-          [{ transform: "none", opacity: 1 }, { transform: "scale(1.12)", opacity: 1, offset: 0.4 }, { transform: "translateY(18px) scale(2.3)", opacity: 0 }],
-          { duration: DIVE_MS + 60, easing: "ease-in", fill: "forwards" },
-        );
-        going.current = window.setTimeout(enter, DIVE_MS);
-        // As it was, for the way back.
-        setTimeout(() => {
-          dive.cancel();
-          delete jar.dataset.open;
-        }, 1200);
-      }}
-    >
-      <JarPicture />
-      <span aria-hidden="true">Your jar</span>
-    </Link>
-  );
-}
 
 /** `hint` takes the place of the count in a room, and `failed` is said in front of the tree too. */
 export function House({ things, today, hint, failed }: { things: Thing[]; today: string; hint?: string; failed?: string }) {
@@ -317,8 +264,12 @@ export function House({ things, today, hint, failed }: { things: Thing[]; today:
       </div>
       {look && (wide || (!room && !shown.moving)) && (
         <>
-          <JarLink />
-          <PassportLink />
+          <SideLink href="/house/jar" label="Your jar of good moments" name="Your jar" className="house-jar" hover="lidLoose" open="jar">
+            <JarPicture />
+          </SideLink>
+          <SideLink href="/passport" label="Your passport" name="Passport" className="house-passport" hover="flip" open="page">
+            <PassportPicture />
+          </SideLink>
           {acorns > 0 && (
             <p className="house-acorns">
               <Acorn size={44} />
