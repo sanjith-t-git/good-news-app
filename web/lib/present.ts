@@ -102,6 +102,7 @@ export const PICTURES = [
   "seahorse", "horse", "horsefield", "otter", "wildflower", "fossil", "galaxy", "battery", "ambulance", "helicopter",
   "policecar", "car", "home", "santa", "reindeer", "dogwalk", "puppies", "kitten", "firefighter", "nurse", "officer",
   "hospitalbed", "defibrillator", "angeltree", "blocks", "petwindow", "petbowl",
+  "baby", "cake", "dna", "ferriswheel", "granny", "hands", "hedgehog", "owl", "runner", "skydiver", "squirrel", "wheelchair",
 ] as const;
 export type Picture = (typeof PICTURES)[number];
 
@@ -111,7 +112,7 @@ const CHRISTMAS: Picture[] = [
   "santa", "reindeer",
 ];
 const FOOD: Picture[] = ["basket", "cans", "soup", "bread", "crate", "table", "van"];
-const GIVING: Picture[] = ["jar", "piggybank", "sprout", "letter", "ribbon"];
+const GIVING: Picture[] = ["jar", "piggybank", "sprout", "letter", "ribbon", "hands", "cake"];
 const SCHOOL: Picture[] = ["school", "backpack", "pencils", "schoolbus"];
 
 /** A picture that matches the subject wins over the topic's own, so a turtle story gets a turtle
@@ -119,6 +120,9 @@ const SCHOOL: Picture[] = ["school", "backpack", "pencils", "schoolbus"];
  * wins, so the exact subjects come first and the broad ones last. Subjects that come up often
  * have several pictures, so add to these lists as new ones are drawn. */
 const SUBJECTS: [RegExp, Picture[]][] = [
+  [/\b(hedgehogs?)\b/i, ["hedgehog"]],
+  [/\b(squirrels?|chipmunks?)\b/i, ["squirrel"]],
+  [/\b(owls?|owlets?|hawks?|falcons?|kestrels?|birds? of prey)\b/i, ["owl"]],
   [/\b(turtles?|tortoises?)\b/i, ["turtle"]],
   [/\b(seahorses?)\b/i, ["seahorse"]],
   [/\b(horses?|pon(y|ies)|foals?|equine|riding (school|charity|centre|center)s?)\b/i, ["horse", "horsefield"]],
@@ -131,17 +135,21 @@ const SUBJECTS: [RegExp, Picture[]][] = [
   [/\b(elephants?)\b/i, ["elephants"]],
   [/\b(fox(es)?)\b/i, ["fox"]],
   [/\b(whales?|dolphins?|orcas?)\b/i, ["whale"]],
-  [/\b(coral|reefs?|fish(es)?|marine life|sea life)\b/i, ["reef"]],
-  [/\b(swans?|geese|goose|ducks?|ducklings?)\b/i, ["swan"]],
+  [/\b((?<!cape )coral|reefs?|fish(es)?|marine life|sea life)\b/i, ["reef"]],
+  [/\b(swans?(?! valley)|geese|goose|ducks?|ducklings?)\b/i, ["swan"]],
   [/\b(bees?|butterfl(y|ies)|pollinators?|insects?)\b/i, ["bee"]],
   [/\b(cal(f|ves)|cows?|cattle|farm animals?)\b/i, ["calf"]],
-  [/\b(cats?|kittens?)\b/i, ["cat", "kitten"]],
+  [/\b(cats?(?! eye)|kittens?)\b/i, ["cat", "kitten"]],
   [/\b(rabbits?|bunn(y|ies)|hares?)\b/i, ["rabbit"]],
   [/\b(pupp(y|ies))\b/i, ["puppies"]],
-  [/\b(dogs?|canine|beagles?|labradors?)\b/i, ["dog", "dogwalk"]],
-  [/\b(birds?|eagles?|owls?|penguins?|curlews?|cranes? chicks?)\b/i, ["bird"]],
+  [/\b(dogs?|canine|beagles?|labradors?|spaniels?|greyhounds?|chihuahuas?|terriers?|collies?)\b/i, ["dog", "dogwalk"]],
+  [/\b(birds?|eagles?(?! scouts?)|penguins?|curlews?|cranes? chicks?)\b/i, ["bird"]],
   [/\b(motorcycles?|motorbikes?|bikers?)\b/i, ["motorbike"]],
   [/\b(bicycles?|bikes?|cyclists?)\b/i, ["bicycle"]],
+  [/\b(sky ?div\w*|parachut\w*(?! for))\b/i, ["skydiver"]],
+  [/\b(wheelchairs?|paralympi\w*|special olympics|adaptive sports?|gift of mobility)\b/i, ["wheelchair"]],
+  [/\b((fun|charity|sponsored) (runs?|walks?)|marathons?|runners?|[510]k run|parkrun)\b/i, ["runner"]],
+  [/\b(knit\w*|crochet\w*|grann(y|ies)|grandm(a|as|other|others)|great-gran\w*|dementia|alzheimer\w*|nursing homes?|care homes?)\b/i, ["granny"]],
   [/\b(bandages?|first[- ]aid)\b/i, ["bandage"]],
   [/\b(air ambulances?|helicopters?|airlift\w*)\b/i, ["helicopter"]],
   [/\b(dentures?|dental|dentists?|teeth)\b/i, ["tooth"]],
@@ -165,7 +173,7 @@ const SUBJECTS: [RegExp, Picture[]][] = [
   [/\b(food ?(banks?|pantr(y|ies)|drives?|items|insecurity|rescue|partners|donations?)|pantry|meals?|hunger|groceries)\b/i, FOOD],
   [/\b(foster (care|famil(y|ies)|parents?|child(ren)?|kids?)|care leavers?)\b/i, ["home"]],
   [/\b((gets?|given|gifted|receives?|wins?|donat(es?|ed)) (an? |her |his |their )?(new |used |free )*(cars?|vehicles?)|new car|car giveaway)\b/i, ["car"]],
-  [/\b(santa)\b/i, ["santa", "sleigh"]],
+  [/\b(santa(?! (barbara|fe|clara|cruz|ana|monica|rosa|maria))|santas)\b/i, ["santa", "sleigh"]],
   [/\b(christmas|xmas|yuletide|north pole|polar express|festive|winterfest|holiday (gifts?|drive|season|train|giving|spirit|cheer))\b/i, CHRISTMAS],
   [/\b(salvation army)\b/i, ["kettle", "soup", "jar"]],
   [/\b(gifts? (to|for)|\d gifts|presents)\b/i, ["wagon", "balloons", "letter"]],
@@ -175,12 +183,14 @@ const SUBJECTS: [RegExp, Picture[]][] = [
   [/\b(concert|orchestra|band|music(al|ians?)?|choir|guitar|drum(s|mers?)?)\b/i, ["guitar", "drums"]],
   [/\b(paint(ers?|ings?)|artists?|artworks?|murals?|art (show|class|exhibit)\w*)\b/i, ["palette"]],
   [/\b(solar|wind (farm|power|turbines?)|renewable|clean energy)\b/i, ["turbines"]],
-  [/\b(hospitals?|nicu|hospice|medical cent(er|re)s?|(sick|ill) (kids|children)|pa?ediatric (care|patients?|wards?))\b/i, ["hospital", "flowers", "hospitalbed", "nurse"]],
+  [/\b(newborns?|bab(y|ies)|births?|maternity|nicu)\b/i, ["baby"]],
+  [/\b(hospitals?|hospice|medical cent(er|re)s?|(sick|ill) (kids|children)|pa?ediatric (care|patients?|wards?))\b/i, ["hospital", "flowers", "hospitalbed", "nurse"]],
   [/\b(nurses?|midwi(fe|ves))\b/i, ["nurse"]],
   [/\b(transplants?|organ (donat\w*|donors?)|kidneys?|blood (drives?|donat\w*|donors?))\b/i, ["heart", "ribbon"]],
   [/\b(clinics?)\b/i, ["clinic", "stethoscope"]],
   [/\b(cancer)\b/i, ["flowers", "heart", "ribbon"]],
   [/\b(medicines?|medications?|vaccin\w+|drugs?|treatments?)\b/i, ["medicine", "stethoscope"]],
+  [/\b(dna|genes?|genetics?|genomes?|genomics?|stem cells?|crispr)\b/i, ["dna"]],
   [/\b(rockets?|astronauts?|spacecraft|spacex|starship|space station|satellites?)\b/i, ["rocket"]],
   [/\b(moon|mars|nasa|jupiter|saturn|venus|(exo)?planets?)\b/i, ["planet", "rocket"]],
   [/\b(galax(y|ies)|milky way|universe\W?s?|stellar|black holes?|supernovas?|star-forming|light[- ]years?|astronom(y|ers?))\b/i, ["galaxy", "telescope", "dish"]],
@@ -189,6 +199,9 @@ const SUBJECTS: [RegExp, Picture[]][] = [
   [/\b(robots?|robotic|artificial intelligence|ai)\b/i, ["robot"]],
   [/\b(shelter|affordable homes?|housing|homeless)\b/i, ["houses", "street", "cottage"]],
   [/\b(schools?|students?|pupils?|classrooms?|teachers?|preschoolers?|graders?)\b/i, SCHOOL],
+  [/\b(birthdays?|anniversar(y|ies)|turns (100|10\d)|bake sales?|baker(y|ies)?|cakes?)\b/i, ["cake"]],
+  [/\b(fairs?|festivals?|carnivals?|parades?|funfairs?)\b/i, ["ferriswheel"]],
+  [/\b(volunteer\w*|mentors?|giving tuesday|giv(es|ing) back|good causes|helping hands?)\b/i, ["hands"]],
   [/\b(small business(es)?|shops?(?! with)|stores?|farmers market)\b/i, ["market"]],
   [/(\b(donat\w+|grants?|fundrais\w+|rais(es|ed)|funding|donors?|charit(y|ies))\b|[$£€]\d)/i, GIVING],
 ];
@@ -197,8 +210,8 @@ const TOPIC_PICTURES: Record<StoryCategory, Picture[]> = {
   animals_wildlife: ["farm", "woodland", "pets", "smallpets", "petwindow"],
   environment_climate: ["forest", "mountains", "sapling", "sunflowers"],
   health_medicine: ["heart", "stethoscope", "clinic", "flowers"],
-  science_space: ["flasks", "microscope", "bulb"],
-  community: ["houses", "park", "market", "quilt", "balloons", "street", "garden", "rainbow", "cottage"],
+  science_space: ["flasks", "microscope", "bulb", "dna"],
+  community: ["houses", "park", "market", "quilt", "balloons", "street", "garden", "rainbow", "cottage", "hands", "ferriswheel"],
   education: [...SCHOOL, "books"],
   innovation_technology: ["bulb", "robot"],
   rescue_recovery: ["helicopter", "ambulance", "lifebuoy"],

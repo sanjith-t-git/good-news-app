@@ -127,6 +127,18 @@ const WORDS: Record<Picture, string> = {
   petwindow: "a dog, a rabbit and a cat looking out of a shelter's window",
   petbowl: "a dog and a cat next to a bowl of food",
   home: "a family in front of their house",
+  baby: "a baby crawling after a toy duck",
+  cake: "a cake with three candles",
+  dna: "a strand of DNA",
+  ferriswheel: "a Ferris wheel at sunset",
+  granny: "a grandmother knitting in an armchair",
+  hands: "raised hands under a heart",
+  hedgehog: "a hedgehog in the autumn leaves",
+  owl: "an owl on a branch at night",
+  runner: "two runners close to the finish",
+  skydiver: "somebody floating down with a parachute",
+  squirrel: "a squirrel holding an acorn",
+  wheelchair: "a wheelchair basketball player with a ball",
 };
 
 /** The text of a story's picture. It says "drawing", so nobody takes it for a photo of what happened. */

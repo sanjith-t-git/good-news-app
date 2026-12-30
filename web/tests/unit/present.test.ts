@@ -115,8 +115,25 @@ describe("pictures", () => {
       ["Salvation Army Angel Tree brings gifts to 920 children", "angeltree"],
       ["Village shop gets a defibrillator", "defibrillator"],
       ["Nurse walks 100 miles for her patients", "nurse"],
+      ["Help keep Suffolk hedgehogs cosy", "hedgehog"],
+      ["Malnourished squirrels in rehab", "squirrel"],
+      ["Animal control helps a hawk in distress", "owl"],
+      ["Staff raise £1,600 in charity skydive", "skydiver"],
+      ["Teen gets a wheelchair ramp", "wheelchair"],
+      ["Fun run raises £28k", "runner"],
+      ["Grant helps families living with dementia", "granny"],
+      ["32 babies born at regional hospital", "baby"],
+      ["Gut bacteria that record changes in DNA", "dna"],
+      ["Volunteers build 20 beds for children", "hands"],
+      ["Town festival opens", "ferriswheel"],
+      ["Baker turns 100", "cake"],
     ] as const) expect(all(title, "science_space")[0], title).toBe(picture);
     expect(all("Children's care home gets a garden")).not.toContain("car");
+    // Names that only sound like something else.
+    expect(all("United Way of Santa Barbara County helps 400 families")).not.toContain("santa");
+    expect(all("$1,000 donation to the Swan Valley Food Bank")).toContain("soup");
+    expect(all("Treats and wagging tails: Cape Coral Animal Shelter")).toContain("pets");
+    expect(all("Girl with cat eye syndrome gets support", "health_medicine")).not.toContain("cat");
     expect(all("Zombie cells spotted with PET scans", "health_medicine")).not.toContain("pets");
     expect(all("Program lets residents foster shelter animals for the holidays")).toContain("petwindow");
   });
